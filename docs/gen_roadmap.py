@@ -181,6 +181,57 @@ def main() -> int:
         L.append(f"| `{g.point_id}` | `{g.code}` | {g.pinned_db:.2f} dB |")
     L.append("")
 
+    # ---- the one-notch dial audit.  Rendered from the same table
+    # tests/test_field_dial.py enforces (data only -- nothing is simulated
+    # here), so an entry below is held by a check that goes red when the
+    # behaviour it describes changes, and cannot outlive its fix.
+    sys.path.insert(0, str(ROOT))
+    from tests.field_dial_spec import FINDINGS, rows, summary
+    n = summary()
+    in_rows = {d.finding for _a, _p, d in rows() if d.finding}
+    assert [f.id for f in FINDINGS][:len(in_rows)] == [
+        f.id for f in FINDINGS if f.id in in_rows], "list field findings first"
+    L += [
+        "## Dial audit — what one notch on every field found",
+        "",
+        "Every configuration field of the seven reference presets is dialled",
+        "one notch and has to move the output it declares "
+        "(`tests/field_dial_spec.py`,",
+        "checked by `tests/test_field_dial.py` in the sweep job).  An audit, not",
+        "a repair: nothing below is fixed, each entry is the evidence and the",
+        "impact, and the check named in it fails the day the behaviour changes.",
+        "",
+        "| fields | read in both domains | conditional | one domain by design "
+        "| refused by the config | findings | no notch |",
+        "|---|---|---|---|---|---|---|",
+        f"| {n['fields']} | {n['passes']} | {n['conditional']} | {n['single-domain']} "
+        f"| {n['refused']} | {n['finding']} | {n['skipped']} |",
+        "",
+        "*Conditional* fields act only with a partner field or a run option;",
+        "without it the same notch is checked to change nothing, bit for bit.",
+        f"The {n['finding']} finding rows fall under the first {len(in_rows)} entries below;",
+        "the rest come from the other inventories the audit dialled (simulate()",
+        "options, corner axes, the preset table, config files).",
+        "",
+        "*Vendored* says which downstream repositories carry a copy of the",
+        "affected file, read from their trees on 2026-12-05.  Nothing was",
+        "raised or changed downstream.",
+        "",
+    ]
+    for f in FINDINGS:
+        L += [
+            f"### `{f.id}` — {f.title}",
+            "",
+            f"- **Kind:** {f.kind}",
+            f"- **Evidence:** {f.evidence}",
+            f"- **Reproduce:** `{f.repro}`",
+            f"- **Impact:** {f.impact}",
+            f"- **Files:** {', '.join(f'`{x}`' for x in f.files)}",
+            f"- **Vendored:** {f.vendored}",
+            f"- **Held by:** {f.pinned_by}",
+            "",
+        ]
+
     L += ["## Limits that are scope, not backlog", ""]
     for title, body in KNOWN_LIMITS:
         L += [f"### {title}", "", body, ""]
