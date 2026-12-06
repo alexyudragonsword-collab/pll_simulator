@@ -586,9 +586,13 @@ REFUSAL_CLAIMS: dict[str, list[tuple[dict, str]]] = {
     ],
     "ADPLL:tdc": [
         ({"div_pn_dbchz": -150.0, "div_pn_fc": 1e5}, "no-effect"),
-        # per-volt coefficients on a word of 2515 LSB: nl2 = 1e-3 -> 1e45 fs
+        # per-volt coefficients on a word of 2515 LSB.  nl2 = 1e-3 diverges:
+        # 4e44 fs with compiled kernels, ValueError (NaN to int) interpreted --
+        # which is how CI's sweep job runs, and how this claim first failed
+        # there.  A claim has to hold in both modes, so it uses a value that
+        # acts without diverging (106 -> 105 fs).
         ({"osc.nl1": 1e-4}, "acts"),
-        ({"osc.nl2": 1e-3}, "acts"),
+        ({"osc.nl2": 1e-9}, "acts"),
         # the message said "never acted on" until 2026-12: the word moved
         # 2515 -> 12515 LSB to pull in from band 0
         ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "acts"),

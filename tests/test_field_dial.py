@@ -322,7 +322,10 @@ def test_every_refusal_is_a_checked_claim():
     """Each refused row has a claim, and each claim holds past validation:
     a "no-effect" refusal must really have none (ILCM pushing_hz_v said it
     had none and had one), and an "acts" refusal must really change the run.
-    Every claim must also still be refused through the ordinary path."""
+    Every claim must also still be refused through the ordinary path.
+
+    Claims use values that act without diverging: a NaN raises in the
+    interpreted kernels (CI's sweep job) where the compiled ones carry it."""
     refused = {(a, d.path) for a, _p, d in ROWS if d.refused}
     claimed = {(a, k) for a, cs in REFUSAL_CLAIMS.items() for assigns, _c in cs
                for k in assigns}
