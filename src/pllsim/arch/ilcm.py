@@ -48,10 +48,12 @@ from .base import (
     add_pull_offset,
     attach_fine,
     flicker_corner_hz,
+    free_error_notes,
     no_fine_note,
     pull_hz,
     pull_notes,
     pull_spur,
+    reject_unusable,
     supply_ripple_v,
 )
 
@@ -234,6 +236,7 @@ class ILCM(PLLBase):
         if alr is not None:
             notes.append(f"Adler LC cross-check lock range: {alr / 1e6:.1f} MHz")
         notes.append(f"injection bandwidth ~ {f_bw / 1e6:.2f} MHz (beta={b})")
+        notes.extend(free_error_notes(f_free_error, c.lock_range_hz()))
         return AnalysisResult(f=f, f0=c.fout, pn_breakdown=bd, loop=m,
                               jitter_fs=jit,
                               ipn_dbc=ipn_dbc(f, bd["total"], *c.int_band),
@@ -253,6 +256,10 @@ class ILCM(PLLBase):
         of aliasing to DC at reference-rate sampling.
         """
         c = self.cfg
+        # the config refuses osc.pushing_hz_v (no tuning law), so a supply
+        # ripple has nothing to act through
+        reject_unusable("ILCM", "acts through osc.pushing_hz_v, which the ILCM refuses,",
+                        supply_ripple=supply_ripple)
         rng = np.random.default_rng(seed)
         tref = 1.0 / c.fref
         v_sup = supply_ripple_v(supply_ripple, n_cycles, tref)

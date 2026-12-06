@@ -60,6 +60,7 @@ from .base import (
     pull_hz,
     pull_notes,
     pull_spur,
+    reject_unusable,
     run_band_select,
     supply_ripple_v,
     tuning_notes,
@@ -408,6 +409,13 @@ class SSPLL(PLLBase):
         highpass point: direct VCO frequency push scaled by mod_dp_gain
         (1.0 = matched two-point)."""
         c = self.cfg
+        if c.frac is None or c.frac.dtc is None:
+            reject_unusable("SSPLL", "needs a DTC (FracConfig with a dtc)",
+                            dtc_gain_init_error=dtc_gain_init_error,
+                            dtc_gain_drift=dtc_gain_drift)
+        if mod_freq is None:
+            reject_unusable("SSPLL", "scales the direct point of mod_freq, which is not given,",
+                            mod_dp_gain=None if mod_dp_gain == 1.0 else mod_dp_gain)
         rng = np.random.default_rng(seed)
         tref = 1.0 / c.fref
         n = c.n_mult

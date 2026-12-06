@@ -1,7 +1,6 @@
 # One-notch dial audit: what every field is declared to do
 
-Current truth about `tests/test_field_dial.py` (2026-12-05, branch
-`feat/field-dial-audit`).  The findings themselves are in `docs/roadmap.md`
+Current truth about `tests/test_field_dial.py` (2026-12-05, merged as #83).  The findings themselves are in `docs/roadmap.md`
 (generated from `tests/field_dial_spec.py::FINDINGS`); this note is the
 method and what was learnt building it.  The audit looks and records: no
 file under `src/` changed.
@@ -66,9 +65,33 @@ and every field "moves" (finding GATE; ILCM `osc.gain` sat behind it).
 - Findings in vendored files: IIR, TDCGE, INERT (its ADPLL rows), RAIL
   (its ADPLL rows), DIV0 -- all through polar_tx.
 
+## Fix order (owner's decisions, 2026-12-06)
+
+PR #83 (the audit) merged first so its declarations guard every fix: a
+fixed row goes red until its declaration and the register are updated.
+Decided: keep the corner `vdd` axis and say what it is; refuse unusable
+options rather than drop them; unify `frac.dtc.gain_error_residual` with
+simulate()'s gain error; hide engine-inapplicable fields from the forms with
+compatibility for old config files.
+
+- **PR A (done, no new model, 180/180 stock fingerprints bit-identical):**
+  DIV0 (guard the ratio in the settle note), GATE (NaN-safe signature; it
+  flagged ILCM `osc.gain` at once, now in its INERT_OK), OPTS (TypeError for
+  DTC options without a DTC, `supply_ripple` on the ILCM, `mod_dp_gain`
+  without `mod_freq`), MDLLNL (MDLL refuses nl1/nl2), RAIL
+  (`word_range_notes` for ADPLL and MDLL), FREERR (note past the lock
+  range; the figure is left as computed), INV items 3-4 (config `arch` key
+  checked; `frac.frac` re-derived only when the plan moved).
+  Regressions: `tests/test_dial_audit_fixes.py`.  9 findings remain.
+- B: TDCGE.  C: IIR.  D: NL, DBL, gain_error_residual.  E: TEMP, CORNERF0,
+  VDD note.  F: INERT (form hiding), INV items 1-2.
+- polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
+  `arch/base.py` and `arch/adpll.py` to get PR A; not raised there.
+- Pitfall: `supply_ripple` with `pushing_hz_v = 0` is still accepted and
+  inert on the engines that do have pushing (declared conditional).  Only
+  the ILCM, whose config refuses pushing outright, refuses the option.
+
 ## Not done here
 
-- Nothing is fixed.  Which findings to fix, and in what order, is the
-  owner's call after reading the PR.
 - wifi_trx_cal (the task's other half, and its issue #1) is a different
   repository and was not part of this session.

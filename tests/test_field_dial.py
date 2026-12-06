@@ -18,8 +18,9 @@ every field:
 * a condition is checked from both sides: met, the reader moves; unmet, the
   same notch changes nothing, bit for bit;
 * a refusal is a declared outcome, not a pass by default;
-* NaN compares equal to NaN, which that gate's signature does not do
-  (finding GATE: it has never examined the ILCM or the MDLL).
+* NaN compares equal to NaN.  That gate's signature did not, until this
+  audit: a NaN phase margin made every ILCM and MDLL field count as moved,
+  so two of six architectures had never been examined.
 
 Runs on the seven reference presets of docs/config-reference.md (the
 inventory), 282 fields.  Measured, 4 workers: 22 s with compiled kernels,
@@ -47,7 +48,7 @@ from tests.field_dial_spec import (
     NOT_IN_FORMS,
     OPTION_NOTCH,
     OPTION_OBJECTS,
-    OPTIONS_IGNORED_ON_INTEGER_N,
+    OPTIONS_REFUSED_ON_INTEGER_N,
     RUN_OPTIONS,
     SPEC,
     VENDORED_BY,
@@ -254,35 +255,39 @@ def test_preset_names_match_their_configs():
 
 
 def test_config_file_keys():
-    """Keys a config file carries, and which of them loading checks."""
+    """Keys a config file carries, and which of them loading checks: all but
+    'pllsim', the writer's version, which is provenance (older files load)."""
     d = config_to_dict(fd.build("cppll_19p2m_4p8g"), "cppll_19p2m_4p8g")
     assert sorted(d) == ["arch", "fields", "format", "pllsim", "preset"]
-    for key, bad in (("format", "x"), ("preset", "no_such_preset")):
+    for key, bad in (("format", "x"), ("preset", "no_such_preset"), ("arch", "ADPLL")):
         with pytest.raises(ValueError):
             config_from_dict({**d, key: bad})
     with pytest.raises(ValueError):
         config_from_dict({**d, "fields": {**d["fields"], "no.such.field": 1.0}})
-    # finding INV: 'arch' and 'pllsim' are written and never checked
-    pll, _name = config_from_dict({**d, "arch": "ADPLL", "pllsim": "9.9.9"})
+    pll, _name = config_from_dict({**d, "pllsim": "9.9.9"})
     assert type(pll).__name__ == "CPPLL"
+    no_arch = {k: v for k, v in d.items() if k != "arch"}       # a file without it
+    assert type(config_from_dict(no_arch)[0]).__name__ == "CPPLL"
 
 
-def test_an_empty_form_edit_moves_a_fractional_preset():
-    """Finding INV, item 4: apply_overrides re-derives frac.frac from the
-    frequency plan, and that is not the literal the preset was written with.
-    The audit builds every baseline through the same path for this reason."""
+def test_an_empty_form_edit_leaves_a_fractional_preset_alone():
+    """apply_overrides re-derives frac.frac only when the frequency plan
+    moved.  It used to re-derive on every edit, and (fout/fref) % 1 is not
+    the literal the preset was written with: frac_offset_hz went 9696000.0
+    -> 9695999.999999912 on an edit to an unrelated field."""
     from pllsim.guiutil import apply_overrides
-    stock = presets.ALL_PRESETS["cppll_frac_38p4m_6g"]()
-    edited = presets.ALL_PRESETS["cppll_frac_38p4m_6g"]()
-    apply_overrides(edited.cfg, {})
-    assert stock.cfg.frac.frac != edited.cfg.frac.frac
-    assert abs(stock.cfg.frac.frac - edited.cfg.frac.frac) < 1e-12
-    a, b = stock.analyze().spurs_analytic, edited.analyze().spurs_analytic
-    assert a["frac_offset_hz"] == 9696000.0 and b["frac_offset_hz"] != 9696000.0
-    # integer-N presets have no fraction to re-derive
-    s2, e2 = (presets.ALL_PRESETS["cppll_19p2m_4p8g"]() for _ in range(2))
-    apply_overrides(e2.cfg, {})
-    assert not fd.changed_at_all(fd.analyze_parts(s2.analyze()), fd.analyze_parts(e2.analyze()))
+    for name in ("cppll_frac_38p4m_6g", "sspll_frac_19p2m_4p806g",
+                 "spll_frac_52m_6p253g", "adpll_bb_100m_10g"):
+        stock, edited = (presets.ALL_PRESETS[name]() for _ in range(2))
+        apply_overrides(edited.cfg, {})
+        assert stock.cfg.frac.frac == edited.cfg.frac.frac, name
+        assert not fd.changed_at_all(fd.analyze_parts(stock.analyze()),
+                                     fd.analyze_parts(edited.analyze())), name
+    # a moved plan is still followed
+    p = presets.ALL_PRESETS["cppll_frac_38p4m_6g"]()
+    apply_overrides(p.cfg, {"fout": repr(p.cfg.fout + 1e6)})
+    assert p.cfg.frac.frac == pytest.approx((p.cfg.fout / p.cfg.fref) % 1.0, abs=1e-12)
+    assert p.cfg.frac.frac != presets.ALL_PRESETS["cppll_frac_38p4m_6g"]().cfg.frac.frac
 
 
 # --------------------------------------------------------------- run options
@@ -329,12 +334,18 @@ def _run_option(arch, opt) -> str | None:
         if _run_record(preset, None, [opt]) != _run_record(preset, None, []):
             return f"{what}: now changes the run -- declare it (it was {decl[1]!r})"
         return None
-    when, ctx = (decl[1], decl[2]) if len(decl) == 3 else ({}, {})
+    when, ctx = (decl[1], decl[2]) if len(decl) >= 3 else ({}, {})
     others = list(ctx)
     if _run_record(preset, when, [opt] + others) == _run_record(preset, when, others):
         return f"{what}: did not change the run"
     if when and _run_record(preset, None, [opt]) != _run_record(preset, None, []):
         return f"{what}: changes the run without {when}"
+    if ctx and len(decl) == 4:        # without its companion option: refused
+        try:
+            _run_record(preset, when, [opt])
+        except TypeError:
+            return None
+        return f"{what}: accepted without {others}"
     if ctx and _run_record(preset, when, [opt]) != _run_record(preset, when, []):
         return f"{what}: changes the run without {others}"
     return None
@@ -351,13 +362,15 @@ def test_run_option(arch):
     _fail([m for m in (_run_option(arch, o) for o in RUN_OPTIONS[arch]) if m])
 
 
-def test_dtc_options_are_ignored_on_integer_n():
-    """Finding OPTS: no DTC, and the DTC options are accepted and dropped.
-    The TDC-mode ADPLL refuses the same two (test_run_option)."""
-    for preset, opts in OPTIONS_IGNORED_ON_INTEGER_N.items():
+def test_dtc_options_are_refused_on_integer_n():
+    """No DTC: the DTC options are refused, as the TDC-mode ADPLL always
+    refused them.  They used to be accepted and dropped -- a drift run on an
+    integer-N preset returned a clean record with no drift in it."""
+    for preset, opts in OPTIONS_REFUSED_ON_INTEGER_N.items():
         for opt in opts:
-            assert _run_record(preset, None, [opt]) == _run_record(preset, None, []), (
-                f"{preset}: {opt} now acts or is refused -- revisit finding OPTS")
+            with pytest.raises(TypeError, match=f"{opt} needs a DTC"):
+                _run_record(preset, None, [opt])
+        _run_record(preset, None, [])               # the plain run is fine
 
 
 # ------------------------------------------------------------------- corners
@@ -430,46 +443,6 @@ def test_selector_requirement_fields():
         assert sig(dataclasses.replace(base, **{name: value})) != ref, name
 
 
-# ------------------------------------------- findings that are not one field
-def test_free_error_past_the_lock_range_is_not_flagged():
-    """Finding FREERR: five times past the stated lock range, analyze()
-    returns a spur above the carrier and the same notes as at zero error."""
-    pll = fd.build("ilcm_250m_12g")
-    ok, far = pll.analyze(), pll.analyze(f_free_error=3.6e8)
-    assert any("lock range" in n and "75.0 MHz" in n for n in ok.notes)
-    assert far.spurs_analytic["inj_spur_ref_offset"] > 0.0          # +3.2 dBc
-    assert far.notes == ok.notes and far.jitter_fs == ok.jitter_fs
-    m = fd.build("mdll_150m_2p4g")
-    assert m.analyze(f_free_error=3.6e8).spurs_analytic["ref_spur"] > 0.0   # +7.6 dBc
-    assert m.analyze(f_free_error=3.6e8).notes == m.analyze().notes
-
-
-def test_noise_free_exact_settle_crashes_postprocess():
-    """Finding DIV0.  When this stops raising, drop the finding."""
-    pll = fd.build("sspll_19p2m_4p8g", {"fref": "9.6M"})
-    with pytest.raises(ZeroDivisionError):
-        pll.simulate(4000, seed=1, noise=False)
-    pll.simulate(4000, seed=1)                  # the noisy run is fine
-
-
-def test_the_older_gate_cannot_fail_on_ilcm_and_mdll():
-    """Finding GATE: its analyze() signature is unequal to itself wherever
-    the phase margin is NaN, so every field of those presets 'moves'."""
-    import tests.test_field_sensitivity as gate
-    blind = []
-    for name in sorted(presets.ALL_PRESETS):
-        a = gate._sig_analyze(fd.build(name).analyze())
-        b = gate._sig_analyze(fd.build(name).analyze())
-        if a != b:
-            blind.append(name)
-    assert blind == ["bench_elshazly13_mdll_375m_1p5g", "bench_helal09_ilcm_50m_3p2g",
-                     "ilcm_250m_12g", "mdll_150m_2p4g"]
-    # the readers here do not have the hole
-    for name in blind:
-        a, b = (fd.analyze_parts(fd.build(name).analyze()) for _ in range(2))
-        assert not fd.changed_at_all(a, b)
-
-
 # ----------------------------------------------------- the register itself
 def test_the_register_is_consistent():
     """Every code used in a row is defined, every finding is held by a row
@@ -510,10 +483,10 @@ def test_the_register_is_consistent():
 def test_summary_counts():
     """The numbers the roadmap and the PR quote."""
     s = summary()
-    assert s == {"fields": 282, "passes": 165, "conditional": 39, "single-domain": 36,
-                 "refused": 18, "finding": 22, "skipped": 2}
+    assert s == {"fields": 282, "passes": 171, "conditional": 39, "single-domain": 36,
+                 "refused": 20, "finding": 14, "skipped": 2}
     assert s["fields"] == sum(v for k, v in s.items() if k != "fields")
-    assert len(FINDINGS) == 15
+    assert len(FINDINGS) == 9
 
 
 if __name__ == "__main__":      # python -m tests.test_field_dial
