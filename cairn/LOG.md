@@ -2,6 +2,21 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-05 · One-notch dial audit: 282 fields, 15 findings, nothing fixed
+
+- Every form field of the seven reference presets now declares where one
+  notch reads (analyze / simulate) and under what condition;
+  `tests/test_field_dial.py` checks both sides.  Also dialled: simulate()
+  options, corner axes, selector, lock detector, preset table, config keys.
+- 15 findings recorded in `docs/roadmap.md` (generated from the same
+  table), each with evidence, a repro command, impact and which downstream
+  repo carries the file.  Largest: BBPD `dlf.iir_lambdas` is analyze-only,
+  `tdc.gain_error` simulate-only (118 vs 602 fs), SSPLL/SPLL analyze ignore
+  `osc.nl1/nl2`, postprocess divides by zero on an exact noise-free settle.
+- The older field-sensitivity gate has never examined the ILCM or MDLL
+  (NaN phase margin makes every field "move").
+- No file under `src/` changed.  Method and pitfalls: `cairn/dial-audit.md`.
+
 ## 2026-11-18 · Issue #80 part 2: subtractive TDC dither
 
 - `TDCConfig.dither_lsb` / `dither_gain_error`, TDC mode only (dtc_bbpd
