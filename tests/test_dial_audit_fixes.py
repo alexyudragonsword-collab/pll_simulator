@@ -1,8 +1,9 @@
 """Regressions for what the one-notch dial audit found and PR A fixed.
 
 Each was a silence: an output that should have said something and did not,
-or an input that was taken and dropped.  docs/roadmap.md carried them as
-findings DIV0, OPTS, MDLLNL, RAIL and FREERR until they were fixed here;
+or an input that was taken and dropped (and, once, one that was refused
+and should not have been).  docs/roadmap.md carried them as findings DIV0,
+OPTS, MDLLNL, RAIL and FREERR until they were fixed here;
 the audit itself (tests/test_field_dial.py) now holds the fixed behaviour
 as ordinary declarations.  No stock preset's numbers move: all of these
 act only on configurations or options no preset uses.
@@ -59,11 +60,20 @@ def test_dtc_options_still_work_with_a_dtc(preset):
     assert not np.array_equal(a.phase_err_out, b.phase_err_out)
 
 
-def test_the_ilcm_refuses_a_supply_ripple():
-    """Its config refuses pushing_hz_v, so the ripple could never act."""
-    with pytest.raises(TypeError, match="supply_ripple acts through osc.pushing_hz_v"):
-        make_pll("ilcm_250m_12g").simulate(2000, seed=1, supply_ripple=(0.05, 1e6))
-    make_pll("ilcm_250m_12g").simulate(2000, seed=1, supply_ripple=None)
+def test_the_ilcm_takes_supply_pushing_through_its_config():
+    """ILCMConfig refused osc.pushing_hz_v as 'would have no effect' while
+    the kernel applied it: the field could be set only past validation (as
+    tests/test_conventions.py did), never from a form or a config file, so
+    simulate(supply_ripple=...) on the ILCM was dead for every real user.
+    Through the validated path now, and it acts."""
+    pll = make_pll("ilcm_250m_12g", {"osc.pushing_hz_v": "50e6"})
+    hit = pll.simulate(40_000, seed=1, supply_ripple=(5e-3, 1e6))
+    flat = make_pll("ilcm_250m_12g", {"osc.pushing_hz_v": "50e6"}).simulate(40_000, seed=1)
+    assert not np.allclose(hit.freq_out, flat.freq_out)
+    # the knobs it really cannot honour stay refused
+    for field, value in (("osc.nl1", "0.1"), ("osc.v_min", "0.01")):
+        with pytest.raises(ValueError, match="ILCM does not evaluate a tuning law"):
+            make_pll("ilcm_250m_12g", {field: value})
 
 
 @pytest.mark.parametrize("preset", ["sspll_19p2m_4p8g", "adpll_100m_10g"])

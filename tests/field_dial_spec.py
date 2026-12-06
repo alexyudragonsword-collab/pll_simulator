@@ -396,7 +396,9 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pn_floor_dbchz", "total", "run"),
         D("osc.nl1", refused="ILCM does not evaluate a tuning law, so"),
         D("osc.nl2", refused="ILCM does not evaluate a tuning law, so"),
-        D("osc.pushing_hz_v", refused="ILCM does not evaluate a tuning law, so"),
+        D("osc.pushing_hz_v", None, "run",
+          ctx={"supply_ripple": [0.05, 1000000.0]},
+          why="stimulus"),
         D("osc.band_step_hz", None, None, finding="INERT"),
         D("osc.n_bands", refused="OscConfig band_step_hz must be positive"),
         D("osc.v_min", refused="ILCM does not evaluate a tuning law, so"),
@@ -507,7 +509,7 @@ RUN_OPTIONS: dict[str, dict[str, tuple]] = {
     "ILCM": {
         "noise": ("moves",), "calibration": ("moves",), "seed": ("moves",),
         "f_free_error": ("moves",), "fine_oversample": ("moves",),
-        "supply_ripple": ("refused", "supply_ripple"),
+        "supply_ripple": ("moves", _PUSH, {}),
     },
     "MDLL": {
         "noise": ("moves",), "calibration": ("moves",), "seed": ("moves",),

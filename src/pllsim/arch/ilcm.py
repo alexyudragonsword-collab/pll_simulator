@@ -53,7 +53,6 @@ from .base import (
     pull_hz,
     pull_notes,
     pull_spur,
-    reject_unusable,
     supply_ripple_v,
 )
 
@@ -88,8 +87,17 @@ class ILCMConfig:
         # The FTL corrects the free-running frequency directly in Hz
         # (ftl_f_lsb), so this architecture never evaluates a control-voltage
         # law: OscConfig's tuning knobs would be accepted and ignored.
+        #
+        # pushing_hz_v is not one of them.  It was in this list from 2026-08
+        # to 2026-12, with the message "would have no effect", while the
+        # kernel has applied pushing * v_sup to the free-running frequency
+        # all along and tests/test_conventions.py proved it did -- by
+        # assigning the oscillator past this validation.  The refusal made
+        # supply_ripple unusable on the ILCM from any form or config file
+        # (dial audit, OPTS: the audit first read that as "the option is
+        # ignored" and refused the option; the refusal was the defect).
         o = self.osc
-        ignored = [n for n in ("nl1", "nl2", "pushing_hz_v")
+        ignored = [n for n in ("nl1", "nl2")
                    if getattr(o, n, 0.0)] \
             + [n for n in ("v_min", "v_max") if getattr(o, n, None) is not None]
         if ignored:
@@ -256,10 +264,6 @@ class ILCM(PLLBase):
         of aliasing to DC at reference-rate sampling.
         """
         c = self.cfg
-        # the config refuses osc.pushing_hz_v (no tuning law), so a supply
-        # ripple has nothing to act through
-        reject_unusable("ILCM", "acts through osc.pushing_hz_v, which the ILCM refuses,",
-                        supply_ripple=supply_ripple)
         rng = np.random.default_rng(seed)
         tref = 1.0 / c.fref
         v_sup = supply_ripple_v(supply_ripple, n_cycles, tref)

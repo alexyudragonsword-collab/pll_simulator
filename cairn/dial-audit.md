@@ -77,8 +77,9 @@ compatibility for old config files.
 - **PR A (done, no new model, 180/180 stock fingerprints bit-identical):**
   DIV0 (guard the ratio in the settle note), GATE (NaN-safe signature; it
   flagged ILCM `osc.gain` at once, now in its INERT_OK), OPTS (TypeError for
-  DTC options without a DTC, `supply_ripple` on the ILCM, `mod_dp_gain`
-  without `mod_freq`), MDLLNL (MDLL refuses nl1/nl2), RAIL
+  DTC options without a DTC and for `mod_dp_gain` without `mod_freq`; the
+  ILCM part went the other way, see the correction below), MDLLNL (MDLL
+  refuses nl1/nl2), RAIL
   (`word_range_notes` for ADPLL and MDLL), FREERR (note past the lock
   range; the figure is left as computed), INV items 3-4 (config `arch` key
   checked; `frac.frac` re-derived only when the plan moved).
@@ -87,9 +88,21 @@ compatibility for old config files.
   VDD note.  F: INERT (form hiding), INV items 1-2.
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
   `arch/base.py` and `arch/adpll.py` to get PR A; not raised there.
-- Pitfall: `supply_ripple` with `pushing_hz_v = 0` is still accepted and
-  inert on the engines that do have pushing (declared conditional).  Only
-  the ILCM, whose config refuses pushing outright, refuses the option.
+- `supply_ripple` with `pushing_hz_v = 0` is still accepted and inert
+  (declared conditional) on every engine.
+- **Correction (2026-12-06), mine.**  The audit recorded "supply_ripple is
+  ignored on the ILCM because its config refuses pushing_hz_v", and I first
+  fixed it by refusing the option.  The full suite then failed
+  `test_supply_pushing_reaches_every_engine[ilcm_250m_12g]`: the ILCM kernel
+  has applied pushing all along (`f_free = f0 + ... + pushing * v_sup`), and
+  that test proved it by assigning the oscillator past validation.  The
+  config's refusal ("would have no effect", added 2026-08 in 3bc8ad2 along
+  with the knobs the ILCM really cannot honour) was the defect.  Fixed the
+  other way: ILCMConfig accepts pushing_hz_v.  Lesson: a refusal is a claim
+  about the engine and gets audited like one -- "refused" rows were taken
+  at their word here, and one of the 18 was wrong.
+- Not yet done: checking the other 17 refusals against their kernels the
+  same way.
 
 ## Not done here
 

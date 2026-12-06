@@ -78,7 +78,7 @@ impact, and the check named in it fails the day the behaviour changes.
 
 | fields | read in both domains | conditional | one domain by design | refused by the config | findings | no notch |
 |---|---|---|---|---|---|---|
-| 282 | 171 | 39 | 36 | 20 | 14 | 2 |
+| 282 | 171 | 40 | 36 | 19 | 14 | 2 |
 
 *Conditional* fields act only with a partner field or a run option;
 without it the same notch is checked to change nothing, bit for bit.
