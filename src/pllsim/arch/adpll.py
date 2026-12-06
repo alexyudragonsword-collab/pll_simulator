@@ -59,6 +59,7 @@ from .base import (
     pull_notes,
     pull_spur,
     supply_ripple_v,
+    word_range_notes,
 )
 from .cppll import FracConfig
 
@@ -176,11 +177,18 @@ class ADPLLConfig:
                 "dtc_bbpd loop filter drives the DCO word directly and never "
                 "normalises by a Kdco estimate")
         if self.osc.n_bands > 1:
+            # Until 2026-12 this said n_bands "would be accepted and never
+            # acted on".  Checked past this refusal (dial audit): the tuning
+            # law does read the bank, and with nothing to choose a band the
+            # DCO sits in band 0 -- with 3 bands of 200 MHz the TDC loop
+            # moved its word 2515 -> 12515 LSB to pull in, and the
+            # bang-bang loop settled 188 MHz off and never locked.
             raise ValueError(
                 "the ADPLL engine has no coarse-band search: the DCO word is\n"
-                "the only tuning control it models, so n_bands would be\n"
-                "accepted and never acted on (and export would still emit a\n"
-                "band-search FSM for it)")
+                "the only tuning control it models, so with n_bands > 1 the\n"
+                "DCO would sit in band 0 with nothing to choose another, and\n"
+                "the loop would pull in on the word or fail to lock (and\n"
+                "export would still emit a band-search FSM for it)")
 
 
 @kernel
@@ -585,6 +593,7 @@ class ADPLL(PLLBase):
                 "crossing does not describe the loop")
         spurs = dict(pull_spur(c.osc, err))
         notes.extend(pull_notes(c.osc))
+        notes.extend(word_range_notes(c.osc, c.osc.v_for(c.fout)))
         if c.mode == "tdc" and c.fcw % 1.0 > 1e-9:
             # The TDC input sweeps its range at the fractional beat rate, so a
             # declared INL is a deterministic tone generator, not something
@@ -682,6 +691,11 @@ class ADPLL(PLLBase):
         if self.cfg.mode == "tdc":
             self._reject("tdc", dtc_gain_init_error=dtc_gain_init_error,
                          dtc_gain_drift=dtc_gain_drift)
+            if mod_freq is None and mod_dp_gain != 1.0:
+                # it scales the direct point of a modulation that is not there
+                raise TypeError(
+                    "ADPLL.simulate(): mod_dp_gain scales the direct point of "
+                    "mod_freq, which is not given, and would have been ignored")
             return self._sim_tdc(n_cycles, noise, calibration, seed,
                                  f_start_offset, kdco_cal, tdc_cal,
                                  mod_freq, mod_dp_gain, supply_ripple)

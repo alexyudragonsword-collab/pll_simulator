@@ -208,12 +208,12 @@ def resolve(preset: str, overrides: dict[str, str] | None) -> dict[str, str]:
 def build(preset: str, overrides: dict[str, str] | None = None):
     """The preset as a form holds it, with ``overrides`` applied.
 
-    Always through apply_overrides, even with nothing to apply: it re-derives
-    frac.frac as (fout/fref) % 1, which differs from a fractional preset's
-    literal in the last digits (cppll_frac_38p4m_6g: frac_offset_hz 9696000.0
-    vs 9695999.999999912).  Built any other way, the baseline and every
-    dialled configuration of a fractional preset differ bit for bit before
-    the field under test has done anything (finding INV, item 4).
+    Always through apply_overrides, even with nothing to apply, so the
+    baseline and every dialled configuration take the same path.  That
+    mattered until 2026-12: apply_overrides re-derived frac.frac on every
+    edit and a fractional preset differed from itself, bit for bit, before
+    the field under test had done anything.  It now keeps a fraction that
+    already matches the plan; the same-path rule stays as the safe default.
     """
     pll = presets.ALL_PRESETS[preset]()
     apply_overrides(pll.cfg, resolve(preset, overrides))

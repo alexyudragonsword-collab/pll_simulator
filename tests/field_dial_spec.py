@@ -310,8 +310,8 @@ SPEC: dict[str, tuple[str, list[D]]] = {
           why="stimulus"),
         D("osc.band_step_hz", None, None, finding="INERT"),
         D("osc.n_bands", refused="OscConfig band_step_hz must be positive"),
-        D("osc.v_min", None, "run", finding="RAIL"),
-        D("osc.v_max", None, "run", finding="RAIL"),
+        D("osc.v_min", "notes", "run"),
+        D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
         D("dlf.alpha", "total", "run"),
@@ -352,8 +352,8 @@ SPEC: dict[str, tuple[str, list[D]]] = {
           why="stimulus"),
         D("osc.band_step_hz", None, None, finding="INERT"),
         D("osc.n_bands", refused="OscConfig band_step_hz must be positive"),
-        D("osc.v_min", None, "run", finding="RAIL"),
-        D("osc.v_max", None, "run", finding="RAIL"),
+        D("osc.v_min", "notes", "run"),
+        D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
         D("dlf.alpha", "total", "run"),
@@ -396,7 +396,9 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pn_floor_dbchz", "total", "run"),
         D("osc.nl1", refused="ILCM does not evaluate a tuning law, so"),
         D("osc.nl2", refused="ILCM does not evaluate a tuning law, so"),
-        D("osc.pushing_hz_v", refused="ILCM does not evaluate a tuning law, so"),
+        D("osc.pushing_hz_v", None, "run",
+          ctx={"supply_ripple": [0.05, 1000000.0]},
+          why="stimulus"),
         D("osc.band_step_hz", None, None, finding="INERT"),
         D("osc.n_bands", refused="OscConfig band_step_hz must be positive"),
         D("osc.v_min", refused="ILCM does not evaluate a tuning law, so"),
@@ -429,15 +431,15 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pn_foffset", "total", "run"),
         D("osc.pn_f1f3", "total", "run"),
         D("osc.pn_floor_dbchz", "total", "run"),
-        D("osc.nl1", None, "run", finding="MDLLNL"),
-        D("osc.nl2", None, "run", finding="MDLLNL"),
+        D("osc.nl1", refused="MDLL does not model DCO nonlinearity:"),
+        D("osc.nl2", refused="MDLL does not model DCO nonlinearity:"),
         D("osc.pushing_hz_v", None, "run",
           ctx={"supply_ripple": [0.05, 1000000.0]},
           why="stimulus"),
         D("osc.band_step_hz", None, None, finding="INERT"),
         D("osc.n_bands", refused="OscConfig band_step_hz must be positive"),
-        D("osc.v_min", None, "run", finding="RAIL"),
-        D("osc.v_max", None, "run", finding="RAIL"),
+        D("osc.v_min", "notes", "run"),
+        D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
         D("mux_jitter_rms_s", "total", "run"),
@@ -452,8 +454,10 @@ SPEC: dict[str, tuple[str, list[D]]] = {
 # ------------------------------------------------- the other inventories
 # simulate() options, per engine.  Each engine's signature is the inventory
 # (test_every_run_option_is_declared).  Value: ("moves",) | ("moves", when,
-# ctx) | ("refused", text) | ("same", why-or-finding).  The reader is the
-# run record; unmet conditions must leave it bit-identical.
+# ctx) | ("moves", when, ctx, "refused") | ("refused", text) | ("same",
+# why-or-finding).  The reader is the run record; an unmet ``when`` must
+# leave it bit-identical, and a missing companion option (``ctx``) must
+# either do the same or, with the fourth element, be refused.
 OPTION_NOTCH = {
     "noise": False, "calibration": False, "seed": 2, "f_start_offset": 2e6,
     "f_free_error": 2e6, "dtc_gain_init_error": 0.05,
@@ -477,7 +481,7 @@ RUN_OPTIONS: dict[str, dict[str, tuple]] = {
         "f_start_offset": ("moves",), "fll_enable": ("moves",),
         "supply_ripple": ("moves", _PUSH, {}), "band_select": ("moves", _BANK, {}),
         "dtc_gain_init_error": ("moves",), "fine_oversample": ("moves",),
-        "mod_freq": ("moves",), "mod_dp_gain": ("moves", {}, _MOD),
+        "mod_freq": ("moves",), "mod_dp_gain": ("moves", {}, _MOD, "refused"),
         "dtc_gain_drift": ("moves",),
     },
     "SPLL": {
@@ -492,7 +496,7 @@ RUN_OPTIONS: dict[str, dict[str, tuple]] = {
         "calibration": ("same", "needs a kdco_cal / tdc_cal object; none by default"),
         "dtc_gain_init_error": ("refused", "dtc_gain_init_error"),
         "supply_ripple": ("moves", _PUSH, {}),
-        "mod_freq": ("moves",), "mod_dp_gain": ("moves", {}, _MOD),
+        "mod_freq": ("moves",), "mod_dp_gain": ("moves", {}, _MOD, "refused"),
         "dtc_gain_drift": ("refused", "dtc_gain_drift"),
     },
     "ADPLL:dtc_bbpd": {
@@ -505,7 +509,7 @@ RUN_OPTIONS: dict[str, dict[str, tuple]] = {
     "ILCM": {
         "noise": ("moves",), "calibration": ("moves",), "seed": ("moves",),
         "f_free_error": ("moves",), "fine_oversample": ("moves",),
-        "supply_ripple": ("same", "OPTS"),
+        "supply_ripple": ("moves", _PUSH, {}),
     },
     "MDLL": {
         "noise": ("moves",), "calibration": ("moves",), "seed": ("moves",),
@@ -513,9 +517,9 @@ RUN_OPTIONS: dict[str, dict[str, tuple]] = {
         "supply_ripple": ("moves", _PUSH, {}),
     },
 }
-# The same DTC options on the integer-N presets, which have no DTC: accepted
-# and ignored, where the TDC-mode ADPLL refuses them.  Finding OPTS.
-OPTIONS_IGNORED_ON_INTEGER_N = {
+# The DTC options on the integer-N presets, which have no DTC: refused, as
+# the TDC-mode ADPLL always refused them (accepted and ignored until 2026-12).
+OPTIONS_REFUSED_ON_INTEGER_N = {
     "cppll_19p2m_4p8g": ("dtc_gain_init_error", "dtc_gain_drift"),
     "sspll_19p2m_4p8g": ("dtc_gain_init_error", "dtc_gain_drift"),
     "spll_100m_8g": ("dtc_gain_init_error", "dtc_gain_drift"),
@@ -556,6 +560,63 @@ NOT_IN_FORMS = {
     "lock_detect": "INV",
     "frac.dtc_lut_cal": "INV",
 }
+
+# ------------------------------------------------------------- refusals
+# A refusal is a claim about the engine, and gets checked like one.  The
+# audit first took the 18 refusals at their word, and one was false: the
+# ILCM refused osc.pushing_hz_v as "would have no effect" while its kernel
+# applied it.  Each refusal below was re-checked on 2026-12-06 by assigning
+# the field past __post_init__ and running both domains:
+#   "no-effect"  the message says the field would be ignored: both domains
+#                must stay bit-identical past the check
+#   "acts"       the message says the engine would compute something wrong:
+#                the run must change past the check (what it changes to is
+#                in the comment; the refusal exists because it is wrong)
+# arch -> [(assignments made past validation, claim)]
+REFUSAL_CLAIMS: dict[str, list[tuple[dict, str]]] = {
+    "SSPLL": [
+        # 136 -> 3177 fs: the MASH-2 residue spans 2 UI, the DTC 1.23 UI;
+        # a 2.46 UI DTC brings it back to 138 fs, as the message says
+        ({"frac.mash_order": 2}, "acts"),
+    ],
+    "SPLL": [
+        # 244 -> 3118 fs, and a 3.2 or 6.4 UI DTC does not help: here it is
+        # the "bipolar target mapping" half of the message that matters
+        ({"frac.mash_order": 2}, "acts"),
+    ],
+    "ADPLL:tdc": [
+        ({"div_pn_dbchz": -150.0, "div_pn_fc": 1e5}, "no-effect"),
+        # per-volt coefficients on a word of 2515 LSB.  nl2 = 1e-3 diverges:
+        # 4e44 fs with compiled kernels, ValueError (NaN to int) interpreted --
+        # which is how CI's sweep job runs, and how this claim first failed
+        # there.  A claim has to hold in both modes, so it uses a value that
+        # acts without diverging (106 -> 105 fs).
+        ({"osc.nl1": 1e-4}, "acts"),
+        ({"osc.nl2": 1e-9}, "acts"),
+        # the message said "never acted on" until 2026-12: the word moved
+        # 2515 -> 12515 LSB to pull in from band 0
+        ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "acts"),
+    ],
+    "ADPLL:dtc_bbpd": [
+        ({"kdco_est_error": 0.1}, "no-effect"),
+        ({"osc.nl1": 1e-5}, "acts"),                  # never locks, 377 kHz off
+        ({"osc.nl2": 1e-9}, "acts"),
+        ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "acts"),   # 188 MHz off
+    ],
+    "ILCM": [
+        ({"osc.nl1": 0.1}, "no-effect"),
+        ({"osc.nl2": 0.05}, "no-effect"),
+        ({"osc.v_min": 0.01}, "no-effect"),
+        ({"osc.v_max": -0.01}, "no-effect"),
+        ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "no-effect"),
+    ],
+    "MDLL": [
+        ({"osc.nl1": 0.5}, "acts"),                   # 281 fs -> 21 ns
+        ({"osc.nl2": 0.05}, "acts"),
+        ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "acts"),   # 125 MHz off
+    ],
+}
+
 
 # ---------------------------------------------------------------- findings
 # Which downstream repositories carry a copy of each library file.  Read
@@ -663,20 +724,6 @@ FINDINGS: list[Finding] = [
         ("src/pllsim/arch/sspll.py", "src/pllsim/arch/spll.py"),
         "SPEC rows SSPLL/SPLL osc.nl1, osc.nl2"),
     Finding(
-        "MDLLNL", "wrong-quiet",
-        "the MDLL accepts osc.nl1 / nl2 on a tuning word in LSB",
-        "mdll_150m_2p4g, osc.nl1 0 -> 0.5: simulate(200000, seed=1) jitter "
-        "281.17 fs -> 21 428 309 fs (21 ns) with 'loop never reached the configured "
-        "fout'; analyze() unchanged at 345.41 fs.  One notch (0.1): 281.17 -> "
-        "281.21 fs.  The ADPLL refuses the same fields for this reason ('per-volt "
-        "coefficients and the DCO word is in LSB ... the engine would compute "
-        "garbage'); the ILCM refuses them too.",
-        _PY + "p=m('mdll_150m_2p4g',{'osc.nl1':'0.5'}); "
-        "print(p.analyze().jitter_fs, p.simulate(200000,seed=1).jitter_fs)\"",
-        "A per-volt coefficient applied to an integer word is not a DCO model.  Two "
-        "of the three word-tuned engines refuse it; the third computes with it.",
-        ("src/pllsim/arch/mdll.py",), "SPEC rows MDLL osc.nl1, osc.nl2"),
-    Finding(
         "DBL", "single-domain",
         "ref_doubler_duty_err acts in simulate() only",
         "cppll_19p2m_4p8g, ref_doubler_duty_err 0 -> 0.02: simulate(200000, seed=1) "
@@ -703,90 +750,6 @@ FINDINGS: list[Finding] = [
         "three forms show a BBPD jitter box on a TDC loop.",
         ("src/pllsim/arch/ilcm.py", "src/pllsim/arch/adpll.py", "src/pllsim/arch/mdll.py"),
         "SPEC rows with finding INERT"),
-    Finding(
-        "RAIL", "single-domain",
-        "a tuning range that cannot reach fout is noted by analyze() for the "
-        "analog loops only",
-        "adpll_100m_10g needs word 2515; osc.v_max = 2489.85: analyze() identical "
-        "(118.1 fs, no note), simulate(40000, seed=1) 'loop never reached the "
-        "configured fout', 1056 fs.  cppll_19p2m_4p8g with v_max just under its "
-        "0.833 V: analyze() adds 'fout needs v_ctrl=+0.83 V but the law is limited "
-        "at v_max'.  Same silence on the MDLL (osc.v_min / v_max one notch: "
-        "simulate moves, analyze does not).",
-        _PY + "p=m('adpll_100m_10g',{'osc.v_max':'2489.85'}); "
-        "print(p.analyze().notes, p.simulate(40000,seed=1).notes)\"",
-        "analyze() evaluates the ADPLL and MDLL at an operating point the loop cannot "
-        "occupy and does not say so; core.boundaries.tuning_law_railed exists and "
-        "the analog engines use it.",
-        ("src/pllsim/arch/adpll.py", "src/pllsim/arch/mdll.py"),
-        "SPEC rows ADPLL/MDLL osc.v_min, osc.v_max"),
-    Finding(
-        "FREERR", "wrong-quiet",
-        "ILCM/MDLL analyze(f_free_error) far outside the lock range returns a "
-        "spur above the carrier and no warning",
-        "ilcm_250m_12g states 'lock range |f_free-N*fref| < 75.0 MHz'.  "
-        "analyze(f_free_error=3.6e8): inj_spur_ref_offset = +3.2 dBc, jitter "
-        "113.33 fs as at zero error, same three notes.  simulate(40000, seed=1, "
-        "f_free_error=3.6e8): 2684 fs, 'still settling'.  mdll_150m_2p4g: ref_spur "
-        "+7.6 dBc at 3.6e8, 345.41 fs unchanged; simulate 'loop never reached the "
-        "configured fout'.  Also: the ILCM's analytic spur ignores ftl (-16.8 dBc "
-        "at 36 MHz with the FTL on or off; simulate with the FTL on nulls it).",
-        _PY + "print(m('ilcm_250m_12g').analyze(f_free_error=3.6e8).spurs_analytic)\"",
-        "A small-angle spur formula evaluated five times past the lock range the "
-        "same call prints.  A positive dBc is the kind of number that should not "
-        "leave the function without a note.",
-        ("src/pllsim/arch/ilcm.py", "src/pllsim/arch/mdll.py"),
-        "test_free_error_past_the_lock_range_is_not_flagged"),
-    Finding(
-        "DIV0", "crash",
-        "postprocess divides by zero on a noise-free run that settles exactly",
-        "sspll_19p2m_4p8g with fref = 9.6 MHz, simulate(4000, seed=1, noise=False): "
-        "ZeroDivisionError at core/engine.py, in the 'still settling' note -- the "
-        "condition guards the late-half spread with max(late, 1e-30), the message "
-        "formats early / late.  No stock preset reaches it; a deterministic run "
-        "whose second half is perfectly static and whose first is not does.",
-        _PY + "m('sspll_19p2m_4p8g',{'fref':'9.6M'}).simulate(4000,seed=1,noise=False)\"",
-        "noise=False is how fmcw_radar runs its chirp trajectory with an external "
-        "noise file.  The crash replaces the one note that would have said the run "
-        "was still settling.",
-        ("src/pllsim/core/engine.py",),
-        "test_noise_free_exact_settle_crashes_postprocess"),
-    Finding(
-        "OPTS", "ignored",
-        "simulate() options accepted and ignored by engines that cannot use them",
-        "dtc_gain_init_error=0.05 and dtc_gain_drift on cppll_19p2m_4p8g, "
-        "sspll_19p2m_4p8g and spll_100m_8g (integer-N, no DTC): run bit-identical; "
-        "the TDC-mode ADPLL raises ValueError for the same two options.  "
-        "supply_ripple on the ILCM: bit-identical always, because its config refuses "
-        "the pushing_hz_v it would act through.  mod_dp_gain without mod_freq: "
-        "bit-identical on the SSPLL and TDC-mode ADPLL (dtc_bbpd refuses it).",
-        _PY + "a=m('cppll_19p2m_4p8g').simulate(4000,seed=1); "
-        "b=m('cppll_19p2m_4p8g').simulate(4000,seed=1,dtc_gain_init_error=0.05); "
-        "print((a.phase_err_out==b.phase_err_out).all())\"",
-        "The GUIs are shielded (guiutil.simulate_kwargs filters by architecture); a "
-        "script is not.  A drift-tracking experiment on an integer-N preset runs "
-        "and returns a clean record with no drift in it.",
-        ("src/pllsim/arch/cppll.py", "src/pllsim/arch/sspll.py",
-         "src/pllsim/arch/spll.py", "src/pllsim/arch/ilcm.py"),
-        "test_run_option, test_dtc_options_are_ignored_on_integer_n"),
-    Finding(
-        "GATE", "test-hole",
-        "tests/test_field_sensitivity.py checks nothing on the ILCM and MDLL",
-        "Its analyze() signature holds round(pm_deg, 6); both architectures report "
-        "pm_deg = NaN, and nan != nan, so the signature of an unchanged config "
-        "differs from itself and every field counts as moved.  Measured: the "
-        "signature of two fresh instances is unequal for ilcm_250m_12g, "
-        "mdll_150m_2p4g, bench_helal09_ilcm_50m_3p2g and bench_elshazly13_mdll_"
-        "375m_1p5g, equal for the other 14 presets.  ILCM osc.gain (finding INERT) "
-        "sat behind it.",
-        "python -c \"import tests.test_field_sensitivity as g; "
-        "from pllsim.guiutil import make_pll as m; "
-        "print(g._sig_analyze(m('ilcm_250m_12g').analyze()) == "
-        "g._sig_analyze(m('ilcm_250m_12g').analyze()))\"",
-        "Four of 18 presets, two of six architectures, have passed the per-field "
-        "gate on every push without being examined.",
-        ("tests/test_field_sensitivity.py",),
-        "test_the_older_gate_cannot_fail_on_ilcm_and_mdll"),
     Finding(
         "VDD", "never-read",
         "the corner vdd axis still moves no reported number",
@@ -824,7 +787,11 @@ FINDINGS: list[Finding] = [
         "Corner(f0=0.97) on ilcm_250m_12g and mdll_150m_2p4g: report row identical.  "
         "Their simulate() reads osc.f0 as the free-running error (one notch on "
         "osc.f0 moves the run), but corner_report calls analyze() with its default "
-        "f_free_error = 0.  3 % of 12 GHz is 360 MHz against a 75 MHz lock range.",
+        "f_free_error = 0.  3 % of 12 GHz is 360 MHz against a 75 MHz lock range.  "
+        "Related, and to be designed with it: the ILCM's analytic spur for a given "
+        "f_free_error ignores ftl (-16.8 dBc at 36 MHz with the FTL on or off, while "
+        "simulate() with the FTL on nulls the error).  analyze() now notes an error "
+        "past the lock range (it used to return +3.2 dBc at 360 MHz in silence).",
         "python -c \"from pllsim.corners import Corner, corner_report as r; "
         "from pllsim.guiutil import make_pll as m; "
         "print(r(m('ilcm_250m_12g'),[Corner('a'),Corner('b',f0=0.97)]))\"",
@@ -844,22 +811,14 @@ FINDINGS: list[Finding] = [
         "10.0503 GHz presets (FCW 100.503); the other 16 names match their configs "
         "within 0.2 %.  Issue #76 traced a blind spot to exactly this: every "
         "TDC-ADPLL test point derived from a preset that is fractional under an "
-        "integer-looking name.  (3) A config file's 'arch' and 'pllsim' keys are "
-        "written and never checked: a cppll_19p2m_4p8g file edited to arch 'ADPLL' "
-        "loads as the CPPLL.  (4) Any form edit re-derives frac.frac as "
-        "(fout/fref) % 1, which is not the preset's literal: on cppll_frac_38p4m_6g "
-        "an edit to an unrelated field (or an empty edit) moves frac_offset_hz "
-        "9696000.0 -> 9695999.999999912 and the analytic spurs in the 9th digit, "
-        "so a fractional preset and the same preset after a no-op form round trip "
-        "are not bit-identical.",
+        "integer-looking name.",
         "python -c \"from pllsim import presets as p; "
         "print(p.adpll_100m_10g().cfg.fout, "
         "[n for n,f in p.ALL_PRESETS.items() if f().cfg.__dict__.get('lock_detect')])\"",
         "None changes a number.  Recorded because the reference page is the "
         "inventory this audit trusts, and these are the places it is not the code.",
-        ("docs/gen_config_reference.py", "src/pllsim/presets.py", "src/pllsim/guiutil.py"),
-        "test_fields_no_form_can_reach, test_preset_names_match_their_configs, "
-        "test_config_file_keys, test_an_empty_form_edit_moves_a_fractional_preset"),
+        ("docs/gen_config_reference.py", "src/pllsim/presets.py"),
+        "test_fields_no_form_can_reach, test_preset_names_match_their_configs"),
 ]
 FINDING_IDS = {f.id for f in FINDINGS}
 

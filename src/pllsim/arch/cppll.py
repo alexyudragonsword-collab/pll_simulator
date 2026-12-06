@@ -68,6 +68,7 @@ from .base import (
     pull_hz,
     pull_notes,
     pull_spur,
+    reject_unusable,
     run_band_select,
     supply_ripple_v,
     tuning_notes,
@@ -512,6 +513,10 @@ class CPPLL(PLLBase):
         predicted a reference spur that the time domain could not show.  M>=8
         makes it observable, at M times the phase-record memory."""
         c = self.cfg
+        if c.frac is None or c.frac.dtc is None:
+            reject_unusable("CPPLL", "needs a DTC (FracConfig with a dtc)",
+                            dtc_gain_init_error=dtc_gain_init_error,
+                            dtc_gain_drift=dtc_gain_drift)
         rng = np.random.default_rng(seed)
         tref = 1.0 / c.fref
         n_nom = c.n_div
