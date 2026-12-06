@@ -11,6 +11,10 @@ This file records substantive progress in reverse-chronological order — newest
   repaired field-sensitivity gate flagged ILCM `osc.gain` on its first run.
 - 180/180 stock fingerprints bit-identical to main; nine mutations of the
   fixes each went red.  Nine findings remain (PRs B-F).
+- Correction in the same PR: the ILCM's refusal of `osc.pushing_hz_v` was
+  false (its kernel applies pushing), so the ILCM now accepts it.  Then all
+  19 refusals were checked past validation; none other is wrong, one
+  message was (ADPLL bands), and a test now checks every refusal's claim.
 - Order, scope of each PR and what polar_tx must re-vendor:
   `cairn/dial-audit.md`.
 

@@ -49,6 +49,7 @@ from tests.field_dial_spec import (
     OPTION_NOTCH,
     OPTION_OBJECTS,
     OPTIONS_REFUSED_ON_INTEGER_N,
+    REFUSAL_CLAIMS,
     RUN_OPTIONS,
     SPEC,
     VENDORED_BY,
@@ -288,6 +289,61 @@ def test_an_empty_form_edit_leaves_a_fractional_preset_alone():
     apply_overrides(p.cfg, {"fout": repr(p.cfg.fout + 1e6)})
     assert p.cfg.frac.frac == pytest.approx((p.cfg.fout / p.cfg.fref) % 1.0, abs=1e-12)
     assert p.cfg.frac.frac != presets.ALL_PRESETS["cppll_frac_38p4m_6g"]().cfg.frac.frac
+
+
+# ----------------------------------------------------------------- refusals
+def _past_validation(preset, assigns):
+    """The preset with ``assigns`` set after construction: what the engine
+    would do if the refusal were not there."""
+    pll = presets.ALL_PRESETS[preset]()
+    for path, value in assigns.items():
+        *head, leaf = path.split(".")
+        obj = pll.cfg
+        for h in head:
+            obj = getattr(obj, h)
+        object.__setattr__(obj, leaf, value)
+    return pll
+
+
+def _both(pll, **run):
+    return (fd.analyze_parts(pll.analyze()),
+            fd.simulate_parts(pll.simulate(20_000, **fd.simulate_kwargs(pll, seed=fd.SEED),
+                                           **run)))
+
+
+# A field can be inert in a quiet run and act under a stimulus: the ILCM's
+# pushing_hz_v did nothing without a supply ripple, so a default run alone
+# would have confirmed its false "no effect".  No-effect claims are checked
+# in both.
+_STIMULI = ({}, {"supply_ripple": (0.05, 1e6)})
+
+
+def test_every_refusal_is_a_checked_claim():
+    """Each refused row has a claim, and each claim holds past validation:
+    a "no-effect" refusal must really have none (ILCM pushing_hz_v said it
+    had none and had one), and an "acts" refusal must really change the run.
+    Every claim must also still be refused through the ordinary path."""
+    refused = {(a, d.path) for a, _p, d in ROWS if d.refused}
+    claimed = {(a, k) for a, cs in REFUSAL_CLAIMS.items() for assigns, _c in cs
+               for k in assigns}
+    assert refused <= claimed, f"refusals with no checked claim: {sorted(refused - claimed)}"
+    problems = []
+    for arch, claims in REFUSAL_CLAIMS.items():
+        preset = SPEC[arch][0]
+        for assigns, claim in claims:
+            with pytest.raises(ValueError):
+                fd.build(preset, {k: repr(v) for k, v in assigns.items()})
+            for run in (_STIMULI if claim == "no-effect" else _STIMULI[:1]):
+                base = _both(fd.build(preset), **run)
+                a, s = _both(_past_validation(preset, assigns), **run)
+                changed = fd.changed_at_all(base[0], a) + fd.changed_at_all(base[1], s)
+                if claim == "no-effect" and changed:
+                    problems.append(f"{arch} {assigns} {run or ''}: refused as having no "
+                                    f"effect, but {changed} change past the refusal")
+                if claim == "acts" and not fd.changed_at_all(base[1], s):
+                    problems.append(f"{arch} {assigns}: refused as computing something "
+                                    "wrong, but the run does not change past the refusal")
+    _fail(problems)
 
 
 # --------------------------------------------------------------- run options

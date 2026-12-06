@@ -101,8 +101,25 @@ compatibility for old config files.
   other way: ILCMConfig accepts pushing_hz_v.  Lesson: a refusal is a claim
   about the engine and gets audited like one -- "refused" rows were taken
   at their word here, and one of the 18 was wrong.
-- Not yet done: checking the other 17 refusals against their kernels the
-  same way.
+- **All refusals checked (2026-12-06).**  Each of the 19 refused rows was
+  assigned past `__post_init__` and run in both domains.  None is a wrong
+  refusal.  9 claim "no effect" and have none (ADPLL `div_pn_*` in TDC mode,
+  `kdco_est_error` in BBPD mode, ILCM `nl1/nl2/v_min/v_max/n_bands`).  The
+  rest claim the engine would compute something wrong, and it would:
+  ADPLL/MDLL `nl1/nl2` diverge (ADPLL `nl2 = 1e-3`: 1e45 fs; MDLL
+  `nl1 = 0.5`: 21 ns), MDLL bands sit 125 MHz off.  Two messages were
+  imprecise: the ADPLL band refusal said "accepted and never acted on"
+  (corrected: the DCO sits in band 0, the TDC loop pulls in on a word moved
+  2515 -> 12515 LSB, the BBPD loop settles 188 MHz off), and the shared
+  SSPLL/SPLL MASH-order message names two causes where each architecture
+  needs one -- a 2.46 UI DTC fixes the SSPLL's MASH-2 (3177 -> 138 fs), a
+  6.4 UI DTC does not fix the SPLL's (3118 fs), whose problem is the
+  bipolar mapping.  Left as is: both causes are true for some order.
+- Held by `test_every_refusal_is_a_checked_claim` (claims in
+  `field_dial_spec.REFUSAL_CLAIMS`).  "No effect" is checked under a supply
+  ripple as well: pushing was inert in a quiet run, so a quiet-run check
+  alone would have confirmed the ILCM's false claim.  Break-checked by
+  putting that refusal back: red.
 
 ## Not done here
 

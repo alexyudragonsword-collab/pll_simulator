@@ -177,11 +177,18 @@ class ADPLLConfig:
                 "dtc_bbpd loop filter drives the DCO word directly and never "
                 "normalises by a Kdco estimate")
         if self.osc.n_bands > 1:
+            # Until 2026-12 this said n_bands "would be accepted and never
+            # acted on".  Checked past this refusal (dial audit): the tuning
+            # law does read the bank, and with nothing to choose a band the
+            # DCO sits in band 0 -- with 3 bands of 200 MHz the TDC loop
+            # moved its word 2515 -> 12515 LSB to pull in, and the
+            # bang-bang loop settled 188 MHz off and never locked.
             raise ValueError(
                 "the ADPLL engine has no coarse-band search: the DCO word is\n"
-                "the only tuning control it models, so n_bands would be\n"
-                "accepted and never acted on (and export would still emit a\n"
-                "band-search FSM for it)")
+                "the only tuning control it models, so with n_bands > 1 the\n"
+                "DCO would sit in band 0 with nothing to choose another, and\n"
+                "the loop would pull in on the word or fail to lock (and\n"
+                "export would still emit a band-search FSM for it)")
 
 
 @kernel

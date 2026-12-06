@@ -561,6 +561,59 @@ NOT_IN_FORMS = {
     "frac.dtc_lut_cal": "INV",
 }
 
+# ------------------------------------------------------------- refusals
+# A refusal is a claim about the engine, and gets checked like one.  The
+# audit first took the 18 refusals at their word, and one was false: the
+# ILCM refused osc.pushing_hz_v as "would have no effect" while its kernel
+# applied it.  Each refusal below was re-checked on 2026-12-06 by assigning
+# the field past __post_init__ and running both domains:
+#   "no-effect"  the message says the field would be ignored: both domains
+#                must stay bit-identical past the check
+#   "acts"       the message says the engine would compute something wrong:
+#                the run must change past the check (what it changes to is
+#                in the comment; the refusal exists because it is wrong)
+# arch -> [(assignments made past validation, claim)]
+REFUSAL_CLAIMS: dict[str, list[tuple[dict, str]]] = {
+    "SSPLL": [
+        # 136 -> 3177 fs: the MASH-2 residue spans 2 UI, the DTC 1.23 UI;
+        # a 2.46 UI DTC brings it back to 138 fs, as the message says
+        ({"frac.mash_order": 2}, "acts"),
+    ],
+    "SPLL": [
+        # 244 -> 3118 fs, and a 3.2 or 6.4 UI DTC does not help: here it is
+        # the "bipolar target mapping" half of the message that matters
+        ({"frac.mash_order": 2}, "acts"),
+    ],
+    "ADPLL:tdc": [
+        ({"div_pn_dbchz": -150.0, "div_pn_fc": 1e5}, "no-effect"),
+        # per-volt coefficients on a word of 2515 LSB: nl2 = 1e-3 -> 1e45 fs
+        ({"osc.nl1": 1e-4}, "acts"),
+        ({"osc.nl2": 1e-3}, "acts"),
+        # the message said "never acted on" until 2026-12: the word moved
+        # 2515 -> 12515 LSB to pull in from band 0
+        ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "acts"),
+    ],
+    "ADPLL:dtc_bbpd": [
+        ({"kdco_est_error": 0.1}, "no-effect"),
+        ({"osc.nl1": 1e-5}, "acts"),                  # never locks, 377 kHz off
+        ({"osc.nl2": 1e-9}, "acts"),
+        ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "acts"),   # 188 MHz off
+    ],
+    "ILCM": [
+        ({"osc.nl1": 0.1}, "no-effect"),
+        ({"osc.nl2": 0.05}, "no-effect"),
+        ({"osc.v_min": 0.01}, "no-effect"),
+        ({"osc.v_max": -0.01}, "no-effect"),
+        ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "no-effect"),
+    ],
+    "MDLL": [
+        ({"osc.nl1": 0.5}, "acts"),                   # 281 fs -> 21 ns
+        ({"osc.nl2": 0.05}, "acts"),
+        ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "acts"),   # 125 MHz off
+    ],
+}
+
+
 # ---------------------------------------------------------------- findings
 # Which downstream repositories carry a copy of each library file.  Read
 # from their trees on 2026-12-05: polar_tx@48b7f41 (src/polartx/vendor/pllsim,
