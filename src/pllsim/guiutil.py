@@ -551,6 +551,13 @@ def config_from_dict(d: dict):
         raise ValueError(f"unknown preset {preset!r}; this version ships "
                          f"{', '.join(presets.ALL_PRESETS)}")
     pll = presets.ALL_PRESETS[preset]()
+    # 'arch' says what the writer thought the preset was.  A file whose arch
+    # and preset disagree was edited by hand or by a tool that got one of
+    # them wrong; loading it as whatever the preset says hides which.  (The
+    # 'pllsim' key stays provenance only: files from older versions load.)
+    if "arch" in d and d["arch"] != arch_kind(pll):
+        raise ValueError(f"config says arch {d['arch']!r} but preset {preset!r} "
+                         f"is {arch_kind(pll)!r}")
     known = {s.path for s in enumerate_fields(pll.cfg)}
     fields = d.get("fields") or {}
     unknown = sorted(set(fields) - known)
@@ -568,9 +575,20 @@ def config_from_json(text: str):
 
 
 def _derive_fraction(cfg):
+    """Re-derive frac.frac from the frequency plan -- when the plan moved.
+
+    (fout/fref) % 1 is not bit-equal to the literal a preset was written
+    with (0.2525 comes back as 0.25249999999999773), so re-deriving on every
+    edit made a fractional preset differ from itself after any form round
+    trip: frac_offset_hz 9696000.0 -> 9695999.999999912 on an edit to an
+    unrelated field (dial audit, INV).  A fraction that already matches the
+    plan to 1e-9 is the plan; it is left alone.
+    """
     fr = getattr(cfg, "frac", None)
     if fr is not None and hasattr(fr, "frac"):
-        fr.frac = (cfg.fout / cfg.fref) % 1.0
+        derived = (cfg.fout / cfg.fref) % 1.0
+        if abs(fr.frac - derived) > 1e-9:
+            fr.frac = derived
 
 
 def _revalidate(cfg):

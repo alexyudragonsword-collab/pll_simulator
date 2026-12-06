@@ -182,6 +182,15 @@ def tuning_swing_exceeded(v_needed: float, v_min, v_max) -> bool:
     return abs(v_needed) > TUNING_SWING_V
 
 
+def free_error_out_of_lock(f_free_error: float, lock_range_hz: float) -> bool:
+    """An injection-locked or edge-replacing multiplier asked to absorb a
+    free-running error beyond its realignment bound (ILCM: beta*fref/2;
+    MDLL, the beta = 1 limit: fref/2).  The per-cycle phase drift then
+    exceeds what one realignment removes and the locked-loop spur formula
+    stops describing anything."""
+    return abs(f_free_error) > lock_range_hz
+
+
 def conditionally_stable(n_crossings: int) -> bool:
     """More than one gain crossover: phase margin read at one crossing does
     not describe the loop, and the linear jitter integral spans a region

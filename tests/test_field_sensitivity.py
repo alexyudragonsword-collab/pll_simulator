@@ -98,6 +98,11 @@ INERT_OK = {
                              "so f0 only shifts the word; no word range is "
                              "modelled",
     ("ADPLL:dtc_bbpd", "osc.f0"): "same recentring as the TDC path",
+    ("ILCM", "osc.gain"): "never read: the ILCM evaluates no tuning law (its "
+                          "config refuses nl1, nl2, pushing and the range for "
+                          "that reason) but gain is a required OscConfig "
+                          "field.  Hidden behind this gate's NaN hole until "
+                          "2026-12; docs/roadmap.md finding INERT",
     ("ADPLL:tdc", "bb_jitter_rms_s"): "dtc_bbpd-only field on a TDC preset",
     ("ADPLL:tdc", "bb_meta_window_s"): "dtc_bbpd-only field on a TDC preset",
 }
@@ -179,7 +184,11 @@ def _sig_analyze(ar):
             np.round(10 * np.log10(ar.pn_breakdown["total"] + 1e-300), 6).tobytes(),
             tuple(ar.notes),
             tuple(sorted((k, _nan_safe(v)) for k, v in ar.spurs_analytic.items())),
-            round(ar.loop.f_ugb, 6), round(ar.loop.pm_deg, 6))
+            # NaN-safe: the ILCM and MDLL report a NaN phase margin, and
+            # nan != nan made this signature unequal to itself -- every field
+            # of those four presets "moved" and none was ever examined
+            # (dial audit, GATE)
+            _nan_safe(float(ar.loop.f_ugb)), _nan_safe(float(ar.loop.pm_deg)))
 
 
 def _nan_safe(v):
@@ -242,6 +251,17 @@ def test_every_field_moves_something_or_says_why(name):
                        + "\n  ".join(inert))
     assert not rotten, (f"{name}: INERT_OK lists fields that now move "
                         f"something -- drop them: {rotten}")
+
+
+def test_an_unchanged_config_has_the_same_signature():
+    """The premise of the whole gate.  It did not hold for the ILCM and MDLL
+    until 2026-12: their phase margin is NaN, nan != nan, so the signature
+    of a config differed from itself and every field counted as moved --
+    four presets passed this gate on every push without being examined."""
+    for name in sorted(presets.ALL_PRESETS):
+        a = _sig_analyze(make_pll(name).analyze())
+        b = _sig_analyze(make_pll(name).analyze())
+        assert a == b, f"{name}: analyze() signature is not reproducible"
 
 
 def test_inert_ok_names_only_real_fields():

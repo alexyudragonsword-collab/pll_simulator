@@ -2,6 +2,18 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-06 · Dial audit, fix PR A: six findings closed, no stock number moves
+
+- Owner's decisions: merge the audit (#83) first; refuse unusable options;
+  keep the corner vdd axis with a note; unify gain_error_residual; hide
+  inapplicable fields with config-file compatibility.
+- Closed: DIV0, GATE, OPTS, MDLLNL, RAIL, FREERR, and INV items 3-4.  The
+  repaired field-sensitivity gate flagged ILCM `osc.gain` on its first run.
+- 180/180 stock fingerprints bit-identical to main; nine mutations of the
+  fixes each went red.  Nine findings remain (PRs B-F).
+- Order, scope of each PR and what polar_tx must re-vendor:
+  `cairn/dial-audit.md`.
+
 ## 2026-12-05 · One-notch dial audit: 282 fields, 15 findings, nothing fixed
 
 - Every form field of the seven reference presets now declares where one

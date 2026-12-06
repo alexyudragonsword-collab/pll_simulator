@@ -43,12 +43,14 @@ from .base import (
     add_pull_offset,
     attach_fine,
     flicker_corner_hz,
+    free_error_notes,
     no_fine_note,
     osc_law_args,
     pull_hz,
     pull_notes,
     pull_spur,
     supply_ripple_v,
+    word_range_notes,
 )
 from .ilcm import injection_spur_dbc
 
@@ -72,6 +74,16 @@ class MDLLConfig:
         if self.osc.n_bands > 1:
             raise ValueError("MDLL models no coarse-band search: "
                              "its ring is tuned by the digital word alone")
+        if self.osc.nl1 or self.osc.nl2:
+            # Same reason the ADPLL refuses them: the ring is tuned by an
+            # integer word in LSB and nl1/nl2 are per-volt coefficients.
+            # Accepted, nl1 = 0.5 took simulate() from 281 fs to 21 ns while
+            # analyze() did not move (dial audit, MDLLNL).
+            raise ValueError(
+                "MDLL does not model DCO nonlinearity: OscConfig nl1/nl2 are "
+                "per-volt coefficients and the tuning word is in LSB; "
+                "analyze() uses no tuning law and the engine would compute "
+                "garbage")
 
     @property
     def n_mult(self) -> int:
@@ -161,7 +173,9 @@ class MDLL(PLLBase):
         spurs.update(pull_spur(c.osc, ntf_osc))
         notes = [f"edge replacement: oscillator noise highpassed with corner "
                  f"~fref/pi = {f_c / 1e6:.1f} MHz (beta=1 limit of the ILCM)"] \
-            + pull_notes(c.osc)
+            + pull_notes(c.osc) \
+            + word_range_notes(c.osc, c.osc.v_for(c.fout - f_free_error)) \
+            + free_error_notes(f_free_error, c.fref / 2.0)
         return AnalysisResult(f=f, f0=c.fout, pn_breakdown=bd, loop=m,
                               jitter_fs=jit,
                               ipn_dbc=ipn_dbc(f, bd["total"], *c.int_band),

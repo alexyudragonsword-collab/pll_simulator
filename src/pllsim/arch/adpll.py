@@ -59,6 +59,7 @@ from .base import (
     pull_notes,
     pull_spur,
     supply_ripple_v,
+    word_range_notes,
 )
 from .cppll import FracConfig
 
@@ -585,6 +586,7 @@ class ADPLL(PLLBase):
                 "crossing does not describe the loop")
         spurs = dict(pull_spur(c.osc, err))
         notes.extend(pull_notes(c.osc))
+        notes.extend(word_range_notes(c.osc, c.osc.v_for(c.fout)))
         if c.mode == "tdc" and c.fcw % 1.0 > 1e-9:
             # The TDC input sweeps its range at the fractional beat rate, so a
             # declared INL is a deterministic tone generator, not something
@@ -682,6 +684,11 @@ class ADPLL(PLLBase):
         if self.cfg.mode == "tdc":
             self._reject("tdc", dtc_gain_init_error=dtc_gain_init_error,
                          dtc_gain_drift=dtc_gain_drift)
+            if mod_freq is None and mod_dp_gain != 1.0:
+                # it scales the direct point of a modulation that is not there
+                raise TypeError(
+                    "ADPLL.simulate(): mod_dp_gain scales the direct point of "
+                    "mod_freq, which is not given, and would have been ignored")
             return self._sim_tdc(n_cycles, noise, calibration, seed,
                                  f_start_offset, kdco_cal, tdc_cal,
                                  mod_freq, mod_dp_gain, supply_ripple)
