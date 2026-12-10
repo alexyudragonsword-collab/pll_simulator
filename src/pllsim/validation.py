@@ -253,6 +253,27 @@ BOUNDARIES: tuple[Boundary, ...] = (
         # 0.0: informational where it fires without an error (the stock loop
         # at integer-N); the large case is a pinned KnownGap, not a widening
     ),
+    Boundary(
+        code="tdc-gain-error",
+        statement=(
+            "A TDC gain error left uncalibrated.  On a fractional channel "
+            "analyze() models it to first order: a sawtooth one period long "
+            "(frac_spur lines, within 0.1 dB of simulate() on the top lines "
+            "for |ge| <= 0.1) and a wrap-noise term (tdc_gain_wrap; between "
+            "the lines the two domains agree within 0.7 dB up to |ge| = 0.1 "
+            "and part by 3-5 dB at 0.2).  This comparison is of noise "
+            "against a PSD that also holds those lines, and the lines are in "
+            "the spur table, not in the total -- so a band with a line in it "
+            "reads high by the line (pinned below at ge = 0.05), which is "
+            "the comparison's limit rather than the model's.  On an integer "
+            "channel the gain error is a step in the detector at the lock "
+            "point: nonlinear, sign-dependent, and not modelled (pinned "
+            "below; -0.05 on the same loop reads under 1 dB).  Found by the "
+            "dial audit: analyze() did not read the field at all."),
+        applies=lambda c: getattr(c.pll.cfg, "mode", "") == "tdc" and bool(
+            c.pll.cfg.tdc.gain_error),
+        # 0.0: nothing is widened; both regimes are pinned gaps
+    ),
 )
 
 _BY_CODE = {b.code: b for b in BOUNDARIES}
@@ -478,6 +499,20 @@ CROSS_DOMAIN_GAPS: tuple[KnownGap, ...] = (
              "+11 to +20 dB per decade from 1 kHz to 100 kHz on a 1.6M-cycle "
              "record.  Issue #76; the same loop with the stock 0.5 ps TDC is "
              "the adpll-intn point, within 0.6 dB."),
+    KnownGap("adpll-tdc-ge", "tdc-gain-error", 19.94,
+             "TDC ADPLL, stock fractional channel, TDC gain error +0.05 left "
+             "uncalibrated: the 507 kHz-1.11 MHz band holds the sawtooth's "
+             "600 kHz line (-32.3 dBc in both domains), which analyze() "
+             "reports in the spur table and this comparison does not add to "
+             "the noise total.  Between the lines the two agree within "
+             "0.7 dB (tests/test_adpll_tdc_gain_error.py)."),
+    KnownGap("adpll-intn-tdc-ge", "tdc-gain-error", 6.20,
+             "TDC ADPLL at integer N with TDC gain error +0.05: the loop "
+             "locks on the period wrap, where the gain error is a step of "
+             "0.05 period in the detector; simulate() reads +6 dB from 2.4 "
+             "to 11.5 MHz and 2.6-3.7 dB less below 500 kHz.  Not modelled: "
+             "analyze() says so in a note.  -0.05 on the same loop reads "
+             "0.9 dB."),
     # Three adpll_bb off-plan entries (12-16 dB) were pinned here briefly
     # and removed the same day: the numbers measured a sweep-harness bug
     # (fref scaled without keeping cfg.frac.frac consistent, so the loop

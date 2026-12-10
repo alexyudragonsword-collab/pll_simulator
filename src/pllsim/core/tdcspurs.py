@@ -59,8 +59,20 @@ def code_span(tdc, fout: float) -> float:
     return (1.0 / fout) / (code_max * t_lsb)
 
 
+def gain_error_ramp_s(tdc, fout: float) -> float:
+    """Slope [s per period] of the input-referred error of a TDC gain error.
+
+    The loop divides the code by the nominal codes-per-period, the TDC
+    counts in true LSBs of t_res*(1+ge): the fractional phase u reads
+    u/(1+ge).  Referred to the detector's input -- whose gain is that same
+    1/(1+ge), ADPLL._gol_tdc -- the error is -ge * u * Tosc: a sawtooth one
+    oscillator period long and ge periods deep.
+    """
+    return -getattr(tdc, "gain_error", 0.0) / fout
+
+
 def inl_fourier_coeffs(inl_sin, span: float = 1.0, n_harm: int = 16,
-                       n_grid: int = 4096) -> np.ndarray:
+                       n_grid: int = 4096, ramp_s: float = 0.0) -> np.ndarray:
     """|c_k| for k = 1..n_harm of the INL along the ramp the loop walks.
 
     inl_sin is (amplitude_s, cycles, phase) exactly as TDCConfig declares it,
@@ -71,13 +83,21 @@ def inl_fourier_coeffs(inl_sin, span: float = 1.0, n_harm: int = 16,
     A whole number of *effective* cycles (cyc*span) gives one nonzero
     coefficient; anything else spreads across k, which is the honest answer
     and not an artefact -- it is what the wrap discontinuity really radiates.
+
+    ``ramp_s`` adds a linear term ramp_s * u, in seconds over the period:
+    the input-referred error of an uncalibrated gain error (see
+    ``gain_error_ramp_s``).  It is a sawtooth, so it puts 1/k of itself on
+    every harmonic, and it adds to the INL coherently -- one FFT of the sum.
+    ``inl_sin`` may be empty.
     """
-    amp, cyc, ph = inl_sin
     u = np.arange(n_grid) / n_grid
     # mirror TDC.measure's saturation: past the end of the range the code
     # clamps, so the INL stops moving rather than continuing round the circle
     x = np.minimum(u * span, 1.0)
-    g = amp * np.sin(TWOPI * cyc * x + ph)
+    g = ramp_s * u
+    if inl_sin:
+        amp, cyc, ph = inl_sin
+        g = g + amp * np.sin(TWOPI * cyc * x + ph)
     ck = np.fft.rfft(g) / n_grid
     out = np.zeros(n_harm)
     for k in range(1, n_harm + 1):
@@ -89,10 +109,18 @@ def inl_fourier_coeffs(inl_sin, span: float = 1.0, n_harm: int = 16,
 def tdc_inl_spur_table(tdc, frac: float, fref: float, fout: float,
                        ntf=None, n_harm: int = 16, f_min: float = 1e3,
                        dyn_db: float = 40.0) -> dict[float, float]:
-    """{offset_hz: spur_dbc} from a sinusoidal TDC INL on a fractional channel.
+    """{offset_hz: spur_dbc} from the TDC's systematic error on a fractional
+    channel: a sinusoidal INL, an uncalibrated gain error, or both.
 
     `tdc` is the TDCConfig -- the resolution and bit count are needed as well
     as the INL shape, because they set how much of that shape the loop sees.
+
+    The gain error was missing until 2026-12 (dial audit, TDCGE): analyze()
+    returned no spur and called the TDC ideal while simulate() read -32.3 dBc
+    at 600 kHz for ge = 0.05 on adpll_100m_10g.  Predicted here -32.3, and
+    the six strongest lines are within 0.4 dB of simulate() for |ge| <= 0.1
+    on three fractions (tests/test_adpll_tdc_gain_error.py).  At +0.2 the
+    strongest is still within 0.2 dB and the sixth is 3.3 dB low.
 
     Only harmonics within `dyn_db` of the worst spur are returned.  The span
     correction spreads a single declared cycle over every k, and a table that
@@ -103,9 +131,10 @@ def tdc_inl_spur_table(tdc, frac: float, fref: float, fout: float,
     on one code and its INL is a static offset, not a tone.
     """
     inl_sin = tdc.inl_sin
-    if not inl_sin or frac <= 0.0 or frac >= 1.0:
+    ramp = gain_error_ramp_s(tdc, fout)
+    if (not inl_sin and ramp == 0.0) or frac <= 0.0 or frac >= 1.0:
         return {}
-    amps = inl_fourier_coeffs(inl_sin, code_span(tdc, fout), n_harm)
+    amps = inl_fourier_coeffs(inl_sin, code_span(tdc, fout), n_harm, ramp_s=ramp)
     # a whole number of INL cycles leaves one real coefficient and a floor of
     # FFT round-off; publishing those as -350 dBc entries would read as
     # findings rather than as zeros

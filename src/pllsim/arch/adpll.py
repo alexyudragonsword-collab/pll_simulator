@@ -470,7 +470,39 @@ class ADPLL(PLLBase):
                           level=2.0 * (TWOPI * sigma_ui) ** 2 / c.fref)
         return output_psd([NoisePath(src, h)], f)["tdc_dither_mod"]
 
-    def _noise_paths(self, f: np.ndarray):
+    def _tdc_gain_wrap_level(self) -> float:
+        """PSD level [rad^2/Hz, at the detector input] of the wrap noise a
+        TDC gain error makes on a fractional channel.
+
+        m(phi) = phi - A*frac(phi) steps by A = ge/(1+ge) UI whenever the
+        phase crosses a period boundary.  With u sweeping the period
+        uniformly, a random phase error delta [UI] causes a step with
+        probability |delta| per cycle, mean A*delta (which is what restores
+        the detector's gain to 1 for noise) and variance A^2*|delta|: a
+        sampled white error of variance A^2 * E|delta|, E|delta| =
+        sigma*sqrt(2/pi) for the loop's Gaussian phase error.  It feeds the
+        error that makes it, so sigma is solved self-consistently (four
+        passes; it converges in two).
+
+        First order in ge.  Measured against simulate() between the spur
+        lines, three noise budgets, both signs: within 0.7 dB at |ge| <=
+        0.1 (one point 1.1) where leaving it out reads 0.3-2.5 dB low; at
+        |ge| = 0.2 it is 3-5 dB off (core.boundaries.tdc_gain_error_beyond_model).
+        """
+        c = self.cfg
+        a = c.tdc.gain_error / (1.0 + c.tdc.gain_error)
+        fg = np.geomspace(1e3, c.fref / 2.0, 400)
+        _gol, _kdet, h, paths, _notes = self._noise_paths(fg, with_wrap=False)
+        base = output_psd(paths, fg)["total"]
+        h2 = h.mag2()
+        level = 0.0
+        for _ in range(4):
+            var = integrate_pn(fg, base + level * h2, fg[0], fg[-1])
+            sigma_ui = math.sqrt(max(var, 0.0)) / TWOPI
+            level = 2.0 * (TWOPI * a) ** 2 * sigma_ui * math.sqrt(2.0 / math.pi) / c.fref
+        return level
+
+    def _noise_paths(self, f: np.ndarray, with_wrap: bool = True):
         """(gol, kdet, h, paths, notes) on grid ``f``: the noise model alone."""
         c = self.cfg
         notes: list[str] = []
@@ -505,6 +537,12 @@ class ADPLL(PLLBase):
                     NoiseSource(name="tdc_jitter", unit="rad^2/Hz",
                                 level=2.0 * (TWOPI * c.fout * c.tdc.jitter_rms_s) ** 2
                                 / c.fref), h))
+            if with_wrap and c.tdc.gain_error and c.fcw % 1.0 > 1e-9:
+                # dial audit, TDCGE: until 2026-12 analyze() did not read
+                # tdc.gain_error at all
+                paths.append(NoisePath(
+                    NoiseSource(name="tdc_gain_wrap", unit="rad^2/Hz",
+                                level=self._tdc_gain_wrap_level()), h))
             if c.tdc.dither_gain_error:
                 # subtractive dither (issue #80): k is subtracted exactly, the
                 # DTC realised k*t_res*(1+eps), so eps*k*t_res is left over --
@@ -594,13 +632,39 @@ class ADPLL(PLLBase):
         spurs = dict(pull_spur(c.osc, err))
         notes.extend(pull_notes(c.osc))
         notes.extend(word_range_notes(c.osc, c.osc.v_for(c.fout)))
+        if c.mode == "tdc":
+            from ..core.boundaries import (
+                TDC_GAIN_ERROR_LINEAR,
+                tdc_gain_error_beyond_model,
+            )
+            if tdc_gain_error_beyond_model(c.fcw, c.tdc.gain_error):
+                if c.fcw % 1.0 > 1e-9:
+                    notes.append(
+                        f"TDC gain error {c.tdc.gain_error:+.3g} is beyond "
+                        f"+/-{TDC_GAIN_ERROR_LINEAR:g}, where this model is "
+                        "first order: simulate() reads 3-8 dB more between "
+                        "the spurs at 0.2 (measured), so compare with it")
+                else:
+                    notes.append(
+                        f"TDC gain error {c.tdc.gain_error:+.3g} on an "
+                        "integer channel is not modelled: the loop locks on "
+                        "the period wrap, where the gain error is a step of "
+                        "ge periods in the detector, and the response is "
+                        "nonlinear and sign-dependent (measured on the stock "
+                        "loop at integer N: +5.9 dB at 3 MHz for +0.05, under "
+                        "1 dB of change for -0.05).  Compare with simulate()")
         if c.mode == "tdc" and c.fcw % 1.0 > 1e-9:
             # The TDC input sweeps its range at the fractional beat rate, so a
             # declared INL is a deterministic tone generator, not something
             # only simulate() can see.
             from ..core.tdcspurs import code_span, tdc_inl_spur_table
-            for off, dbc in tdc_inl_spur_table(
-                    c.tdc, c.fcw % 1.0, c.fref, c.fout, ntf=h).items():
+            # the sawtooth and the INL are functions of the swept phase and
+            # see the detector's slope, 1/(1+ge), not the unit noise gain
+            h_spur = (gol * (1.0 / (1.0 + c.tdc.gain_error))).feedback() \
+                if c.tdc.gain_error else h
+            lines = tdc_inl_spur_table(
+                c.tdc, c.fcw % 1.0, c.fref, c.fout, ntf=h_spur)
+            for off, dbc in lines.items():
                 spurs[f"frac_spur@{off:.0f}Hz"] = dbc
             span = code_span(c.tdc, c.fout)
             if span > 1.0:
@@ -608,7 +672,25 @@ class ADPLL(PLLBase):
                     f"TDC range is {1 / span:.2f} of an output period: it "
                     "saturates every cycle, so the loop loses phase "
                     "information rather than merely quantizing it")
-            if not c.tdc.inl_sin:
+            if c.tdc.gain_error:
+                # jitter_fs is the noise alone, here as everywhere; with a
+                # gain error the lines are most of what simulate() integrates
+                # (stock loop, +0.05: 124.6 fs of noise, 589.6 fs of lines,
+                # 602.6 together against 601.7 measured), so say so
+                lo, hi = c.int_band
+                line_var = sum((2.0 * 10.0 ** (dbc / 20.0)) ** 2 / 2.0
+                               for off, dbc in lines.items() if lo <= off <= hi)
+                line_fs = math.sqrt(line_var) / (TWOPI * c.fout) * 1e15
+                notes.append(
+                    f"TDC gain error {c.tdc.gain_error:+.3g} taken as "
+                    "uncalibrated: the fractional spurs include its sawtooth "
+                    "(a period long, ge periods deep) and the budget its wrap "
+                    f"noise (tdc_gain_wrap).  The lines are {line_fs:.1f} fs "
+                    "rms in the integration band, which jitter_fs -- noise "
+                    "only -- does not include and simulate()'s does.  "
+                    "simulate(tdc_cal=...) estimates the true codes per "
+                    "period and removes both")
+            if not c.tdc.inl_sin and not c.tdc.gain_error:
                 offs = frac_spur_offsets(c.fcw % 1.0, c.fref)
                 where = (f"{min(offs) / 1e6:.3f} MHz and {len(offs) - 1} more"
                          if offs else "fold(k*frac)*fref")
@@ -632,6 +714,20 @@ class ADPLL(PLLBase):
     def _gol_tdc(self, f):
         # loop works in UI: e_ui -> L(z) -> x fref/kdco_hat -> OTW -> DCO phase
         # Gol(z) = L(z) * (kdco_true/kdco_hat) * z^-1/(1-z^-1)
+        #
+        # tdc.gain_error does NOT scale this.  The TDC counts true LSBs of
+        # t_res*(1+ge) and the loop divides by the nominal codes per
+        # period, so the fractional phase u reads u/(1+ge): the detector is
+        #     m(phi) = phi - A*frac(phi),   A = ge/(1+ge).
+        # Between wraps its slope is 1 - A, but every time noise carries the
+        # phase across the period wrap the reading steps by A, and on a
+        # fractional channel (u uniform) the expected step given a phase
+        # error delta is exactly A*delta: for NOISE the gain is 1, and the
+        # steps are an added white error (_tdc_gain_wrap_level).  The slope
+        # 1 - A is what the deterministic sawtooth A*u sees -- it is a
+        # function of u, so it does not average over it -- and that is the
+        # gain the spur table uses (analyze()).  Measured both ways in
+        # tests/test_adpll_tdc_gain_error.py.
         c = self.cfg
         zinv = np.exp(-2j * np.pi * f / c.fref)
         kr = 1.0 / (1.0 + c.kdco_est_error)

@@ -245,6 +245,40 @@ validation pass); supersedes the scattered per-test knowledge before it.
   the dead zone the note warns about, consistent with our +7.0 dB at 0.21
   bin.  They pick up both fixes only when polar_tx re-vendors `adpll.py`
   (still at `d7be4712`; polar_tx's open item, not ours).
+- **TDC gain error** (dial audit TDCGE, 2026-12-10): analyze() did not read
+  `tdc.gain_error` at all.  The TDC counts true LSBs, the loop divides by
+  the nominal codes per period, so the detector is
+  `m(phi) = phi - A*frac(phi)`, `A = ge/(1+ge)`.  Fractional channel:
+  - Lines: a sawtooth one period long, input-referred `-ge*u*Tosc`, through
+    a loop whose gain is the detector's *slope* 1/(1+ge).  Six strongest
+    lines within 0.4 dB of the phase record's FFT for |ge| <= 0.1 on three
+    fractions; stock +0.05 is -32.3 dBc at 600 kHz in both domains.  Sums
+    coherently with `inl_sin` (one Fourier series).
+  - Noise: gain 1, not 1/(1+ge) -- the period wraps restore it
+    (E[wrap|delta] = A*delta) -- plus a sampled white wrap error of variance
+    `A^2 E|delta|`, `E|delta| = sigma sqrt(2/pi)`, sigma solved
+    self-consistently (`tdc_gain_wrap`).  Between the lines, 1M cycles:
+    total within 0.8 dB at |ge| <= 0.1 on two budgets.  The term itself is
+    good to about a factor 1.5 (0.2-0.8 dB low on the stock budget, 0.3-0.7
+    high with a quiet reference); at |ge| = 0.2 the total is 3-5 dB off.
+  - `jitter_fs` stays noise-only (library convention), so analyze 124.6 fs
+    against simulate 601.7 fs is *not* a disagreement: the table's lines are
+    589.6 fs, 602.6 together.  The note quotes the lines' fs.
+  - Integer channel: not modelled (step in the detector at the lock point;
+    +0.05 reads +6.2 dB, -0.05 under 1 dB).  Note + pinned gap.
+  - `simulate(tdc_cal=TdcPeriodCal(...))` takes the 600 kHz line from -32.3
+    to -77.2 dBc, so analyze() with a gain error describes the *uncalibrated*
+    loop; ex05 now zeroes it in its "calibrated model", as it did Kdco.
+  - **I first scaled the loop gain by 1/(1+ge) for everything.**  It fitted
+    the spurs and left 1-12 dB of broadband excess; a "kick noise at the
+    scaled gain" patch over-corrected.  The split above (slope for what is a
+    function of u, unit gain for what averages over u) is what the numbers
+    forced.
+  - **`compare_domains` cannot see spur lines as modelled**: it compares the
+    noise total with a PSD that holds the lines, so the band with the
+    600 kHz line reads +19.9 dB (pinned, `adpll-tdc-ge`).  The same is true
+    of `tdc.inl_sin` (+8.6 dB for 1 ps, one cycle) and that case raises no
+    flag -- open, not changed here.
 
 ## Where the numbers live
 

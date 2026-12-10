@@ -203,6 +203,13 @@ GRID = [
       [CLIP, "tdc-dead-zone"]),
     P("adpll-intn-tdc-x4", lambda: _integer_n("adpll_100m_10g", tdc_mult=4.0),
       "ADPLL", [CLIP, "tdc-dead-zone"]),
+    # an uncalibrated TDC gain error (dial audit, TDCGE).  Fractional: the
+    # model is right and the band average holds a spur line the noise total
+    # does not; integer-N: not modelled.  Both pinned
+    P("adpll-tdc-ge", lambda: _tdc_gain_error(0.05), "ADPLL",
+      [CLIP, "tdc-gain-error"]),
+    P("adpll-intn-tdc-ge", lambda: _tdc_gain_error(0.05, integer=True),
+      "ADPLL", [CLIP, "tdc-dead-zone", "tdc-gain-error"]),
     # --------------------------------------------------------- fractional-N
     P("cppll_frac-stock", lambda: _preset("cppll_frac_38p4m_6g"), "CPPLL",
       [CLIP, "dsm-tonal"]),
@@ -274,6 +281,12 @@ def _integer_n(name: str, tdc_mult: float = 1.0):
     p = _preset(name)
     p.cfg.fout = round(p.cfg.fout / p.cfg.fref) * p.cfg.fref
     p.cfg.tdc.t_res *= tdc_mult
+    return p
+
+
+def _tdc_gain_error(ge: float, integer: bool = False):
+    p = _integer_n("adpll_100m_10g") if integer else _preset("adpll_100m_10g")
+    p.cfg.tdc.gain_error = ge
     return p
 
 
