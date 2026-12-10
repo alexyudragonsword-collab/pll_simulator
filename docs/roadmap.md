@@ -43,6 +43,7 @@ enforced by `tests/test_cross_domain_sweep.py` on every push.
 | `bbpd-linearization` | +1.5 dB | The BBPD linear gain is a describing-function approximation; when the loop is quantization-dominated it over-predicts in-band noise by 2-4 dB and the time domain is the reference. |
 | `dsm-tonal` | +1.5 dB | The linear model budgets the DSM/DTC residual as white noise (ShapedQuantization); the actual residual is deterministic and tonal, concentrated at frac-related offsets.  For near-rational fractions most of that power sits in tones outside (or at the edge of) the comparison band, so the in-band PSDs legitimately differ -- the frac_spur table is the deterministic complement the white budget stands in for. |
 | `tdc-dead-zone` | — | An integer-N TDC loop with under half a TDC bin of RMS dither at the TDC (its jitter plus the loop's own phase error) parks inside one bin.  analyze()'s white t_res^2/12 term does not describe that, and simulate() can read up to ~20 dB more in band.  How much depends on the loop: the stock loop at integer-N (0.20 bin) measures +0.3 dB, the same loop with a 4x coarser TDC (0.05 bin) is pinned below.  A fractional FCW takes the loop out of it.  A chirp or two-point modulation sweeps the TDC across bins but does not dither it: under half a bin the quantization error repeats with the modulation, a simulate() note rather than a boundary because the PSD level still agrees (issue #80, correcting this statement's first version).  Reported from fmcw_radar, issue #76. |
+| `tdc-gain-error` | — | A TDC gain error left uncalibrated.  On a fractional channel analyze() models it to first order: a sawtooth one period long (frac_spur lines, within 0.1 dB of simulate() on the top lines for |ge| <= 0.1) and a wrap-noise term (tdc_gain_wrap; between the lines the two domains agree within 0.7 dB up to |ge| = 0.1 and part by 3-5 dB at 0.2).  This comparison is of noise against a PSD that also holds those lines, and the lines are in the spur table, not in the total -- so a band with a line in it reads high by the line (pinned below at ge = 0.05), which is the comparison's limit rather than the model's.  On an integer channel the gain error is a step in the detector at the lock point: nonlinear, sign-dependent, and not modelled (pinned below; -0.05 on the same loop reads under 1 dB).  Found by the dial audit: analyze() did not read the field at all. |
 
 ## Cross-domain gaps — pinned here, re-measured on every push
 
@@ -67,6 +68,8 @@ means this register no longer describes the tool.
 | `spll-fref-x0.5` | `ct-peaking` | 2.08 dB |
 | `mdll-fref-x2.0` | `zoh-approx` | 3.45 dB |
 | `adpll-intn-tdc-x4` | `tdc-dead-zone` | 13.91 dB |
+| `adpll-tdc-ge` | `tdc-gain-error` | 19.94 dB |
+| `adpll-intn-tdc-ge` | `tdc-gain-error` | 6.20 dB |
 
 ## Dial audit — what one notch on every field found
 
@@ -78,11 +81,11 @@ impact, and the check named in it fails the day the behaviour changes.
 
 | fields | read in both domains | conditional | one domain by design | refused by the config | findings | no notch |
 |---|---|---|---|---|---|---|
-| 282 | 171 | 40 | 36 | 19 | 14 | 2 |
+| 282 | 172 | 40 | 36 | 19 | 13 | 2 |
 
 *Conditional* fields act only with a partner field or a run option;
 without it the same notch is checked to change nothing, bit for bit.
-The 14 finding rows fall under the first 5 entries below;
+The 13 finding rows fall under the first 4 entries below;
 the rest come from the other inventories the audit dialled (simulate()
 options, corner axes, the preset table, config files).
 
@@ -99,16 +102,6 @@ raised or changed downstream.
 - **Files:** `src/pllsim/arch/adpll.py`
 - **Vendored:** polar_tx (and fmcw_radar through it)
 - **Held by:** SPEC row ADPLL:dtc_bbpd dlf.iir_lambdas
-
-### `TDCGE` — tdc.gain_error acts in simulate() only; analyze() still says 'ideal TDC'
-
-- **Kind:** single-domain
-- **Evidence:** adpll_100m_10g, tdc.gain_error 0 -> 0.05 (the value examples/ex05 uses): analyze() is identical, 118.09 fs, no spur, and keeps the note 'fractional FCW with an ideal TDC'; simulate(400000, seed=1) goes 105.9 -> 601.7 fs with the 600 kHz fractional spur at -74.7 -> -32.3 dBc.  At 0.3: 3070.9 fs.
-- **Reproduce:** `python -c "from pllsim.guiutil import make_pll as m; p=m('adpll_100m_10g',{'tdc.gain_error':'0.05'}); print(p.analyze().jitter_fs, p.simulate(400000,seed=1).jitter_fs)"`
-- **Impact:** The fractional spur a TDC gain error makes is the first-order effect of the field, and the linear model has neither the spur nor a note.  A 5.7x jitter disagreement between the domains on a one-field edit.
-- **Files:** `src/pllsim/arch/adpll.py`, `src/pllsim/core/tdcspurs.py`
-- **Vendored:** polar_tx (and fmcw_radar through it)
-- **Held by:** SPEC row ADPLL:tdc tdc.gain_error
 
 ### `NL` — osc.nl1 / nl2 act in simulate() only on the SSPLL and SPLL
 

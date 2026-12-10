@@ -322,7 +322,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("tdc.n_bits", "notes", "run"),
         D("tdc.inl_sin", "spurs", "run"),
         D("tdc.jitter_rms_s", "total", "run"),
-        D("tdc.gain_error", None, "run", finding="TDCGE"),
+        D("tdc.gain_error", "spurs", "run"),
         D("tdc.dither_lsb", None, "run", why="subtractive"),
         D("tdc.dither_gain_error", "total", "run", when={"tdc.dither_lsb": "20"}, unmet="refused"),
         D("dco_dither_order", "total", "run"),
@@ -691,20 +691,6 @@ FINDINGS: list[Finding] = [
         "linear model and the stock loop in the time domain; the two domains describe "
         "different circuits and nothing says so.",
         ("src/pllsim/arch/adpll.py",), "SPEC row ADPLL:dtc_bbpd dlf.iir_lambdas"),
-    Finding(
-        "TDCGE", "single-domain",
-        "tdc.gain_error acts in simulate() only; analyze() still says 'ideal TDC'",
-        "adpll_100m_10g, tdc.gain_error 0 -> 0.05 (the value examples/ex05 uses): "
-        "analyze() is identical, 118.09 fs, no spur, and keeps the note 'fractional "
-        "FCW with an ideal TDC'; simulate(400000, seed=1) goes 105.9 -> 601.7 fs "
-        "with the 600 kHz fractional spur at -74.7 -> -32.3 dBc.  At 0.3: 3070.9 fs.",
-        _PY + "p=m('adpll_100m_10g',{'tdc.gain_error':'0.05'}); "
-        "print(p.analyze().jitter_fs, p.simulate(400000,seed=1).jitter_fs)\"",
-        "The fractional spur a TDC gain error makes is the first-order effect of the "
-        "field, and the linear model has neither the spur nor a note.  A 5.7x jitter "
-        "disagreement between the domains on a one-field edit.",
-        ("src/pllsim/arch/adpll.py", "src/pllsim/core/tdcspurs.py"),
-        "SPEC row ADPLL:tdc tdc.gain_error"),
     Finding(
         "NL", "single-domain",
         "osc.nl1 / nl2 act in simulate() only on the SSPLL and SPLL",

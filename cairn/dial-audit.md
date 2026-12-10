@@ -84,10 +84,16 @@ compatibility for old config files.
   range; the figure is left as computed), INV items 3-4 (config `arch` key
   checked; `frac.frac` re-derived only when the plan moved).
   Regressions: `tests/test_dial_audit_fixes.py`.  9 findings remain.
-- B: TDCGE.  C: IIR.  D: NL, DBL, gain_error_residual.  E: TEMP, CORNERF0,
+- **PR B (done, TDCGE; 180/180 stock fingerprints bit-identical):**
+  analyze() reads `tdc.gain_error`.  Model and measurements in
+  `cairn/cross-domain.md` ("TDC gain error"); regressions in
+  `tests/test_adpll_tdc_gain_error.py`.  8 findings remain.
+- C: IIR.  D: NL, DBL, gain_error_residual.  E: TEMP, CORNERF0,
   VDD note.  F: INERT (form hiding), INV items 1-2.
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
-  `arch/base.py` and `arch/adpll.py` to get PR A; not raised there.
+  `arch/base.py` and `arch/adpll.py` to get PR A, and `core/tdcspurs.py`
+  as well (with `adpll.py` and `boundaries.py` again) to get PR B; not
+  raised there.
 - `supply_ripple` with `pushing_hz_v = 0` is still accepted and inert
   (declared conditional) on every engine.
 - **Correction (2026-12-06), mine.**  The audit recorded "supply_ripple is

@@ -16,6 +16,7 @@ the model in-band — the expected accuracy limit of Gaussian BBPD
 linearization against the deterministic MASH/DTC residual pattern (the
 time-domain result is the reference for BB loops).
 """
+import dataclasses
 import os
 
 import matplotlib
@@ -61,7 +62,9 @@ sim1 = pll1.simulate(300_000, seed=1, kdco_cal=kcal, tdc_cal=tcal)
 true_cpp = (1 / FOUT) / (0.5e-12 * 1.05)
 print(f"KDCO FCAL:   {DCO.gain * 1.3:.0f} -> {kcal.value:.0f} Hz/LSB (true {DCO.gain:.0f})")
 print(f"TDC cal:     codes/period -> {tcal.value:.2f} (true {true_cpp:.2f})")
-print(f"jitter (t-dom) = {sim1.jitter_fs:.1f} fs vs linear {ar1.jitter_fs:.1f} fs")
+print(f"jitter (t-dom) = {sim1.jitter_fs:.1f} fs vs linear {ar1.jitter_fs:.1f} fs "
+      "(the linear figure is the loop as configured, before either "
+      "calibration: see the spurs and the note in the report above)")
 
 plot_pn_breakdown(ar1, sim1, save=f"{OUT}/ex05_tdc_pn_breakdown.png")
 plot_transient(sim1, save=f"{OUT}/ex05_tdc_transient.png", tmax=200e-6)
@@ -95,8 +98,13 @@ plot_pn_breakdown(ar2, sim2, save=f"{OUT}/ex05_bb_pn_breakdown.png")
 # ---- Part 3: frequency-domain vs time-domain overlay, both modes ----------
 from pllsim.core.jitter import ldbc_from_sphi
 
-# the FCAL corrected Kdco at runtime -> compare against the CALIBRATED model
-ar1 = ADPLL(ADPLLConfig(**{**cfg1.__dict__, "kdco_est_error": 0.0})).analyze()
+# the FCAL corrected Kdco at runtime and the period calibration the TDC gain
+# -> compare against the CALIBRATED model.  analyze() describes the loop as
+# configured: left at 0.05, the gain error is a -33 dBc fractional spur and a
+# wrap-noise term that the calibrated run above does not have
+ar1 = ADPLL(ADPLLConfig(**{
+    **cfg1.__dict__, "kdco_est_error": 0.0,
+    "tdc": dataclasses.replace(cfg1.tdc, gain_error=0.0)})).analyze()
 
 fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.6), sharey=True)
 for ax, ar, sim, title in [

@@ -2,6 +2,22 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-10 · Dial audit, fix PR B: analyze() reads `tdc.gain_error`
+
+- Fractional channel: sawtooth spur family through the detector's slope
+  (stock +0.05: -32.3 dBc at 600 kHz in both domains; six strongest lines
+  within 0.4 dB for |ge| <= 0.1) and a wrap-noise term at unit gain
+  (`tdc_gain_wrap`; total within 0.8 dB between the lines).
+- `jitter_fs` stays noise-only: 124.6 fs + 589.6 fs of lines = 602.6 against
+  simulate's 601.7.  The note quotes the lines' fs.
+- Beyond +-0.1 and on integer channels the model says so (note, boundary
+  `tdc-gain-error`, two pinned gaps).  Mistake on the way: scaling the loop
+  gain for noise too.
+- 180/180 stock fingerprints bit-identical; 11 mutations each went red.
+  ex05 compares its calibrated run with a calibrated model.  8 findings left.
+- Open, seen here: `compare_domains` raises no flag for `tdc.inl_sin` lines
+  in band (+8.6 dB).  Details: `cairn/cross-domain.md`, "TDC gain error".
+
 ## 2026-12-06 · Dial audit, fix PR A: six findings closed, no stock number moves
 
 - Owner's decisions: merge the audit (#83) first; refuse unusable options;
