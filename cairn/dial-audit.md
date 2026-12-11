@@ -88,6 +88,8 @@ compatibility for old config files.
   analyze() reads `tdc.gain_error`.  Model and measurements in
   `cairn/cross-domain.md` ("TDC gain error"); regressions in
   `tests/test_adpll_tdc_gain_error.py`.  8 findings remain.
+  Corrected the next day (the spur series stopped at 16 harmonics; found on
+  polar_tx's LTE-20 loop) -- see the correction in `cairn/cross-domain.md`.
 - C: IIR.  D: NL, DBL, gain_error_residual.  E: TEMP, CORNERF0,
   VDD note.  F: INERT (form hiding), INV items 1-2.
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,

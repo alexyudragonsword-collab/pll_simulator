@@ -19,12 +19,18 @@ tolerances are those measurements plus margin, not expectations.
 """
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 
 from pllsim import presets
+from pllsim.arch.adpll import ADPLL, ADPLLConfig, DLFConfig
+from pllsim.blocks.oscillator import OscConfig
+from pllsim.blocks.tdc import TDCConfig
 from pllsim.calibration.gain_cal import TdcPeriodCal
 from pllsim.core import boundaries
+from pllsim.synth import design_adpll_dlf
 from pllsim.validation import BOUNDARIES, BoundaryContext
 
 PRESET = "adpll_100m_10g"
@@ -96,7 +102,9 @@ def _between_lines(pll, n_cycles=1_000_000, skip=200_000):
     (None, 0.05, -32.3),          # the audit's evidence: 600 kHz, -32.3 dBc
     (None, -0.05, -32.2),
     (None, 0.10, -26.4),
-    (10.037e9, 0.05, -56.5),      # another fraction: the lines move and drop
+    # another fraction: the lines move and drop.  The strongest is k = 27
+    # at 1 MHz; the 16-harmonic first version called it -56.5 (k = 8)
+    (10.037e9, 0.05, -55.8),
 ])
 def test_sawtooth_spurs_match_simulate(fout, ge, worst_dbc):
     errs, pred = _line_errors(_pll(ge, fout))
@@ -142,6 +150,91 @@ def _line_jitter_fs(pll, ar):
     return np.sqrt(var) / (2 * np.pi * pll.cfg.fout) * 1e15
 
 
+def _note_line_fs(ar):
+    note = next(n for n in ar.notes if "taken as uncalibrated" in n)
+    return float(re.search(r"The lines are ([\d.]+) fs", note).group(1))
+
+
+def _lte20(ge):
+    """polar_tx's LTE-20 loop (polartx.presets.lte20_adpll, 2026-11): fref
+    122.88 MHz, 1.95 GHz, 1 MHz loop, 1 ps TDC.  frac = 0.8691, so the
+    sawtooth's low harmonics fold to 16, 32, 48 MHz -- outside the loop --
+    and the strongest in-band line is the 23rd, at 1.2 MHz."""
+    fref, fout = 122.88e6, 1.95e9
+    alpha, rho = design_adpll_dlf(fref, 1e6, 60.0)
+    osc = OscConfig(f0=fout, gain=60e3, pn_dbchz=-121.0, pn_foffset=1e6,
+                    pn_f1f3=300e3, pn_floor_dbchz=-155.0)
+    return ADPLL(ADPLLConfig(
+        fref=fref, fout=fout, osc=osc, dlf=DLFConfig(alpha=alpha, rho=rho),
+        mode="tdc", tdc=TDCConfig(t_res=1e-12, n_bits=10, gain_error=ge),
+        int_band=(1e3, fref / 2)))
+
+
+def test_a_high_harmonic_that_folds_in_band_is_in_the_table():
+    """Found the day after the sawtooth shipped, measuring it on polar_tx's
+    loops before asking them to take it: the series stopped at 16 harmonics
+    (enough for an INL sine), the 23rd is this loop's second-strongest line,
+    and noise + lines summed to 423.6 fs against 489.7 simulated.  The stock
+    channel had hidden it -- its low harmonics are the in-band ones."""
+    pll = _lte20(0.05)
+    ar = pll.analyze()
+    pred = _predicted(ar)
+    sim = pll.simulate(400_000, seed=1)
+    k23 = next((f for f in pred if abs(f - 1.2e6) < 1.0), None)
+    assert k23 is not None, sorted(pred)
+    top = sorted(pred, key=lambda f: -pred[f])[:5]
+    assert k23 in top[:2]
+    meas = _lines_dbc(sim, pll.cfg.fref, top)
+    # measured: -55.7 dBc at 1.2 MHz against -55.2 predicted; the worst of
+    # the five is 1.4 dB (5.76 MHz).  Weaker lines read lower than predicted
+    # on this loop, 2 dB at -64 dBc and 8 dB at -68: the model errs high
+    # there and does not say why (cairn/cross-domain.md, open)
+    assert meas[k23] == pytest.approx(pred[k23], abs=0.8)
+    assert max(abs(meas[f] - pred[f]) for f in top) < 1.7
+    assert sim.jitter_fs == pytest.approx(489.7, rel=0.01)
+    both = np.hypot(ar.jitter_fs, _note_line_fs(ar))
+    assert both == pytest.approx(sim.jitter_fs, rel=0.03)    # measured 1.2 %
+    # 93 lines within 40 dB; a person is shown 16 and told so, and the
+    # note's figure is over all 93: 449.9 fs, where the 16 listed are 439.3
+    assert len(pred) == 16
+    assert _note_line_fs(ar) == pytest.approx(449.9, abs=0.5)
+    assert _line_jitter_fs(pll, ar) == pytest.approx(439.3, abs=0.5)
+    assert "the 16 strongest are listed" in next(
+        n for n in ar.notes if "taken as uncalibrated" in n)
+
+
+def test_the_sawtooth_series_is_the_analytic_one_to_the_last_harmonic():
+    """One-sided amplitude of harmonic k of a sawtooth ge periods deep is
+    ge*Tosc/(pi*k).  Taken off a sampled ramp, so the grid has to be fine
+    enough for the last harmonic kept: 0.06 dB at k = 1024 on 16384 points,
+    0.9 dB on the 4096 the INL uses."""
+    from pllsim.core import tdcspurs
+    tdc = TDCConfig(t_res=1e-12, n_bits=10, gain_error=0.05)
+    fout, fref, frac = 1.95e9, 100e6, 0.50307     # no two harmonics collide
+    tab = tdcspurs.tdc_inl_spur_table(tdc, frac, fref, fout, f_min=0.0,
+                                      dyn_db=0)
+    k = np.arange(1, tdcspurs.N_HARM_SAWTOOTH + 1)
+    nu = (k * frac) % 1.0
+    offs = np.round(np.minimum(nu, 1.0 - nu) * fref, 3)
+    assert len(set(offs)) == k.size == len(tab) == 1024
+    exact = 20 * np.log10(2 * np.pi * fout * (0.05 / fout) / (np.pi * k) / 2)
+    err = np.array([tab[f] for f in offs]) - exact
+    assert np.max(np.abs(err)) < 0.1, (err[0], err[-1])
+
+
+def test_an_inl_alone_still_takes_sixteen_harmonics():
+    """The long series is for the sawtooth.  An INL sine keeps the 16-
+    harmonic, 4096-point transform it always had, so no INL figure moves."""
+    from pllsim.core import tdcspurs
+    pll = _pll(0.0, inl=(1e-12, 1.0, 0.0))
+    c = pll.cfg
+    assert tdcspurs.tdc_inl_spur_table(c.tdc, c.fcw % 1.0, c.fref, c.fout) == \
+        tdcspurs.tdc_inl_spur_table(c.tdc, c.fcw % 1.0, c.fref, c.fout,
+                                    n_harm=16)
+    a = tdcspurs.inl_fourier_coeffs(c.tdc.inl_sin, 1.0, 16)
+    assert a.size == 16 and np.count_nonzero(a > 1e-6 * a.max()) == 1
+
+
 @pytest.mark.parametrize("ge, sim_fs", [(0.05, 601.7), (-0.10, 1234.9)])
 def test_noise_plus_lines_is_the_simulated_jitter(ge, sim_fs):
     """The audit's headline was jitter: analyze 118 fs, simulate 602 fs.
@@ -152,12 +245,13 @@ def test_noise_plus_lines_is_the_simulated_jitter(ge, sim_fs):
     ar = pll.analyze()
     sim = pll.simulate(400_000, seed=1)
     assert sim.jitter_fs == pytest.approx(sim_fs, rel=0.01)
-    lines = _line_jitter_fs(pll, ar)
+    lines = _note_line_fs(ar)
     both = np.hypot(ar.jitter_fs, lines)
-    assert both == pytest.approx(sim.jitter_fs, rel=0.02)   # measured 0.15 %
-    # the note quotes that same number
-    note = next(n for n in ar.notes if "taken as uncalibrated" in n)
-    assert f"{lines:.1f} fs" in note, note
+    assert both == pytest.approx(sim.jitter_fs, rel=0.02)   # measured 0.2 %
+    # the note's figure is summed over the whole family, the table lists the
+    # 16 strongest: here they are all but 0.1 fs of it
+    listed = _line_jitter_fs(pll, ar)
+    assert listed <= lines + 0.05 and listed == pytest.approx(lines, rel=1e-3)
 
 
 # ------------------------------------------------------------------- noise

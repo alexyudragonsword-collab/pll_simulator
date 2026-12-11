@@ -258,8 +258,10 @@ BOUNDARIES: tuple[Boundary, ...] = (
         statement=(
             "A TDC gain error left uncalibrated.  On a fractional channel "
             "analyze() models it to first order: a sawtooth one period long "
-            "(frac_spur lines, within 0.1 dB of simulate() on the top lines "
-            "for |ge| <= 0.1) and a wrap-noise term (tdc_gain_wrap; between "
+            "(frac_spur lines; the strongest within 0.4 dB of simulate() "
+            "for |ge| <= 0.1 on the stock loop, 1.4 dB on a loop whose in-"
+            "band lines are high harmonics) and a wrap-noise term "
+            "(tdc_gain_wrap; between "
             "the lines the two domains agree within 0.7 dB up to |ge| = 0.1 "
             "and part by 3-5 dB at 0.2).  This comparison is of noise "
             "against a PSD that also holds those lines, and the lines are in "

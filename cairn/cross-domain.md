@@ -274,6 +274,33 @@ validation pass); supersedes the scattered per-test knowledge before it.
     scaled gain" patch over-corrected.  The split above (slope for what is a
     function of u, unit gain for what averages over u) is what the numbers
     forced.
+  - **Correction (2026-12-11), mine: the sawtooth series stopped at 16
+    harmonics.**  That is `tdc_inl_spur_table`'s default, right for an INL
+    sine; a sawtooth falls as 1/k, and where the low harmonics fold out of
+    band the strongest in-band line is a high one.  Found measuring PR B on
+    polar_tx's loops before asking them to take it: LTE-20 (fref 122.88 MHz,
+    frac 445/512) has k = 23 at 1.2 MHz, -55.7 dBc, second strongest and not
+    in the table; noise + lines read 423.6 fs against 489.7.  The stock
+    channel (0.503) hid it, and so did my "other fraction" test: at 0.37 the
+    true strongest line is k = 27 at 1 MHz (-55.8), and the test had pinned
+    k = 8 (-56.5) as the worst.  Now 1024 harmonics on a 16384-point grid
+    when there is a gain error (INL alone unchanged, bit for bit); analyze()
+    lists the 16 strongest and sums the jitter over all.  LTE-20: 495.3
+    against 489.7.  Lesson: "three fractions" on one loop was one case.
+  - **Open, LTE-20 loop:** lines under -64 dBc read 2-8 dB lower in
+    simulate() than predicted (k = 84: -2.0, 107: -2.3, 191: -7.7), and
+    k = 8 at 5.76 MHz is 1.4 dB low.  Not the rational channel and not TDC
+    quantization (moving off 445/512 and a 5x finer TDC both leave it).
+    Unverified guess for the high harmonics: phase error at the TDC smears
+    the sawtooth's edge, exp(-(2 pi k sigma)^2/2).  The sum is unaffected
+    (1.2 %); the model errs high.
+  - **Open, not gain error: a low-denominator channel with a coarse TDC.**
+    polar_tx's EDGE loop (fref 26 MHz, fcw 925/13, 27 codes per period):
+    simulate() reads 2074 / 1844 / 837 / 1715 fs for t_res 20 ps, 21 ps,
+    ge +0.05, ge -0.05 while analyze() says 2103-2109 for all four.  Thirteen
+    phase positions against the bin edges; one percent off the channel the
+    domains agree (2103 / 2045, and 2106 / 2048 with the gain error).  No
+    boundary flags it -- `tdc-dead-zone` is integer-N only.
   - **`compare_domains` cannot see spur lines as modelled**: it compares the
     noise total with a PSD that holds the lines, so the band with the
     600 kHz line reads +19.9 dB (pinned, `adpll-tdc-ge`).  The same is true
