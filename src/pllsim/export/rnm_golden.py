@@ -214,6 +214,7 @@ def golden_adpll_bbpd(cfg: ADPLLConfig, n: int) -> dict[str, np.ndarray]:
     dtc = DTC(frac.dtc, np.random.default_rng(0), noise=False) \
         if frac.dtc is not None else None
     acc = 0.0
+    iir = [0.0] * len(cfg.dlf.iir_lambdas)
     qerr = 0.0
     t_div = 0.0
     fv = cfg.osc.f0 + cfg.osc.gain * otw_center
@@ -225,7 +226,11 @@ def golden_adpll_bbpd(cfg: ADPLLConfig, n: int) -> dict[str, np.ndarray]:
             t_ref += dtc.delay(residual / cfg.fout)
         e = 1.0 if (t_div - t_ref) >= 0 else -1.0
         acc += cfg.dlf.rho * e
-        otw = cfg.dlf.alpha * e + acc + otw_center
+        x = cfg.dlf.alpha * e + acc
+        for k, lam in enumerate(cfg.dlf.iir_lambdas):
+            iir[k] += lam * (x - iir[k])
+            x = iir[k]
+        otw = x + otw_center
         if cfg.dco_dither_order > 0:
             otw_q = np.floor(otw + qerr)
             qerr = otw + qerr - otw_q

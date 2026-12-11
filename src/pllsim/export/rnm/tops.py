@@ -419,21 +419,28 @@ endmodule
 
 
 # --------------------------------------------------------------- ADPLL
+def _iir_stages(lambdas) -> tuple[str, str, str, str, str]:
+    """The DLF's IIR stages as (parameters, declarations, initial
+    assignments, per-cycle statements, name of the last stage's output).
+    The stages filter ``x``; with none, every piece is empty and the output
+    is ``x`` itself."""
+    par = "".join(_p(f"LAM{i}", lam, f"IIR stage {i}")
+                  for i, lam in enumerate(lambdas))
+    decl = "".join(f"  real iir{i};\n" for i in range(len(lambdas)))
+    init = "".join(f"    iir{i} = 0.0;\n" for i in range(len(lambdas)))
+    body = ""
+    src = "x"
+    for i in range(len(lambdas)):
+        body += f"      iir{i} = iir{i} + LAM{i}*({src} - iir{i});\n"
+        src = f"iir{i}"
+    return par, decl, init, body, src
+
+
 def _top_adpll_tdc(cfg, name: str) -> tuple[str, list[str]]:
     cols = ["e_ui", "otw_q", "fv"]
     ports, dbg = _dbg_ports(cols)
     c = cfg
-    iir_par = "".join(_p(f"LAM{i}", lam, f"IIR stage {i}")
-                      for i, lam in enumerate(c.dlf.iir_lambdas))
-    iir_decl = "".join(f"  real iir{i};\n"
-                       for i in range(len(c.dlf.iir_lambdas)))
-    iir_init = "".join(f"    iir{i} = 0.0;\n"
-                       for i in range(len(c.dlf.iir_lambdas)))
-    iir_body = ""
-    src = "x"
-    for i in range(len(c.dlf.iir_lambdas)):
-        iir_body += f"      iir{i} = iir{i} + LAM{i}*({src} - iir{i});\n"
-        src = f"iir{i}"
+    iir_par, iir_decl, iir_init, iir_body, src = _iir_stages(c.dlf.iir_lambdas)
     params = (
         _p("FREF", c.fref, "") + _p("TREF", 1.0 / c.fref, "") +
         _p("FCW", c.fcw, "frequency command word") +
@@ -499,11 +506,20 @@ def _top_adpll_bbpd(cfg, name: str) -> tuple[str, list[str]]:
     cols = ["e", "otw_q", "fv", "residual"]
     ports, dbg = _dbg_ports(cols)
     c, f = cfg, cfg.frac
+    iir_par, iir_decl, iir_init, iir_body, src = _iir_stages(c.dlf.iir_lambdas)
+    if iir_body:
+        # as in the engine: the stages follow the PI sum and precede the
+        # centre word.  Without a stage the text is what it always was.
+        iir_decl += "  real x;\n"
+        dlf_sum = (f"      x = ALPHA*e + acc;\n{iir_body}"
+                   f"      otw = {src} + OTW_CENTER;\n")
+    else:
+        dlf_sum = "      otw = ALPHA*e + acc + OTW_CENTER;\n"
     params = (
         _p("FREF", c.fref, "") + _p("TREF", 1.0 / c.fref, "") +
         _p("F0", c.osc.f0, "") + _p("KDCO", c.osc.gain, "[Hz/LSB]") +
         _p("ALPHA", c.dlf.alpha, "BB DLF proportional [LSB]") +
-        _p("RHO", c.dlf.rho, "BB DLF integral [LSB]") +
+        _p("RHO", c.dlf.rho, "BB DLF integral [LSB]") + iir_par +
         _p("OTW_CENTER", (c.fout - c.osc.f0) / c.osc.gain, "") +
         _pi("N_INT", int(c.fout // c.fref), "") +
         _pi("FRAC_WORD", f.frac_word, "") +
@@ -525,13 +541,13 @@ module {name}_top_rnm #(
 ) (
   input ref_clk{ports}
 );
-{dbg}{_MASH_DECL}\
+{dbg}{_MASH_DECL}{iir_decl}\
   real t_div, t_ref, e, acc, otw, otw_q, qerr, fv;
   real residual, t_target, t_req, xdtc, d_dtc, gain_corr, dtbb;
   integer code, n_next, cyc, seed;
 
   initial begin
-{_MASH_INIT}\
+{_MASH_INIT}{iir_init}\
     t_div = 0.0; acc = 0.0; qerr = 0.0; cyc = 0; seed = SEED; gain_corr = 1.0;
     fv = F0 + KDCO*OTW_CENTER;
   end
@@ -547,7 +563,7 @@ module {name}_top_rnm #(
       if (EN_NOISE) dtbb = dtbb + $rdist_normal(seed,0,1000000)/1.0e6*BB_JITTER;
       e = (dtbb >= 0.0) ? 1.0 : -1.0;
       acc = acc + RHO*e;
-      otw = ALPHA*e + acc + OTW_CENTER;
+{dlf_sum}\
       if (DITHER) begin
         otw_q = $floor(otw + qerr);
         qerr = otw + qerr - otw_q;

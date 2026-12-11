@@ -90,7 +90,13 @@ compatibility for old config files.
   `tests/test_adpll_tdc_gain_error.py`.  8 findings remain.
   Corrected the next day (the spur series stopped at 16 harmonics; found on
   polar_tx's LTE-20 loop) -- see the correction in `cairn/cross-domain.md`.
-- C: IIR.  D: NL, DBL, gain_error_residual.  E: TEMP, CORNERF0,
+- **PR C (done, IIR; 192/192 stock fingerprints and 438/438 exported
+  files bit-identical):** `adpll_bbpd_kernel`, export's golden engine and
+  the bang-bang RNM top run `dlf.iir_lambdas`.  Regressions in
+  `tests/test_adpll_bbpd_iir.py`; measurements in `cairn/cross-domain.md`
+  ("Bang-bang loop at low margin").  7 findings remain.  polar_tx vendors
+  `arch/adpll.py`, so it needs this one too -- not raised yet.
+- D: NL, DBL, gain_error_residual.  E: TEMP, CORNERF0,
   VDD note.  F: INERT (form hiding), INV items 1-2.
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
   `arch/base.py` and `arch/adpll.py` to get PR A, and `core/tdcspurs.py`

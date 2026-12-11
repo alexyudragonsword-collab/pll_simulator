@@ -2,6 +2,24 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-11 · Dial audit, fix PR C: the bang-bang filter's IIR stages reach simulate()
+
+- `adpll_bbpd_kernel` runs `dlf.iir_lambdas` after the PI sum, as the TDC
+  kernel and `_dlf_fr()` do.  (0.02,): simulate 140.69 -> 281.83 fs against
+  analyze's 251.97; the peak is there (639 kHz, +11.7 dB; model 762 kHz).
+- Same change in export's golden engine and RNM top -- they had no IIR
+  either.  Golden and kernel agree on every cycle (20k, four settings).
+- No stage = the old arithmetic: 192/192 stock fingerprints and 438/438
+  exported files bit-identical.  8 mutations red.  7 findings left.
+- The sweep could not have seen this: a 0.1 stage the engine ignores reads
+  5.44 dB against a 6.00 limit.  One grid point added, and it says so.
+- Seen on the way, not fixed: compiling the RNM tops with iverilog, 7 of 18
+  do not elaborate (`frac_word` undeclared), the TDC top rounds where its
+  golden truncates, and the CPPLL/SSPLL/SPLL tops differ from their tables
+  at cycle 0 (cause not looked for).  `cairn/export.md`.
+- Low margin, IIR or not: the model's peak sits 19-42 % above the simulated
+  one.  `cairn/cross-domain.md`, "Bang-bang loop at low margin".
+
 ## 2026-12-11 · PR B corrected: the gain-error spur series stopped at 16 harmonics
 
 - Found before filing the re-vendor request on polar_tx, by overlaying the

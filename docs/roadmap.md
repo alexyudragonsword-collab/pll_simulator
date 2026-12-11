@@ -81,27 +81,17 @@ impact, and the check named in it fails the day the behaviour changes.
 
 | fields | read in both domains | conditional | one domain by design | refused by the config | findings | no notch |
 |---|---|---|---|---|---|---|
-| 282 | 172 | 40 | 36 | 19 | 13 | 2 |
+| 282 | 173 | 40 | 36 | 19 | 12 | 2 |
 
 *Conditional* fields act only with a partner field or a run option;
 without it the same notch is checked to change nothing, bit for bit.
-The 13 finding rows fall under the first 4 entries below;
+The 12 finding rows fall under the first 3 entries below;
 the rest come from the other inventories the audit dialled (simulate()
 options, corner axes, the preset table, config files).
 
 *Vendored* says which downstream repositories carry a copy of the
 affected file, read from their trees on 2026-12-05.  Nothing was
 raised or changed downstream.
-
-### `IIR` — dlf.iir_lambdas acts in analyze() only when mode='dtc_bbpd'
-
-- **Kind:** single-domain
-- **Evidence:** adpll_bb_100m_10g, dlf.iir_lambdas () -> (0.1,): analyze() phase margin 82.8 -> 42.1 deg, jitter 153.88 -> 144.73 fs ((0.02,): 14.6 deg, 251.97 fs); simulate(200000, seed=1) is bit-identical, 140.69 fs for all three.  adpll_bbpd_kernel takes dlf_alpha and dlf_rho and no IIR state; the TDC kernel has the IIR (same edit there: simulate 103.38 -> 242.08 fs).
-- **Reproduce:** `python -c "from pllsim.guiutil import make_pll as m; p=m('adpll_bb_100m_10g',{'dlf.iir_lambdas':'(0.02,)'}); print(p.analyze().loop.pm_deg, p.simulate(200000,seed=1).jitter_fs)"`
-- **Impact:** A bang-bang loop designed with an IIR pole reads 14.6 deg of margin in the linear model and the stock loop in the time domain; the two domains describe different circuits and nothing says so.
-- **Files:** `src/pllsim/arch/adpll.py`
-- **Vendored:** polar_tx (and fmcw_radar through it)
-- **Held by:** SPEC row ADPLL:dtc_bbpd dlf.iir_lambdas
 
 ### `NL` — osc.nl1 / nl2 act in simulate() only on the SSPLL and SPLL
 

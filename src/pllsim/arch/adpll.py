@@ -315,11 +315,13 @@ def adpll_bbpd_kernel(n_cycles: int, tref: float, fout: float, n_int: int,
                       cal_mu_final: float, cal_gear: float, cal_ema: float,
                       cal_center: bool, cal_trace: np.ndarray,
                       bb_jitter: float, bb_meta: float, otw_center: float,
-                      dlf_alpha: float, dlf_rho: float, dither: bool,
+                      dlf_alpha: float, dlf_rho: float, iir_lambdas: np.ndarray,
+                      iir_state: np.ndarray, dither: bool,
                       phase_err: np.ndarray, freq_out: np.ndarray, otw_rec: np.ndarray
                       ) -> tuple[int, int]:
     """Divider + MASH + DTC-aligned bang-bang loop, one reference cycle per
     iteration.  Returns (metastable decisions, normal draws consumed)."""
+    n_iir = iir_lambdas.shape[0]
     acc = 0.0
     qerr = 0.0
     phi_out = 0.0
@@ -368,7 +370,15 @@ def adpll_bbpd_kernel(n_cycles: int, tref: float, fout: float, n_int: int,
             cal_trace[n] = gain_corr
 
         acc += dlf_rho * e
-        otw = dlf_alpha * e + acc + otw_center
+        # the IIR stages follow the PI sum and precede the centre word, as
+        # in the TDC kernel and as _dlf_fr() has always written them.  With
+        # no stage this is dlf_alpha*e + acc + otw_center, operation for
+        # operation what it was.
+        x = dlf_alpha * e + acc
+        for i in range(n_iir):
+            iir_state[i] += iir_lambdas[i] * (x - iir_state[i])
+            x = iir_state[i]
+        otw = x + otw_center
         if dither:
             otw_q = float(math.floor(otw + qerr))
             qerr = otw + qerr - otw_q
@@ -992,7 +1002,9 @@ class ADPLL(PLLBase):
              else np.zeros(0)),
             *cal_args, cal_trace,
             float(c.bb_jitter_rms_s), float(c.bb_meta_window_s), float(otw_center),
-            float(c.dlf.alpha), float(c.dlf.rho), c.dco_dither_order > 0,
+            float(c.dlf.alpha), float(c.dlf.rho),
+            np.asarray(c.dlf.iir_lambdas, dtype=float),
+            np.zeros(len(c.dlf.iir_lambdas)), c.dco_dither_order > 0,
             phase_err, freq_out, otw_rec)
         n_meta, _ = adpll_bbpd_kernel(*args)
         if dtc_cal is not None:
