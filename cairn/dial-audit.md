@@ -98,6 +98,10 @@ compatibility for old config files.
   Raised 2026-12-11 as polar_tx#28, asking for bc64cb2 (not 475ef0d: the
   16-harmonic defect).  Overlay measured on their 48b7f41 first: no
   conflict, 72/72 of their ADPLL fingerprints and their 446 tests unchanged.
+  Done the same day: polar_tx `de28ae4` (their PR #29) pins all 23 pllsim
+  files at bc64cb2; checked from here (four verbatim files identical, the
+  extended `adpll.py` differs only in their documented nine lines); #28
+  closed.  fmcw_radar gets it when it re-pins polar_tx -- its call.
 - `supply_ripple` with `pushing_hz_v = 0` is still accepted and inert
   (declared conditional) on every engine.
 - **Correction (2026-12-06), mine.**  The audit recorded "supply_ripple is
