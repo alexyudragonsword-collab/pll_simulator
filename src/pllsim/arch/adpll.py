@@ -664,8 +664,14 @@ class ADPLL(PLLBase):
                 if c.tdc.gain_error else h
             lines = tdc_inl_spur_table(
                 c.tdc, c.fcw % 1.0, c.fref, c.fout, ntf=h_spur)
-            for off, dbc in lines.items():
-                spurs[f"frac_spur@{off:.0f}Hz"] = dbc
+            # a gain-error sawtooth has a hundred lines within 40 dB of its
+            # strongest; the table a person reads gets the strongest 16 and
+            # the jitter below is summed over all of them
+            n_shown = 16
+            shown = set(sorted(lines, key=lambda off: -lines[off])[:n_shown])
+            for off, dbc in lines.items():      # harmonic order, as before
+                if off in shown:
+                    spurs[f"frac_spur@{off:.0f}Hz"] = dbc
             span = code_span(c.tdc, c.fout)
             if span > 1.0:
                 notes.append(
@@ -675,8 +681,8 @@ class ADPLL(PLLBase):
             if c.tdc.gain_error:
                 # jitter_fs is the noise alone, here as everywhere; with a
                 # gain error the lines are most of what simulate() integrates
-                # (stock loop, +0.05: 124.6 fs of noise, 589.6 fs of lines,
-                # 602.6 together against 601.7 measured), so say so
+                # (stock loop, +0.05: 124.6 fs of noise, 589.9 fs of lines,
+                # 602.9 together against 601.7 measured), so say so
                 lo, hi = c.int_band
                 line_var = sum((2.0 * 10.0 ** (dbc / 20.0)) ** 2 / 2.0
                                for off, dbc in lines.items() if lo <= off <= hi)
@@ -687,7 +693,10 @@ class ADPLL(PLLBase):
                     "(a period long, ge periods deep) and the budget its wrap "
                     f"noise (tdc_gain_wrap).  The lines are {line_fs:.1f} fs "
                     "rms in the integration band, which jitter_fs -- noise "
-                    "only -- does not include and simulate()'s does.  "
+                    "only -- does not include and simulate()'s does"
+                    + (f" ({len(lines)} lines within 40 dB of the strongest; "
+                       f"the {n_shown} strongest are listed).  "
+                       if len(lines) > n_shown else ".  ") +
                     "simulate(tdc_cal=...) estimates the true codes per "
                     "period and removes both")
             if not c.tdc.inl_sin and not c.tdc.gain_error:

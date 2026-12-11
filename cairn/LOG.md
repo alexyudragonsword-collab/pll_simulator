@@ -2,6 +2,21 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-11 · PR B corrected: the gain-error spur series stopped at 16 harmonics
+
+- Found before filing the re-vendor request on polar_tx, by overlaying the
+  change on their copy and measuring their loops (overlay itself: no
+  conflict, 72/72 of their ADPLL fingerprints bit-identical).
+- LTE-20 loop: the 23rd harmonic is the second-strongest line and was not in
+  the table; noise + lines 423.6 fs against 489.7 simulated.  Now 1024
+  harmonics with a gain error (INL alone bit-identical), 16 listed, jitter
+  summed over all: 495.3.  192/192 fingerprints unchanged, 5 mutations red.
+- Two things seen there and left open: weak high harmonics over-predicted by
+  2-8 dB on that loop; and a 2/13 channel with a 20 ps TDC where simulate()
+  moves 837-2074 fs with bin placement and analyze() does not.
+- Details and the lesson (three fractions on one loop was one case):
+  `cairn/cross-domain.md`, "TDC gain error".
+
 ## 2026-12-10 · Dial audit, fix PR B: analyze() reads `tdc.gain_error`
 
 - Fractional channel: sawtooth spur family through the detector's slope
