@@ -60,6 +60,24 @@ def test_adpll_goldens_lock():
     assert abs(np.mean(cols2["fv"][-5000:]) - cfg.fout) < 5e5
 
 
+def test_goldens_run_in_the_band_they_initialise_for():
+    """With coarse bands the engines started the filter at v_for(fout) --
+    solved for the centre band -- and then evaluated the law in band 0: the
+    table began one band step (200 MHz here) below its own operating point.
+    Even band counts too, where the centre band is half a step off f0."""
+    import copy
+
+    for mk, golden in ((presets.cppll_19p2m_4p8g, rg.golden_cppll),
+                       (presets.sspll_19p2m_4p8g, rg.golden_sspll),
+                       (presets.spll_100m_8g, rg.golden_spll)):
+        for n_bands in (1, 3, 4):
+            cfg = copy.deepcopy(mk().cfg)
+            cfg.osc.n_bands, cfg.osc.band_step_hz = n_bands, 2e8
+            cols = golden(cfg, 2_000)
+            assert abs(cols["fv"][0] - cfg.fout) < 2e6, (golden.__name__, n_bands)
+            assert abs(np.mean(cols["fv"][-500:]) - cfg.fout) < 5e3
+
+
 def test_ilcm_mdll_goldens():
     pll = presets.ilcm_250m_12g()
     cols = rg.golden_ilcm(pll.cfg, 20_000, f_free_error=1e6)

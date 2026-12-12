@@ -7,7 +7,7 @@ recursion in a single always block instead — one source of sequencing truth
 with the Python engine, no cross-module event-ordering hazards; they reuse
 these blocks' arithmetic verbatim.
 """
-from ..formatting import module_header
+from ..formatting import PY_ROUND, module_header
 
 _LF = """\
 `timescale 1fs/1fs
@@ -105,11 +105,11 @@ module pllsim_dtc_rnm #(
   wreal t_target, gain_corr;
   real t_req, t_phys, x;
   integer code, seed;
-  localparam real RANGE_S = T_RES * ((1<<NBITS) - 1);
+__PY_ROUND__  localparam real RANGE_S = T_RES * ((1<<NBITS) - 1);
   initial begin seed = SEED; clk_out = 0; end
   always @(posedge clk_in) begin
     t_req = t_target + RANGE_S/2.0;
-    code  = t_req*gain_corr/T_RES + 0.5;    // round
+    code  = py_round(t_req*gain_corr/T_RES);
     if (code < 0) code = 0;
     if (code > (1<<NBITS)-1) code = (1<<NBITS)-1;
     x = code*1.0/((1<<NBITS)-1);
@@ -137,5 +137,6 @@ def emit_rnm_library() -> list[tuple[str, str]]:
          + _VCO),
         ("pllsim_dtc_rnm", module_header(
             "RNM DTC: code quantization, gain error, sinusoidal INL, jitter",
-            "transplant of pllsim.blocks.dtc.DTC") + _DTC),
+            "transplant of pllsim.blocks.dtc.DTC")
+         + _DTC.replace("__PY_ROUND__", PY_ROUND)),
     ]

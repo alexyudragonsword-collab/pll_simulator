@@ -7,13 +7,20 @@ single sequential block eliminates cross-module event-ordering hazards and
 makes the noise-free run reproduce the golden CSV to double-precision
 round-off.  Debug wreal ports expose every golden column; EN_NOISE gates
 $rdist_normal injection at the same points as the Python engine.
+
+"Reproduces the golden CSV" is run, not assumed: tests/
+test_export_rnm_cosim.py compiles each top with the testbench it ships and
+compares every column on every cycle, for every preset and with every
+configuration field a notch on.  It did not hold before that test existed
+(cairn/export.md).  The EN_NOISE branches are AMS-only and are not run.
 """
 from __future__ import annotations
 
 import numpy as np
 
 from ...blocks.loopfilter import LoopFilter
-from ..formatting import module_header, vreal
+from ..formatting import PY_ROUND, module_header, vreal
+from ..rnm_golden import centre_band
 
 TWOPI = 2.0 * np.pi
 
@@ -35,14 +42,14 @@ def _lf_params(filt, fref: float) -> str:
     b = np.zeros(3)
     n = lf.ad.shape[0]
     ad[:n, :n] = lf.ad
-    b[:n] = lf.ad @ lf.b       # x' = Ad x + (Ad b) dq  == Ad(x + b dq)
+    b[:n] = lf.b               # the step is x' = Ad (x + b dq), as lf_impulse
     out = ""
     for i in range(3):
         for j in range(3):
             out += _p(f"AD{i+1}{j+1}", ad[i, j],
                       f"exp(A*Tref)[{i}][{j}] (identity-padded)")
     for i in range(3):
-        out += _p(f"B{i+1}", b[i], "Ad@b input vector [1/F]")
+        out += _p(f"B{i+1}", b[i], "input vector b [1/F]")
     out += _pi("LF_ORDER", filt.order, "loop filter order")
     return out
 
@@ -52,19 +59,19 @@ def _mash_body(order: int, bits: int) -> str:
     mask = (1 << bits) - 1
     if order == 1:
         return f"""\
-      s1 = m_a1 + frac_word;
+      s1 = m_a1 + FRAC_WORD;
       y_mash = s1 >> {bits};
       m_a1 = s1 & {mask};
 """
     if order == 2:
         return f"""\
-      s1 = m_a1 + frac_word;  c1 = s1 >> {bits};  m_a1 = s1 & {mask};
+      s1 = m_a1 + FRAC_WORD;  c1 = s1 >> {bits};  m_a1 = s1 & {mask};
       s2 = m_a2 + (s1 & {mask});  c2 = s2 >> {bits};  m_a2 = s2 & {mask};
       y_mash = c1 + c2 - m_c2p;
       m_c2p = c2;
 """
     return f"""\
-      s1 = m_a1 + frac_word;  c1 = s1 >> {bits};  m_a1 = s1 & {mask};
+      s1 = m_a1 + FRAC_WORD;  c1 = s1 >> {bits};  m_a1 = s1 & {mask};
       s2 = m_a2 + (s1 & {mask});  c2 = s2 >> {bits};  m_a2 = s2 & {mask};
       s3 = m_a3 + (s2 & {mask});  c3 = s3 >> {bits};  m_a3 = s3 & {mask};
       y_mash = c1 + (c2 - m_c2p) + (c3 - 2*m_c3p + m_c3pp);
@@ -88,15 +95,76 @@ _LF_STEP = """\
       vctrl = (LF_ORDER == 3) ? x3 : x2;
 """
 
-_DTC_CALC = """\
+def _dtc_inl_params(dtc) -> str:
+    """The DTC's INL as the engines evaluate it (blocks.dtc.dtc_inl_s): an
+    optional sine and an optional polynomial in the normalised code."""
+    sin = dtc.inl_sin or (0.0, 0.0, 0.0)
+    out = (_p("DTC_INL_AMP", sin[0], "DTC INL sine amplitude [s]") +
+           _p("DTC_INL_CYC", sin[1], "DTC INL cycles over the range") +
+           _p("DTC_INL_PH", sin[2], "DTC INL phase [rad]"))
+    for i, coef in enumerate(dtc.inl_poly):
+        out += _p(f"DTC_INL_P{i}", coef, f"DTC INL polynomial, x^{i} [s]")
+    return out
+
+
+def _dtc_calc(dtc) -> str:
+    """Requested delay -> code -> physical delay, as DTC.delay() does it."""
+    sin = "DTC_INL_AMP*$sin(6.283185307179586*DTC_INL_CYC*xdtc + DTC_INL_PH)"
+    n = len(dtc.inl_poly)
+    if n:
+        # Horner from the top coefficient, the order dtc_inl_s takes; the
+        # polynomial is added to the sine before the sum joins the ramp
+        poly = f"DTC_INL_P{n - 1}"
+        for i in range(n - 2, -1, -1):
+            poly = f"({poly}*xdtc + DTC_INL_P{i})"
+        inl = f"({poly}\n               + {sin})"
+    else:
+        inl = sin
+    return f"""\
       t_req = t_target + DTC_RANGE/2.0;
-      code  = t_req*gain_corr/DTC_TRES + 0.5;
+      code  = py_round(t_req*gain_corr/DTC_TRES);
       if (code < 0) code = 0;
       if (code > DTC_CODEMAX) code = DTC_CODEMAX;
       xdtc  = code*1.0/DTC_CODEMAX;
       d_dtc = code*DTC_TRES*(1.0+DTC_GAINERR)
-            + DTC_INL_AMP*$sin(6.283185307179586*DTC_INL_CYC*xdtc + DTC_INL_PH);
+            + {inl};
 """
+
+
+def _vco_law(osc, indent: str) -> str:
+    """fv from vctrl, as OscConfig.freq_law() in the band the run sits in:
+    rails first, then the band offset, then Kvco with its nonlinearity.
+    With one band and no rail this is the single line it always was."""
+    v = "vctrl"
+    pre = ""
+    if osc.v_min is not None or osc.v_max is not None:
+        v = "v_cl"
+        pre = f"{indent}v_cl = vctrl;\n"
+        if osc.v_min is not None:
+            pre += f"{indent}if (v_cl < V_LO) v_cl = V_LO;\n"
+        if osc.v_max is not None:
+            pre += f"{indent}if (v_cl > V_HI) v_cl = V_HI;\n"
+    band = " + F_BAND" if osc.n_bands > 1 else ""
+    return (f"{pre}{indent}fv = F0{band} + KVCO*{v}"
+            f"*(1.0 + NL1*{v} + NL2*{v}*{v});\n")
+
+
+def _vco_params(osc) -> str:
+    out = ""
+    if osc.n_bands > 1:
+        k = centre_band(osc)
+        out += _p("F_BAND", osc.band_center_hz(k) - osc.f0,
+                  f"coarse band {k} of {osc.n_bands}, offset from F0 [Hz]")
+    if osc.v_min is not None:
+        out += _p("V_LO", osc.v_min, "control-voltage rail [V]")
+    if osc.v_max is not None:
+        out += _p("V_HI", osc.v_max, "control-voltage rail [V]")
+    return out
+
+
+def _vco_decl(osc) -> str:
+    return "  real v_cl;\n" if (osc.v_min is not None
+                                 or osc.v_max is not None) else ""
 
 
 def _dbg_ports(cols: list[str]) -> tuple[str, str]:
@@ -143,7 +211,7 @@ def _top_cppll(cfg, name: str) -> tuple[str, list[str]]:
         _p("T_RESET", c.cp.t_reset, "PFD reset pulse [s]") +
         _p("I_LEAK", c.cp.leakage_a, "CP leakage [A]") +
         _p("VINIT", c.osc.v_for(c.fout), "initial vctrl (locked point) [V]") +
-        _lf_params(c.filt, c.fref) +
+        _vco_params(c.osc) + _lf_params(c.filt, c.fref) +
         _pi("N_INT", n_int, "integer divide ratio") +
         _pi("EN_NOISE", 0, "1 = inject CP/DTC noise ($rdist_normal)") +
         _pi("SEED", 1, "noise seed"))
@@ -156,15 +224,10 @@ def _top_cppll(cfg, name: str) -> tuple[str, list[str]]:
             _pi("DTC_CODEMAX", (1 << f.dtc.n_bits) - 1, "DTC code max") +
             _p("DTC_RANGE", f.dtc.range_s, "DTC full-scale [s]") +
             _p("DTC_GAINERR", 0.0, "true DTC gain error (impairment)") +
-            _p("DTC_INL_AMP", (f.dtc.inl_sin[0] if f.dtc.inl_sin else 0.0),
-               "DTC INL sine amplitude [s]") +
-            _p("DTC_INL_CYC", (f.dtc.inl_sin[1] if f.dtc.inl_sin else 0.0),
-               "DTC INL cycles over the range") +
-            _p("DTC_INL_PH", (f.dtc.inl_sin[2] if f.dtc.inl_sin else 0.0),
-               "DTC INL phase [rad]") +
+            _dtc_inl_params(f.dtc) +
             _p("DTC_JITTER", f.dtc.jitter_rms_s, "DTC jitter [s], EN_NOISE") +
             _p("FOUT_NOM", c.fout, "nominal output [Hz]"))
-        mash_decl = _MASH_DECL
+        mash_decl = PY_ROUND + _MASH_DECL
         mash_init = _MASH_INIT
         mash_body = _mash_body(f.mash_order, f.bits)
     body = f"""\
@@ -174,7 +237,7 @@ module {name}_top_rnm #(
 ) (
   input ref_clk{ports}
 );
-{dbg}{_LF_DECL}{mash_decl}\
+{dbg}{_LF_DECL}{_vco_decl(c.osc)}{mash_decl}\
   real t_div, t_ref, dt, dt_eff, dq, fv, vctrl;
   real residual, t_target, t_req, xdtc, d_dtc, gain_corr;
   integer code, n_next, cyc, seed;
@@ -183,7 +246,7 @@ module {name}_top_rnm #(
 {_LF_INIT}{mash_init}\
     t_div = 0.0; cyc = 0; seed = SEED; gain_corr = 1.0;
     vctrl = VINIT;
-    fv = F0 + KVCO*vctrl*(1.0 + NL1*vctrl + NL2*vctrl*vctrl);
+{_vco_law(c.osc, '    ')}\
   end
 
   always @(posedge ref_clk) begin
@@ -193,7 +256,7 @@ module {name}_top_rnm #(
         body += f"""\
       residual = (res_num)*1.0/(1<<{c.frac.bits});
       t_target = residual/FOUT_NOM;
-{_DTC_CALC}\
+{_dtc_calc(c.frac.dtc)}\
       if (EN_NOISE) d_dtc = d_dtc + $rdist_normal(seed,0,1000000)/1.0e6*DTC_JITTER;
       t_ref = t_ref + d_dtc;
 """
@@ -206,8 +269,8 @@ module {name}_top_rnm #(
          + ((dt_eff > 0.0) ? I_UP : I_DN)*dt_eff + I_LEAK*TREF;
 """
     body += _LF_STEP
+    body += _vco_law(c.osc, "      ")
     body += """\
-      fv = F0 + KVCO*vctrl*(1.0 + NL1*vctrl + NL2*vctrl*vctrl);
       if (fv < 0.05*F0) fv = 0.05*F0;
 """
     if frac:
@@ -254,7 +317,7 @@ def _top_sspll(cfg, name: str) -> tuple[str, list[str]]:
         _p("VPED", s.pedestal_v, "sampling pedestal [V]") +
         _p("KTC_SIG", s.ktc_sigma_v, "kT/C sigma [V], EN_NOISE") +
         _p("VINIT", c.osc.v_for(c.fout), "initial vctrl [V]") +
-        _lf_params(c.filt, c.fref) +
+        _vco_params(c.osc) + _lf_params(c.filt, c.fref) +
         _pi("EN_NOISE", 0, "1 = kT/C + DTC noise") + _pi("SEED", 2, ""))
     mash_decl = mash_init = mash_body = dtc_par = ""
     if frac:
@@ -265,11 +328,10 @@ def _top_sspll(cfg, name: str) -> tuple[str, list[str]]:
             _pi("DTC_CODEMAX", (1 << f.dtc.n_bits) - 1, "") +
             _p("DTC_RANGE", f.dtc.range_s, "DTC full-scale [s]") +
             _p("DTC_GAINERR", 0.0, "true DTC gain error") +
-            _p("DTC_INL_AMP", 0.0, "") + _p("DTC_INL_CYC", 0.0, "") +
-            _p("DTC_INL_PH", 0.0, "") +
+            _dtc_inl_params(f.dtc) +
             _p("DTC_JITTER", f.dtc.jitter_rms_s, "") +
             _p("FOUT_NOM", c.fout, "nominal output [Hz]"))
-        mash_decl = _MASH_DECL
+        mash_decl = PY_ROUND + _MASH_DECL
         mash_init = _MASH_INIT
         mash_body = _mash_body(1, f.bits)
     body = f"""\
@@ -279,7 +341,7 @@ module {name}_top_rnm #(
 ) (
   input ref_clk{ports}
 );
-{dbg}{_wrap_pm()}{_LF_DECL}{mash_decl}\
+{dbg}{_wrap_pm()}{_LF_DECL}{_vco_decl(c.osc)}{mash_decl}\
   real phi_frac, prev_extra, extra, dt_period, perr, vs, dq, fv, vctrl;
   real residual, t_target, t_req, xdtc, d_dtc, gain_corr;
   integer code, cyc, seed;
@@ -288,7 +350,7 @@ module {name}_top_rnm #(
 {_LF_INIT}{mash_init}\
     phi_frac = 0.0; prev_extra = 0.0; cyc = 0; seed = SEED; gain_corr = 1.0;
     vctrl = VINIT;
-    fv = F0 + KVCO*vctrl*(1.0 + NL1*vctrl + NL2*vctrl*vctrl);
+{_vco_law(c.osc, '    ')}\
   end
 
   always @(posedge ref_clk) begin
@@ -298,7 +360,7 @@ module {name}_top_rnm #(
         body += f"""\
       residual = (res_num)*1.0/(1<<{c.frac.bits});
       t_target = (1.0 + residual)/FOUT_NOM - DTC_RANGE/2.0;
-{_DTC_CALC}\
+{_dtc_calc(c.frac.dtc)}\
       if (EN_NOISE) d_dtc = d_dtc + $rdist_normal(seed,0,1000000)/1.0e6*DTC_JITTER;
       extra = extra + d_dtc;
 """
@@ -317,8 +379,8 @@ module {name}_top_rnm #(
         body += mash_body
         body += f"      res_num = res_num + (y_mash<<{c.frac.bits}) - FRAC_WORD;\n"
     body += _LF_STEP
+    body += _vco_law(c.osc, "      ")
     body += """\
-      fv = F0 + KVCO*vctrl*(1.0 + NL1*vctrl + NL2*vctrl*vctrl);
       if (fv < 0.05*F0) fv = 0.05*F0;
       cyc = cyc + 1;
       r_perr = perr;  r_vs = vs;  r_dq = dq;  r_vctrl = vctrl;  r_fv = fv;
@@ -344,7 +406,7 @@ def _top_spll(cfg, name: str) -> tuple[str, list[str]]:
         _p("AMP", s.amp_v, "") + _p("GM", s.gm, "") +
         _p("TPUL", s.pulse_width, "") + _p("VPED", s.pedestal_v, "") +
         _p("VINIT", c.osc.v_for(c.fout), "") +
-        _lf_params(c.filt, c.fref) +
+        _vco_params(c.osc) + _lf_params(c.filt, c.fref) +
         _pi("N_INT", n_int, "integer divide ratio") +
         _pi("EN_NOISE", 0, "") + _pi("SEED", 3, ""))
     mash_decl = mash_init = mash_body = dtc_par = ""
@@ -356,11 +418,10 @@ def _top_spll(cfg, name: str) -> tuple[str, list[str]]:
             _pi("DTC_CODEMAX", (1 << f.dtc.n_bits) - 1, "") +
             _p("DTC_RANGE", f.dtc.range_s, "DTC full-scale [s]") +
             _p("DTC_GAINERR", 0.0, "true DTC gain error") +
-            _p("DTC_INL_AMP", 0.0, "") + _p("DTC_INL_CYC", 0.0, "") +
-            _p("DTC_INL_PH", 0.0, "") +
+            _dtc_inl_params(f.dtc) +
             _p("DTC_JITTER", f.dtc.jitter_rms_s, "") +
             _p("FOUT_NOM", c.fout, "nominal output [Hz]"))
-        mash_decl = _MASH_DECL
+        mash_decl = PY_ROUND + _MASH_DECL
         mash_init = _MASH_INIT
         mash_body = _mash_body(1, f.bits)
     frac_pre = ""
@@ -368,7 +429,7 @@ def _top_spll(cfg, name: str) -> tuple[str, list[str]]:
         frac_pre = f"""\
       residual = (res_num)*1.0/(1<<{c.frac.bits});
       t_target = -residual/FOUT_NOM - DTC_RANGE/2.0;
-{_DTC_CALC}\
+{_dtc_calc(c.frac.dtc)}\
       if (EN_NOISE) d_dtc = d_dtc + $rdist_normal(seed,0,1000000)/1.0e6*DTC_JITTER;
 """
     frac_step = ""
@@ -386,7 +447,7 @@ module {name}_top_rnm #(
 ) (
   input ref_clk{ports}
 );
-{dbg}{_wrap_pm()}{_LF_DECL}{mash_decl}\
+{dbg}{_wrap_pm()}{_LF_DECL}{_vco_decl(c.osc)}{mash_decl}\
   real t_div, perr, vs, dq, fv, vctrl;
   real residual, t_target, t_req, xdtc, d_dtc, gain_corr;
   integer code, n_next, cyc, seed;
@@ -395,7 +456,7 @@ module {name}_top_rnm #(
 {_LF_INIT}{mash_init}\
     t_div = 0.0; cyc = 0; seed = SEED; gain_corr = 1.0; d_dtc = 0.0;
     vctrl = VINIT;
-    fv = F0 + KVCO*vctrl*(1.0 + NL1*vctrl + NL2*vctrl*vctrl);
+{_vco_law(c.osc, '    ')}\
   end
 
   always @(posedge ref_clk) begin
@@ -403,8 +464,7 @@ module {name}_top_rnm #(
       perr = wrap_pm(6.283185307179586*FREF*(t_div + d_dtc - cyc*TREF));
       vs = AMP*$sin(perr) + VPED;
       dq = GM*vs*TPUL;
-{_LF_STEP}\
-      fv = F0 + KVCO*vctrl*(1.0 + NL1*vctrl + NL2*vctrl*vctrl);
+{_LF_STEP}{_vco_law(c.osc, "      ")}\
       if (fv < 0.05*F0) fv = 0.05*F0;
 {frac_step}\
       t_div = t_div + n_next*1.0/fv;
@@ -464,7 +524,7 @@ module {name}_top_rnm #(
 ) (
   input ref_clk{ports}
 );
-{dbg}{iir_decl}\
+{dbg}{PY_ROUND}{iir_decl}\
   real phi_v, r_acc, frac_ui, e_ui, acc, x, otw, otw_q, qerr, fv, cnt;
   integer code, cyc, seed;
 
@@ -479,7 +539,7 @@ module {name}_top_rnm #(
       r_acc = r_acc + FCW;
       cnt = $floor(phi_v);
       frac_ui = phi_v - cnt;
-      code = frac_ui*(1.0/fv)/TDC_TLSB_TRUE;   // truncation, as in Python int()
+      code = $rtoi(frac_ui*(1.0/fv)/TDC_TLSB_TRUE);   // truncation, as in Python int()
       if (code < 0) code = 0;
       if (code > TDC_CODEMAX) code = TDC_CODEMAX;
       e_ui = r_acc - (cnt + code/CPP_NOM);
@@ -490,7 +550,7 @@ module {name}_top_rnm #(
       if (DITHER) begin
         otw_q = $floor(otw + qerr);
         qerr = otw + qerr - otw_q;
-      end else otw_q = $floor(otw + 0.5);
+      end else otw_q = py_round(otw);
       fv = F0 + KDCO*otw_q;
       cyc = cyc + 1;
       r_e_ui = e_ui;  r_otw_q = otw_q;  r_fv = fv;
@@ -527,8 +587,7 @@ def _top_adpll_bbpd(cfg, name: str) -> tuple[str, list[str]]:
         _pi("DTC_CODEMAX", (1 << f.dtc.n_bits) - 1, "") +
         _p("DTC_RANGE", f.dtc.range_s, "") +
         _p("DTC_GAINERR", 0.0, "") +
-        _p("DTC_INL_AMP", 0.0, "") + _p("DTC_INL_CYC", 0.0, "") +
-        _p("DTC_INL_PH", 0.0, "") +
+        _dtc_inl_params(f.dtc) +
         _p("DTC_JITTER", f.dtc.jitter_rms_s, "") +
         _p("FOUT_NOM", c.fout, "") +
         _p("BB_JITTER", c.bb_jitter_rms_s, "BBPD input jitter, EN_NOISE") +
@@ -541,7 +600,7 @@ module {name}_top_rnm #(
 ) (
   input ref_clk{ports}
 );
-{dbg}{_MASH_DECL}{iir_decl}\
+{dbg}{PY_ROUND}{_MASH_DECL}{iir_decl}\
   real t_div, t_ref, e, acc, otw, otw_q, qerr, fv;
   real residual, t_target, t_req, xdtc, d_dtc, gain_corr, dtbb;
   integer code, n_next, cyc, seed;
@@ -556,7 +615,7 @@ module {name}_top_rnm #(
       t_ref = cyc*TREF;
       residual = (res_num)*1.0/(1<<{f.bits});
       t_target = residual/FOUT_NOM;
-{_DTC_CALC}\
+{_dtc_calc(c.frac.dtc)}\
       if (EN_NOISE) d_dtc = d_dtc + $rdist_normal(seed,0,1000000)/1.0e6*DTC_JITTER;
       t_ref = t_ref + d_dtc;
       dtbb = t_div - t_ref;
@@ -567,7 +626,7 @@ module {name}_top_rnm #(
       if (DITHER) begin
         otw_q = $floor(otw + qerr);
         qerr = otw + qerr - otw_q;
-      end else otw_q = $floor(otw + 0.5);
+      end else otw_q = py_round(otw);
       fv = F0 + KDCO*otw_q;
 {_mash_body(f.mash_order, f.bits)}\
       res_num = res_num + (y_mash<<{f.bits}) - FRAC_WORD;

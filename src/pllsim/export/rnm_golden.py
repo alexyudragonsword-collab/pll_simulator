@@ -35,6 +35,15 @@ def _mash(order: int, bits: int):
 _T = TypeVar("_T")
 
 
+def centre_band(osc) -> int:
+    """The coarse band a run without a band search sits in -- the one
+    ``Oscillator`` starts in and ``OscConfig.v_for()`` solves for.  The
+    engines here used to initialise the filter for this band and then
+    evaluate the law in band 0: with three bands of 200 MHz the golden
+    table started 200 MHz off its own operating point."""
+    return (osc.n_bands - 1) // 2 if osc.n_bands > 1 else 0
+
+
 def _need(x: _T | None) -> _T:
     """Narrow a field the architecture's own config validation guarantees.
 
@@ -62,7 +71,8 @@ def golden_cppll(cfg: CPPLLConfig, n: int) -> dict[str, np.ndarray]:
     dn = cfg.cp.icp * (1.0 - 0.005 * cfg.cp.mismatch_pct)
 
     t_div = 0.0
-    fv = cfg.osc.freq_law(lf.vctrl)
+    band = centre_band(cfg.osc)
+    fv = cfg.osc.freq_law(lf.vctrl, band)
     cols = {k: np.zeros(n) for k in
             ("dt", "dq", "vctrl", "fv", "residual", "dtc_delay")}
     for i in range(n):
@@ -75,7 +85,7 @@ def golden_cppll(cfg: CPPLLConfig, n: int) -> dict[str, np.ndarray]:
         dq = (up - dn) * cfg.cp.t_reset \
             + (up if dt_eff > 0 else dn) * dt_eff + cfg.cp.leakage_a * tref
         lf.update_impulse(dq)
-        fv = max(cfg.osc.freq_law(lf.vctrl), 0.05 * cfg.osc.f0)
+        fv = max(cfg.osc.freq_law(lf.vctrl, band), 0.05 * cfg.osc.f0)
         n_next = (n_int + mash.step(frac_word)) if mash else n_int
         t_div += n_next / fv
         cols["dt"][i] = dt
@@ -100,7 +110,8 @@ def golden_sspll(cfg: SSPLLConfig, n: int) -> dict[str, np.ndarray]:
     dtc_half_range = _need(frac.dtc).range_s / 2.0 if frac is not None else 0.0
     phi_frac = 0.0
     prev_extra = 0.0
-    fv = cfg.osc.freq_law(lf.vctrl)
+    band = centre_band(cfg.osc)
+    fv = cfg.osc.freq_law(lf.vctrl, band)
     cols = {k: np.zeros(n) for k in ("perr", "vs", "dq", "vctrl", "fv")}
     for i in range(n):
         extra = 0.0
@@ -117,7 +128,7 @@ def golden_sspll(cfg: SSPLLConfig, n: int) -> dict[str, np.ndarray]:
         if mash is not None:
             mash.step(frac_word)
         lf.update_impulse(dq)
-        fv = max(cfg.osc.freq_law(lf.vctrl), 0.05 * cfg.osc.f0)
+        fv = max(cfg.osc.freq_law(lf.vctrl, band), 0.05 * cfg.osc.f0)
         cols["perr"][i] = perr
         cols["vs"][i] = vs
         cols["dq"][i] = dq
@@ -140,7 +151,8 @@ def golden_spll(cfg: SPLLConfig, n: int) -> dict[str, np.ndarray]:
     n_int = int(cfg.fout // cfg.fref) if frac is not None \
         else int(round(cfg.n_div))
     t_div = 0.0
-    fv = cfg.osc.freq_law(lf.vctrl)
+    band = centre_band(cfg.osc)
+    fv = cfg.osc.freq_law(lf.vctrl, band)
     cols = {k: np.zeros(n) for k in ("perr", "dq", "vctrl", "fv")}
     for i in range(n):
         d_dtc = 0.0
@@ -153,7 +165,7 @@ def golden_spll(cfg: SPLLConfig, n: int) -> dict[str, np.ndarray]:
         vs = s.amp_v * np.sin(perr) + s.pedestal_v
         dq = s.gm * vs * s.pulse_width
         lf.update_impulse(dq)
-        fv = max(cfg.osc.freq_law(lf.vctrl), 0.05 * cfg.osc.f0)
+        fv = max(cfg.osc.freq_law(lf.vctrl, band), 0.05 * cfg.osc.f0)
         n_next = (n_int + mash.step(frac_word)) if mash else n_int
         t_div += n_next / fv
         cols["perr"][i] = perr
