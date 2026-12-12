@@ -31,6 +31,12 @@ and every field "moves" (finding GATE; ILCM `osc.gain` sat behind it).
 
 ## Pitfalls met while building it
 
+- **A gate that compares a fresh object with a used one compares nothing.**
+  simulate() leaves the gain calibrator's state in the config, so the
+  sensitivity gate's reused baseline differed from every perturbed run on
+  the seven DTC presets and each simulate-checked field counted as moved
+  (2026-12-12; `cairn/cross-domain.md`, "simulate() is not repeatable").
+
 - **NaN in a signature makes a check vacuous.**  Compare NaN as equal
   (`field_dial._ns`).  Break-checked: without it the MDLL and ILCM rows
   go red.
@@ -106,7 +112,16 @@ compatibility for old config files.
   Two things the findings had wrong, both mine: the SPLL's "never reached
   fout" was a start-voltage defect, not an unstable loop; and "-2.0 dBc at
   fref/2" was the Nyquist bin read 3 dB high.
-  `frac.dtc.gain_error_residual` is its own change (see below when done).
+  `frac.dtc.gain_error_residual` is its own change:
+- **Gain error unified (done; no stock simulate() figure moves, the linear
+  headline of the seven DTC presets does):** one rule, read from the
+  configuration -- removed in both domains when a gain LMS adapts, kept in
+  both when none does (`arch.base.dtc_gain_error`).  The four rows are
+  conditional on `mu = mu_final = 0`; the three spur pages build their loop
+  through `guiutil.spur_page_pll`, without the LMS.  Table, the Markulic
+  correction, and what stays open in `cairn/cross-domain.md` ("DTC gain
+  error: one rule").  Regressions in `tests/test_dtc_gain_error_unified.py`;
+  25 reversions each red.
 - E: TEMP, CORNERF0, VDD note.  F: INERT (form hiding), INV items 1-2.
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
   `arch/base.py` and `arch/adpll.py` to get PR A, and `core/tdcspurs.py`

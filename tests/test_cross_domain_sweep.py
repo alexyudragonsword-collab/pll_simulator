@@ -246,6 +246,10 @@ GRID = [
       [CLIP, "dsm-tonal"]),
     P("sspll_frac-near-int", lambda: _near_integer("sspll_frac_19p2m_4p806g"),
       "SSPLL", [CLIP, "dsm-tonal"]),
+    # the gain error uncorrected, so both domains carry it: the one place
+    # the white budget meets the tonal truth (pinned)
+    P("sspll_frac-lms-off", lambda: _lms_off("sspll_frac_19p2m_4p806g"),
+      "SSPLL", [CLIP, "dsm-tonal"]),
     P("spll_frac-stock", lambda: _preset("spll_frac_52m_6p253g"), "SPLL",
       [CLIP, "dsm-tonal"]),
     P("spll_frac-fref-x0.5",
@@ -306,6 +310,12 @@ def _integer_n(name: str, tdc_mult: float = 1.0):
     p = _preset(name)
     p.cfg.fout = round(p.cfg.fout / p.cfg.fref) * p.cfg.fref
     p.cfg.tdc.t_res *= tdc_mult
+    return p
+
+
+def _lms_off(name: str):
+    p = _preset(name)
+    p.cfg.frac.dtc_cal = None
     return p
 
 

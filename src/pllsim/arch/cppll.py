@@ -58,7 +58,9 @@ from .base import (
     add_pull_offset,
     attach_fine,
     cal_kernel_args,
+    dtc_gain_error,
     dtc_kernel_args,
+    dtc_start_gain_error,
     dtc_t_target_of,
     flicker_corner_hz,
     lockdet_kernel_args,
@@ -413,9 +415,9 @@ class CPPLL(PLLBase):
                                          q=TWOPI, fs=c.fref, order=m - 1)
             ntf_dsm = h_lp
             if c.frac.dtc is not None:
-                eps = getattr(c.frac.dtc, "gain_error_residual", 0.01)
+                eps, eps_notes = dtc_gain_error(c.frac)
                 ntf_dsm = h_lp * eps
-                notes.append(f"DSM noise after DTC cancellation, residual gain error {eps * 100:.1f}%")
+                notes.extend(eps_notes)
                 q_dtc = getattr(c.frac.dtc, "t_res", 0.0)
                 if q_dtc > 0:
                     paths.append(NoisePath(
@@ -430,7 +432,10 @@ class CPPLL(PLLBase):
                         NoiseSource(name="dtc_jitter", unit="rad^2/Hz",
                                     level=2.0 * (TWOPI * c.fout * j_dtc) ** 2
                                     / c.fref), h_lp))
-            paths.append(NoisePath(dsm_src, ntf_dsm))
+            if c.frac.dtc is None or eps != 0.0:
+                # a DTC with no gain error cancels the DSM residue exactly:
+                # an absent contribution is an absent key, not a row of zeros
+                paths.append(NoisePath(dsm_src, ntf_dsm))
 
         m = loop_metrics(gol, f_limit=c.fref / 2)
         from ..core.boundaries import CT_UGB_RATIO, ct_approx_exceeded
@@ -459,7 +464,6 @@ class CPPLL(PLLBase):
             spurs["frac_offset_hz"] = fo
             if c.frac.dtc is not None:
                 from ..core.dtcspurs import dtc_spur_table
-                eps = getattr(c.frac.dtc, "gain_error_residual", 0.01)
                 for off, dbc in dtc_spur_table(
                         c.frac, dtc_t_target_of(self), c.fref, c.fout,
                         ntf=h_lp, gain_eps=eps).items():
@@ -551,7 +555,7 @@ class CPPLL(PLLBase):
     # ----------------------------------------------------------- simulation
     def simulate(self, n_cycles: int, *, noise: bool = True, calibration: bool = True,
                  seed: int = 0, f_start_offset: float = 0.0,
-                 dtc_gain_init_error: float = 0.0,
+                 dtc_gain_init_error: float | None = None,
                  supply_ripple: tuple[float, float] | None = None,
                  band_select: bool = True,
                  fine_oversample: int = 1,
@@ -571,6 +575,8 @@ class CPPLL(PLLBase):
             reject_unusable("CPPLL", "needs a DTC (FracConfig with a dtc)",
                             dtc_gain_init_error=dtc_gain_init_error,
                             dtc_gain_drift=dtc_gain_drift)
+        dtc_gain_init_error, dtc_gain_notes = dtc_start_gain_error(
+            c.frac, dtc_gain_init_error, dtc_gain_drift)
         rng = np.random.default_rng(seed)
         tref = 1.0 / c.fref
         n_nom = c.n_div
@@ -719,6 +725,7 @@ class CPPLL(PLLBase):
                           spur_offsets=spur_offsets,
                           flicker_corner_hz=flicker_corner_hz(c))
         sim = tuning_sim_notes(sim, c.osc)
+        sim.notes.extend(dtc_gain_notes)
         if fine is not None:
             sim = attach_fine(sim, fine, m_os, c.fref, c.int_band, spur_offsets)
             sub = tref / m_os

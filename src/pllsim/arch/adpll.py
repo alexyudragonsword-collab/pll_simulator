@@ -51,7 +51,9 @@ from .base import (
     PLLBase,
     add_pull_offset,
     cal_kernel_args,
+    dtc_gain_error,
     dtc_kernel_args,
+    dtc_start_gain_error,
     dtc_t_target_of,
     flicker_corner_hz,
     osc_law_args,
@@ -590,11 +592,15 @@ class ADPLL(PLLBase):
                         NoiseSource(name="dtc_jitter", unit="rad^2/Hz",
                                     level=2.0 * (TWOPI * c.fout * j_dtc) ** 2
                                     / c.fref), h))
-                eps = getattr(c.frac.dtc, "gain_error_residual", 0.01)
-                paths.append(NoisePath(
-                    ShapedQuantization(name="dsm_residual", unit="rad^2/Hz",
-                                       q=TWOPI * eps, fs=c.fref,
-                                       order=c.frac.mash_order - 1), h))
+                eps, eps_notes = dtc_gain_error(c.frac)
+                notes.extend(eps_notes)
+                if eps != 0.0:
+                    # a DTC with no gain error cancels the DSM residue exactly:
+                    # an absent contribution is an absent key, not zeros
+                    paths.append(NoisePath(
+                        ShapedQuantization(name="dsm_residual", unit="rad^2/Hz",
+                                           q=TWOPI * eps, fs=c.fref,
+                                           order=c.frac.mash_order - 1), h))
         return gol, kdet, h, paths, notes
 
     def analyze(self, f: np.ndarray | None = None) -> AnalysisResult:
@@ -719,7 +725,7 @@ class ADPLL(PLLBase):
                     "— declare tdc.inl_sin to get them predicted here")
         if c.mode == "dtc_bbpd" and c.frac.dtc is not None:
             from ..core.dtcspurs import dtc_spur_table
-            eps = getattr(c.frac.dtc, "gain_error_residual", 0.01)
+            eps = dtc_gain_error(c.frac)[0]
             for off, dbc in dtc_spur_table(
                     c.frac, dtc_t_target_of(self), c.fref, c.fout,
                     ntf=h, gain_eps=eps).items():
@@ -790,7 +796,7 @@ class ADPLL(PLLBase):
     # ------------------------------------------------------------ simulate
     def simulate(self, n_cycles: int, *, noise: bool = True, calibration: bool = True,
                  seed: int = 0, f_start_offset: float = 0.0,
-                 kdco_cal=None, tdc_cal=None, dtc_gain_init_error: float = 0.0,
+                 kdco_cal=None, tdc_cal=None, dtc_gain_init_error: float | None = None,
                  supply_ripple: tuple[float, float] | None = None,
                  mod_freq: np.ndarray | None = None, mod_dp_gain: float = 1.0,
                  dtc_gain_drift: np.ndarray | None = None) -> SimResult:
@@ -972,8 +978,13 @@ class ADPLL(PLLBase):
 
         dtc = None
         dtc_cal = None
-        if frac.dtc is not None:
+        dtc_gain_notes: list[str] = []
+        if frac.dtc is None:
+            dtc_gain_init_error = dtc_gain_init_error or 0.0
+        else:
             from ..blocks.dtc import DTC
+            dtc_gain_init_error, dtc_gain_notes = dtc_start_gain_error(
+                frac, dtc_gain_init_error, dtc_gain_drift)
             dtc = DTC(frac.dtc, rng, noise=noise, gain_error=dtc_gain_init_error)
             if calibration:
                 dtc_cal = frac.dtc_cal
@@ -1028,5 +1039,7 @@ class ADPLL(PLLBase):
         offs = add_pull_offset(
             frac_spur_offsets(c.frac.frac, c.fref, fmin=8.0 * c.fref / n_cycles),
             c.osc, c.fref)
-        return postprocess(sim, int_band=c.int_band, spur_offsets=offs,
-                           flicker_corner_hz=flicker_corner_hz(c))
+        sim = postprocess(sim, int_band=c.int_band, spur_offsets=offs,
+                          flicker_corner_hz=flicker_corner_hz(c))
+        sim.notes.extend(dtc_gain_notes)
+        return sim

@@ -40,6 +40,15 @@ validation pass); supersedes the scattered per-test knowledge before it.
   flat −6.8 dB (127 vs 272 fs same-band), pinned.  The frac_spur table is
   the deterministic complement; the double-count is a deliberate
   conservative budget, now stated instead of latent.
+  **Correction (2026-12-12), mine.**  The 127 fs run behind that figure had
+  its gain LMS on and an exact DTC: there was no residual in it for the
+  model's 1 % to be the white version of.  The comparison was between two
+  circuits.  With one rule for both (below) the stock point reads 1.29 dB.
+  The white-against-tonal gap is real, but only for an error nothing
+  corrects: LMS removed, 272 against 142 fs, 6.72 dB -- pinned there
+  (`sspll_frac-lms-off`).  The old 6.84 and the true 6.72 are close because
+  1 % adds little in band in the time domain either way; that is the
+  coincidence that kept the wrong explanation plausible.
 - **BBPD**: +3.3 dB in-band at stock, inside the +2..4 dB the docs always
   claimed; boundary allowance 1.5 dB over the 3.0 base.
 - **SSPLL (exact z-domain) is robust everywhere swept** — the discrete
@@ -403,6 +412,92 @@ Jitter at 2 % (common band): model x1.1395, simulate x1.1406.
   DSM-dithered edge instants, folds quantisation residue in band.  Boundary
   `doubler-fracn`, a note, and a pinned gap (8.45 dB at 147-267 kHz).  The
   integer-N point with 2 % is within 1.90 dB (2.08 without the doubler).
+
+## DTC gain error: one rule for both domains (2026-12-12)
+
+`frac.dtc.gain_error_residual` was read by analyze() always and by
+simulate() never (it took `dtc_gain_init_error`, default 0, and the LMS
+removed whatever it was given).  Now `arch.base.dtc_gain_error`, read from
+the configuration alone:
+
+- **a gain LMS adapts** (`frac.dtc_cal` with `mu` or `mu_final` non-zero):
+  both domains take the error as removed.  analyze() budgets none;
+  simulate() starts the DTC exact, as it starts the loop in lock.
+- **no LMS adapts**: both keep it.  analyze() budgets it (white path and the
+  spur table); simulate() starts with it, and says so.
+- an explicit `dtc_gain_init_error` is a calibration experiment and wins; a
+  drift trajectory starts from 0.
+
+Rejected: "simulate() starts from the field even with the LMS on" (moves
+every stock run for a transient the LMS then removes) and "`calibration=
+False` keeps it" (analyze() cannot see a simulate() option, so the two would
+again describe different circuits).
+
+Linear headline of the seven DTC presets, against simulate (200k, seed 1):
+
+| preset | analyze before | after | simulate |
+|---|---|---|---|
+| sspll_frac_19p2m_4p806g | 287.87 | 155.56 | 137.44 |
+| bench_markulic16 frac | 198.96 | 165.92 | 155.24 |
+| cppll_frac_38p4m_6g | 188.20 | 180.15 | 164.42 |
+| spll_frac_52m_6p253g | 257.97 | 247.72 | 247.77 |
+| adpll_bb_100m_10g | 153.88 | 141.83 | 140.69 |
+| bench_dartizio23 | 59.33 | 58.60 | 85.08 |
+| bench_wu19 | 80.85 | 78.69 | 79.80 |
+
+No stock simulate() number moves.  Five pinned "dsm-tonal" gaps close
+(3.90 / 6.84 / 4.40 / 9.32 / 6.79 -> 2.63 / 1.29 / 1.61 / 1.08 / 1.08).
+
+- **Markulic.**  The benchmark text said the linear model "with its
+  conservative 1 % post-cal residual reads as the published worst channel"
+  (199 against 198 fs).  That match was the white budget of an error the
+  simulated loop did not have.  Now linear +0.7 % and time domain +0.8 %
+  over integer-N: both show the paper's claim, neither the worst channel.
+- **`mu = 0` alone is not "off"**: every preset gear-shifts to `mu_final`.
+  The rule and the audit's `when` use both.
+- **A hand-built config with a DTC and no `dtc_cal` now simulates with the
+  default 1 %.**  `test_perfect_dtc_nearly_free` read 214 fs until its DTC
+  said `gain_error_residual=0`.
+- **The spur pages (web, Qt, Android) run without the gain LMS**
+  (`guiutil.spur_page_pll`): with it, the page's gain box would move
+  nothing.  Before, each poked the field into a preset that kept its LMS,
+  so the table and the "measured" spectrum were of different circuits.
+- LMS off, error in both: SSPLL lines -51.9 / -58.5 dBc in both domains;
+  SPLL -51.6 / -81.3 against -50.9 / -81.6; CPPLL -108.7 against -103.2.
+- **Open, bang-bang ADPLL spur table**: LMS off, 1 %: analyze() -104.2 dBc
+  at 600 kHz, simulate() -68.9; with no gain error at all -79.7 against
+  -114.6.  Not this change (it is there on main); not fixed.
+- **Open, exactly rational channel**: Wu at 6.048 GHz is 4/13.  The 4 MHz
+  line: model -62.89 dBc, simulate -69.67 (exact DTC, noise-free, 300k);
+  -63.7 against -70.89 with 0.2 % in both.  0.0003 off the channel they
+  agree within 1.7 dB.  Thirteen codes visited for ever: same family as the
+  low-denominator TDC case above.  The clock-profile test pins the model's
+  figure and says this; mmw60_trx was quoted -43.7 at x10 on #71.
+- **Open, SPLL with no LMS**: +4.39 dB at 42-95 kHz against a 3.5 dB
+  allowance -- the 62.4 kHz line, which `compare_domains` reads as noise.
+  Not a grid point.
+
+## simulate() is not repeatable on one object (found 2026-12-12, open)
+
+`simulate()` loads the gain calibrator's final state back into
+`cfg.frac.dtc_cal` (`load_state`, and `trace` grows).  A second run on the
+same PLL object starts converged and past its gear shift:
+
+| preset, 60k cycles, seed 1 | 1st | 2nd | 3rd |
+|---|---|---|---|
+| adpll_bb_100m_10g | 140.11 | 132.21 | 121.44 fs |
+| cppll_frac_38p4m_6g | 160.81 | 161.59 | 161.25 |
+| sspll_frac_19p2m_4p806g | 136.45 | 135.48 | 135.64 |
+
+A fresh object reproduces the first figure exactly.  All seven DTC presets.
+Not changed here -- whether a second run should be a warm start is the
+owner's call -- but it had already cost a gate: `test_field_sensitivity`
+compared every perturbed (fresh) object with a baseline object it had
+already run, so on these presets every simulate-checked field "moved".
+`fll_engage` on the four fractional SSPLL/SPLL presets passed that way; so
+did `frac.dtc.gain_error_residual` on five of seven once it went inert
+under the LMS.  The baseline is built fresh now, and
+`test_a_second_run_on_one_object_is_not_the_first` records the behaviour.
 
 ## Where the numbers live
 

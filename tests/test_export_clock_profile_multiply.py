@@ -208,12 +208,24 @@ def test_spurs_grow_by_twenty_log_n_and_the_leakage_sits_at_f_in(multiplied, ar_
 def test_the_four_mhz_fractional_tone_is_where_the_issue_was_told_it_is(multiplied):
     """60.48 GHz / 52 MHz = 15120/13, so every integer N lands the divider
     on a k/13 fraction and the first-order tone at fref/13 = 4 MHz.  The
-    model's level there is -63.7 dBc at 6.048 GHz; x10 makes it -43.7.
-    Pinned because the reply on the issue quotes it."""
+    model's level there is -62.9 dBc at 6.048 GHz; x10 makes it -42.9.
+
+    The reply on the issue quotes -43.7, which is what this pinned until
+    2026-12: analyze() then added the preset's 0.2 % gain residual to the
+    DTC's code quantisation although the preset's gain LMS adapts, and the
+    two partly cancel at this tone.  It is the quantisation alone now
+    (arch.base.dtc_gain_error).
+
+    Neither figure is what the time domain reads here: -69.7 dBc at
+    6.048 GHz with an exact DTC (noise-free, 300k cycles), 6.8 dB under the
+    model, and -70.9 against -63.7 with the 0.2 % in both.  4/13 is an
+    exactly rational channel -- thirteen DTC codes, visited for ever -- and
+    0.0003 off it the two agree within 1.7 dB.  Open, recorded in
+    cairn/cross-domain.md; the file's line errs high."""
     d, _ = multiplied
     tone = [r for r in d["spurs"] if r["f_hz"] == pytest.approx(4e6)]
     assert len(tone) == 1
-    assert tone[0]["dbc"] == pytest.approx(-43.7, abs=0.05)
+    assert tone[0]["dbc"] == pytest.approx(-42.89, abs=0.05)
 
 
 # ---------------------------------------------------------- the file

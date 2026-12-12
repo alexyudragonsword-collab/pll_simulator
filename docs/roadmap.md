@@ -61,11 +61,7 @@ means this register no longer describes the tool.
 | `cppll-ugb-x1.9` | `ct-knee` | 6.54 dB |
 | `cppll-pm45` | `ct-filter-shape` | 3.90 dB |
 | `cppll-fine-m8` | `engine-pulse-shape` | 2.78 dB |
-| `cppll_frac-fref-x0.5` | `dsm-tonal` | 3.90 dB |
-| `sspll_frac-stock` | `dsm-tonal` | 6.84 dB |
-| `sspll_frac-fref-x0.5` | `dsm-tonal` | 4.40 dB |
-| `sspll_frac-fref-x2.0` | `dsm-tonal` | 9.32 dB |
-| `sspll_frac-near-int` | `dsm-tonal` | 6.79 dB |
+| `sspll_frac-lms-off` | `dsm-tonal` | 6.72 dB |
 | `spll-fref-x0.5` | `ct-peaking` | 2.08 dB |
 | `mdll-fref-x2.0` | `zoh-approx` | 3.45 dB |
 | `adpll-intn-tdc-x4` | `tdc-dead-zone` | 13.91 dB |
@@ -83,7 +79,7 @@ impact, and the check named in it fails the day the behaviour changes.
 
 | fields | read in both domains | conditional | one domain by design | refused by the config | findings | no notch |
 |---|---|---|---|---|---|---|
-| 282 | 178 | 40 | 36 | 19 | 7 | 2 |
+| 282 | 178 | 44 | 32 | 19 | 7 | 2 |
 
 *Conditional* fields act only with a partner field or a run option;
 without it the same notch is checked to change nothing, bit for bit.

@@ -84,10 +84,6 @@ WHY = {
     "subtractive": "subtractive dither adds no noise term by construction "
                    "(issue #80); analyze() only reflects it in the integer-N "
                    "dead-zone note",
-    "estimate": "a designer's estimate of the gain error left after "
-                "calibration, for analyze()'s spur and residue terms; "
-                "simulate() runs the calibration itself (its own "
-                "dtc_gain_init_error option) and does not read the estimate",
     "crosscheck": "only feeds the Adler lock-range cross-check note",
     "reengage": "the FLL re-engage threshold is consulted after a release, "
                 "which a single acquisition never reaches; the hop tests "
@@ -144,7 +140,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("ref_pn_fc", "total", "run"),
         D("div_pn_dbchz", "total", "run"),
         D("div_pn_fc", "total", "run"),
-        D("frac.mash_order", "total", "run"),
+        D("frac.mash_order", "spurs", "run"),
         D("frac.bits", "spurs", "run"),
         D("frac.dtc.t_res", "total", "run"),
         # one bit less (11) still covers the residue: analyze() moves by 1e-10 dB,
@@ -154,7 +150,8 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("frac.dtc.inl_poly", "spurs", "run"),
         D("frac.dtc.inl_sin", "spurs", "run"),
         D("frac.dtc.jitter_rms_s", "total", "run"),
-        D("frac.dtc.gain_error_residual", "total", None, why="estimate"),
+        D("frac.dtc.gain_error_residual", "total", "run",
+          when={"frac.dtc_cal.mu": "0", "frac.dtc_cal.mu_final": "0"}),
         D("frac.dtc_cal.mu", None, "cal", why="acq"),
         D("frac.dtc_cal.gear_shift_n", None, "cal", why="acq"),
         D("frac.dtc_cal.mu_final", None, "cal",
@@ -220,7 +217,8 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("frac.dtc.inl_poly", "spurs", "run"),
         D("frac.dtc.inl_sin", "spurs", "run"),
         D("frac.dtc.jitter_rms_s", "total", "run"),
-        D("frac.dtc.gain_error_residual", "total", None, why="estimate"),
+        D("frac.dtc.gain_error_residual", "total", "run",
+          when={"frac.dtc_cal.mu": "0", "frac.dtc_cal.mu_final": "0"}),
         D("frac.dtc_cal.mu", None, "run", why="acq"),
         D("frac.dtc_cal.gear_shift_n", None, "run", why="acq"),
         D("frac.dtc_cal.mu_final", None, "run",
@@ -285,7 +283,8 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("frac.dtc.inl_poly", "spurs", "run"),
         D("frac.dtc.inl_sin", "spurs", "run"),
         D("frac.dtc.jitter_rms_s", "total", "run"),
-        D("frac.dtc.gain_error_residual", "total", None, why="estimate"),
+        D("frac.dtc.gain_error_residual", "total", "run",
+          when={"frac.dtc_cal.mu": "0", "frac.dtc_cal.mu_final": "0"}),
         D("frac.dtc_cal.mu", None, "run", why="acq"),
         D("frac.dtc_cal.gear_shift_n", None, "run", why="acq"),
         D("frac.dtc_cal.mu_final", None, "run",
@@ -364,7 +363,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
         D("kdco_est_error", refused="kdco_est_error applies to the counter/TDC"),
-        D("frac.mash_order", "total", "run"),
+        D("frac.mash_order", "spurs", "run"),
         D("frac.bits", "spurs", "run"),
         D("frac.dtc.t_res", "total", "run"),
         # as on the CPPLL, but this DTC first clips at 8 bits (spurs +47..+72 dB)
@@ -372,7 +371,8 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("frac.dtc.inl_poly", "spurs", "run"),
         D("frac.dtc.inl_sin", "spurs", "run"),
         D("frac.dtc.jitter_rms_s", "total", "run"),
-        D("frac.dtc.gain_error_residual", "total", None, why="estimate"),
+        D("frac.dtc.gain_error_residual", "total", "run",
+          when={"frac.dtc_cal.mu": "0", "frac.dtc_cal.mu_final": "0"}),
         D("frac.dtc_cal.mu", None, "run", why="acq"),
         D("frac.dtc_cal.gear_shift_n", None, "run", why="acq"),
         D("frac.dtc_cal.mu_final", None, "run",

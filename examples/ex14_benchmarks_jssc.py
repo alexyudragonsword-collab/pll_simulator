@@ -131,7 +131,7 @@ sim2f = mk_frac.simulate(200_000, seed=2)
 print(f"{'metric':44s}{'published':>12s}{'model':>12s}")
 print(f"{'integer-N jitter [fs] (linear)':44s}{'176':>12s}"
       f"{ar2i.jitter_fs:12.1f}")
-print(f"{'fractional jitter [fs] (linear, 1% resid.)':44s}{'198 worst':>12s}"
+print(f"{'fractional jitter [fs] (linear, cal on)':44s}{'198 worst':>12s}"
       f"{ar2f.jitter_fs:12.1f}")
 print(f"{'integer-N jitter [fs] (time domain)':44s}{'176':>12s}"
       f"{sim2i.jitter_fs:12.1f}")
@@ -139,9 +139,11 @@ print(f"{'fractional jitter [fs] (time domain, cal on)':44s}{'198 worst':>12s}"
       f"{sim2f.jitter_fs:12.1f}")
 print("note: the paper's central claim — DTC-assisted fractionalization is "
       "nearly\n      free — reproduces: the calibrated time domain shows "
-      f"{100 * (sim2f.jitter_fs / sim2i.jitter_fs - 1):+.1f}% penalty; the\n"
-      "      linear model carries a conservative 1% post-cal DTC gain "
-      "residual and\n      reads as the published worst fractional channel.")
+      f"{100 * (sim2f.jitter_fs / sim2i.jitter_fs - 1):+.1f}% penalty,\n"
+      "      the linear model "
+      f"{100 * (ar2f.jitter_fs / ar2i.jitter_fs - 1):+.1f}%: both take the "
+      "gain error as removed by the\n      LMS.  The published 198 fs is a "
+      "worst channel; neither claims it here.")
 rows.append(("Markulic'16 SSPLL 10.24G int-N", "176", ar2i.jitter_fs,
              sim2i.jitter_fs))
 rows.append(("Markulic'16 SSPLL 10.24G frac-N", "198", ar2f.jitter_fs,
@@ -158,8 +160,8 @@ print("=" * 74)
 
 # Assumptions: strong sampling front-end 0.8 V / 3 pF / 10 mS / 1 ns pulse
 # (the paper's high-slope, duty-corrected reference path); VCO -124 dBc/Hz
-# @ 1 MHz (high-Q 6.2 GHz LC); DTC 160 fs LSB / 20 fs rms with 0.2%
-# post-background-cal gain residual (the paper's headline calibration);
+# @ 1 MHz (high-Q 6.2 GHz LC); DTC 160 fs LSB / 20 fs rms, gain error
+# removed by the background LMS (the paper's headline calibration);
 # UGB ~ 620 kHz.  Integration band 10 kHz - 10 MHz — the paper's band.
 wu = presets.bench_wu19_spll_frac_52m_6p253g()
 
