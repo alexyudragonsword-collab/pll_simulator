@@ -2,6 +2,26 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-12 · The exported RNM tops are compiled and run; nine defects behind that
+
+- Owner's call after PR C: fix the export tops before PR D.
+- `tests/test_export_rnm_cosim.py` compiles each top with the testbench it
+  ships (iverilog, `wreal` rewritten as `wire real`) and compares every
+  golden column on every cycle: 18 presets, 30 variants, all 261 dial rows.
+  24 s.  Before the fixes: 4 of 18 presets passed.
+- Fixed: `frac_word` undeclared (7 presets did not elaborate); loop-filter
+  `B` applied through `Ad` twice (every analog top); TDC code rounded where
+  the golden truncates; DTC code rounded twice; ties (`py_round`); DTC INL
+  sine hard-coded to zero in three tops and the polynomial in none; no band
+  offset or rails in the analog tops; goldens evaluated the law in band 0.
+- The eleven analog failures I had put down as "maybe my harness" were the
+  loop filter.  The two I then blamed on the blocks *were* my harness (it
+  read `//` comments).
+- 17 reversions of the fixes each red.  Library untouched (192/192); no
+  stock golden table changes; 16 of 20 tops change text.
+- Current truth, the pitfalls and what stays unverified (`ams/`, every
+  EN_NOISE branch): `cairn/export.md`.
+
 ## 2026-12-11 · Dial audit, fix PR C: the bang-bang filter's IIR stages reach simulate()
 
 - `adpll_bbpd_kernel` runs `dlf.iir_lambdas` after the PI sum, as the TDC

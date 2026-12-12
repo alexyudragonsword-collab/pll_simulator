@@ -13,6 +13,26 @@ BANNER = """\
 // -----------------------------------------------------------------------------
 """
 
+#: Python's round() for a Verilog module: nearest, ties to even.  The engines
+#: quantize a code with int(round(x)); in Verilog an implicit real-to-integer
+#: assignment rounds ties away from zero, $rtoi truncates and $floor(x + 0.5)
+#: takes ties up -- none of them is the same function.  "code = x + 0.5",
+#: which the tops used to carry, rounds a value that already has the half
+#: added and is one code high for half of all inputs.
+PY_ROUND = """\
+  function integer py_round;      // Python round(): nearest, ties to even
+    input real v;
+    real fl, d;
+    begin
+      fl = $floor(v);
+      d = v - fl;
+      if (d > 0.5) py_round = $rtoi(fl) + 1;
+      else if (d < 0.5) py_round = $rtoi(fl);
+      else py_round = $rtoi(fl) + (($rtoi(fl) % 2 != 0) ? 1 : 0);
+    end
+  endfunction
+"""
+
 
 def vreal(x: float) -> str:
     """Format a float as a valid Verilog real literal, round-trip exact."""
