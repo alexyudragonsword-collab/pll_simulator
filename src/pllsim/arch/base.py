@@ -157,7 +157,7 @@ def attach_fine(sim: SimResult, fine: np.ndarray, m_os: int, fref: float,
     it contains the intra-period ripple that the reference-rate record drops.
     """
     from ..core.jitter import rms_jitter_fs
-    from ..core.spectrum import find_spurs, periodogram_psd, phase_psd
+    from ..core.spectrum import HALF_RATE_PHRASE, find_spurs, periodogram_psd, phase_psd
     fs_fine = m_os * fref
     n0 = fine.size // 4
     f_p, s_p = periodogram_psd(fine[n0:], fs_fine)
@@ -177,6 +177,9 @@ def attach_fine(sim: SimResult, fine: np.ndarray, m_os: int, fref: float,
     want = [fref, 2.0 * fref] + list(offsets or [])
     sim.spurs_fft.update(find_spurs(f_p, s_p, [o for o in want
                                                if 0 < o < 0.45 * fs_fine]))
+    # fref/2 is an ordinary bin of this record (fs_fine >= 2*fref), so the
+    # caveat postprocess put on the reference-rate reading no longer applies
+    sim.notes = [n for n in sim.notes if HALF_RATE_PHRASE not in n]
     sim.jitter_fs = rms_jitter_fs(f_p, s_p, sim.f0,
                                   max(int_band[0], f_p[0]),
                                   min(int_band[1], 0.45 * fs_fine))
@@ -263,6 +266,42 @@ def free_error_notes(f_free_error: float, lock_range_hz: float) -> list[str]:
             "locked loop) and the noise budget do not describe this point "
             "-- simulate() shows what happens, including whether a frequency "
             "tracking loop pulls it back"]
+
+
+def operating_kvco(osc_cfg, fout: float) -> tuple[float, float, list[str]]:
+    """Where the loop parks, the tuning gain there, and what to say about it.
+
+    The loop gain of a voltage-tuned PLL is set by the slope of the tuning law
+    at the voltage the loop holds, not by ``OscConfig.gain`` (the slope at
+    v = 0).  With nl1/nl2 = 0 the two are the same number, bit for bit.  One
+    helper for the three analog architectures: the CPPLL linearised here from
+    the start while the SSPLL and SPLL used the nominal gain, so a tuning-law
+    nonlinearity moved one linear model and not the other two.
+    """
+    v_op = osc_cfg.v_for(fout)
+    kvco = osc_cfg.kvco_at(v_op)
+    notes: list[str] = []
+    band = (osc_cfg.n_bands - 1) // 2 if osc_cfg.n_bands > 1 else 0
+    f_there = (osc_cfg.band_center_hz(band)
+               + osc_cfg.gain * v_op * (1.0 + osc_cfg.nl1 * v_op
+                                        + osc_cfg.nl2 * v_op * v_op))
+    if abs(f_there - fout) > 1e-9 * abs(fout):
+        # v_for found no real root and fell back to the linear estimate
+        notes.append(
+            f"the tuning law never reaches fout: with nl1={osc_cfg.nl1:g}, "
+            f"nl2={osc_cfg.nl2:g} it turns over before {fout / 1e9:.6g} GHz "
+            f"({(fout - f_there) / 1e6:+.3g} MHz short at the linear estimate "
+            f"v={v_op:.3f} V) -- no control voltage locks this loop, the "
+            "linear model below is evaluated at a point that does not exist, "
+            "and a run reads never-locked")
+    if kvco != osc_cfg.gain:
+        notes.append(f"Kvco at v_op={v_op:.3f} V: {kvco / 1e6:.1f} MHz/V "
+                     f"(nominal {osc_cfg.gain / 1e6:.1f})")
+        if kvco < 0.2 * osc_cfg.gain:
+            notes.append("WARNING: Kvco collapsed >5x at this operating "
+                         "point — target near the edge of the tuning "
+                         "range; loop gain and stability unreliable")
+    return v_op, kvco, notes
 
 
 def tuning_notes(osc_cfg, v_needed: float, what: str = "fout") -> list[str]:

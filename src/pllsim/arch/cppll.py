@@ -44,6 +44,7 @@ from ..core.freqresp import FreqResponse, default_grid, loop_metrics
 from ..core.jit import kernel, sgn
 from ..core.jitter import ipn_dbc, rms_jitter_fs
 from ..core.noise import (
+    CurrentNoise,
     FlickerFloorPhase,
     NoisePath,
     NoiseSource,
@@ -64,6 +65,7 @@ from .base import (
     lut_kernel_args,
     mash_kernel_args,
     no_fine_note,
+    operating_kvco,
     osc_law_args,
     pull_hz,
     pull_notes,
@@ -103,6 +105,11 @@ class FracConfig:
     @property
     def frac_word(self) -> int:
         return int(round(self.frac * (1 << self.bits)))
+
+
+#: Images of fref/2 summed for the sampled open-loop gain at z = -1.  The
+#: terms fall as 1/f^2 or faster, so the tail past K is ~1/K of the first.
+_DOUBLER_IMAGES = 2048
 
 
 @dataclass
@@ -328,8 +335,7 @@ class CPPLL(PLLBase):
         lf = LoopFilter(c.filt, 1.0 / c.fref)
         z = FreqResponse(f, lf.transimpedance(f))
         # small-signal Kvco at the actual operating point (nonlinearity-aware)
-        v_op = c.osc.v_for(c.fout)
-        kvco = c.osc.kvco_at(v_op)
+        v_op, kvco, kvco_notes = operating_kvco(c.osc, c.fout)
         vco_int = FreqResponse.integrator(f, TWOPI * kvco)         # rad/V
         gol = z * vco_int * (c.cp.icp / TWOPI) * (1.0 / n)
         h_lp = gol.feedback()             # phi_ref -> phi_div closed loop
@@ -367,6 +373,31 @@ class CPPLL(PLLBase):
             paths.append(NoisePath(ResistorNoise(name="lf_r3", unit="V^2/Hz",
                                                  r_ohm=c.filt.r3),
                                    FreqResponse(f, h_r3) * vco_int * err))
+        dbl_dbc = None
+        if c.ref_doubler_duty_err != 0.0:
+            dbl_dbc, dt_pfd = self._doubler_line(lf, kvco)
+            # the pump is on for |dt| + t_reset every cycle (cp_noise_sigma)
+            # and the doubler leaves the PFD a standing +/-dt_pfd, so the
+            # thermal charge noise grows with it; the flicker sequence is
+            # injected per cycle whatever the on-time, and does not
+            paths.append(NoisePath(
+                CurrentNoise(name="cp_doubler", unit="A^2/Hz", i2=cp_blk._i2,
+                             duty=2.0 * dt_pfd * c.fref),
+                h_lp * (TWOPI * n / c.cp.icp)))
+            notes.append(
+                f"reference doubler duty error {c.ref_doubler_duty_err * 100:g}%: "
+                f"alternate edges land +/-{abs(c.ref_doubler_duty_err) / c.fref * 1e12:.3g} ps "
+                f"off, a line at fref/2 of {dbl_dbc:.1f} dBc; the PFD is left "
+                f"a standing +/-{dt_pfd * 1e12:.3g} ps, which lengthens the "
+                "pump's on-time and its thermal noise (cp_doubler)")
+            if c.frac is not None:
+                notes.append(
+                    "doubler duty error on a fractional-N loop: the DSM moves "
+                    "every divider edge by its residue, so the fref/2 ripple "
+                    "is sampled at dithered instants and quantisation residue "
+                    "folds in band -- NOT in this budget, and it can dominate "
+                    "(cppll_frac_38p4m_6g at 0.5 %: 167 -> 463 fs in "
+                    "simulate(), 188 -> 193 fs here).  Run simulate()")
         if c.cp.dead_zone_s > 0:
             notes.append(
                 f"PFD dead zone {c.cp.dead_zone_s * 1e12:.1f} ps: the loop has "
@@ -413,18 +444,14 @@ class CPPLL(PLLBase):
                 f"open loop crosses unity gain {m.n_crossings}x below "
                 "fref/2: conditionally stable — phase margin at the first "
                 "crossing does not describe the loop")
-        if kvco != c.osc.gain:
-            notes.append(f"Kvco at v_op={v_op:.3f} V: {kvco / 1e6:.1f} MHz/V "
-                         f"(nominal {c.osc.gain / 1e6:.1f})")
-            if kvco < 0.2 * c.osc.gain:
-                notes.append("WARNING: Kvco collapsed >5x at this operating "
-                             "point — target near the edge of the tuning "
-                             "range; loop gain and stability unreliable")
+        notes.extend(kvco_notes)
         notes.extend(tuning_notes(c.osc, v_op))
         bd = output_psd(paths, f)
         jit = rms_jitter_fs(f, bd["total"], c.fout, *c.int_band)
         ref_spur = self._ref_spur_dbc(z)
         spurs = {} if ref_spur == float("-inf") else {"ref_spur": ref_spur}
+        if dbl_dbc is not None:
+            spurs[f"doubler_spur@{c.fref / 2:.0f}Hz"] = dbl_dbc
         spurs.update(pull_spur(c.osc, err))
         notes.extend(pull_notes(c.osc))
         if c.frac is not None:
@@ -450,6 +477,33 @@ class CPPLL(PLLBase):
         zc1 = 1.0 / (s * c.c1)
         zc2 = 1.0 / (s * c.c2)
         return zc2 / (c.r2 + zc1 + zc2)
+
+    def _doubler_line(self, lf: LoopFilter, kvco: float) -> tuple[float, float]:
+        """Line at fref/2 [dBc] and the PFD's standing error [s] under a
+        reference doubler with a duty-cycle error.
+
+        Alternate reference edges land early and late by a = err*Tref: the
+        sequence a*(-1)^n.  The loop is sampled, so that sequence is every
+        odd multiple of fref/2 at once -- as charge impulses it is
+        (2a/Tref) * sum_k cos((2k+1)*pi*fref*t), each image at twice the
+        amplitude a continuous-time view gives the fundamental alone.  The
+        sampled open-loop gain at z = -1 is the continuous one summed over
+        those images, L = sum_k G((k+1/2)*fref).  The PFD is left with
+        a/(1+L) and the VCO's phase at fref/2 is 2*|G(fref/2)| times that.
+
+        Against simulate(fine_oversample=32), cppll_19p2m_4p8g, duty error
+        2e-4 / 2e-3 / 2e-2: -44.95 / -24.95 / -4.95 dBc here, -45.02 /
+        -24.99 / -4.99 measured.  h_lp at fref/2, the continuous closed loop,
+        is 6 dB low: it has one image where the sampled loop has two.
+        """
+        c = self.cfg
+        fk = (np.arange(_DOUBLER_IMAGES) + 0.5) * c.fref
+        g = (lf.transimpedance(fk) * (c.cp.icp / TWOPI)
+             * (TWOPI * kvco / (2j * np.pi * fk)) / c.n_div)
+        lam = 2.0 * float(np.sum(g.real))
+        dt_pfd = abs(c.ref_doubler_duty_err) / c.fref / abs(1.0 + lam)
+        beta = TWOPI * c.fout * dt_pfd * 2.0 * float(abs(g[0]))
+        return float(20.0 * np.log10(beta / 2.0)), dt_pfd
 
     def _ref_spur_dbc(self, z: FreqResponse, vctrl: float | None = None) -> float:
         """Reference spur from CP mismatch + leakage ripple (narrowband FM).

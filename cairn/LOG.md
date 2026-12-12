@@ -2,6 +2,24 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-12 · Dial audit, fix PR D: tuning-law non-linearity and the doubler reach analyze()
+
+- NL: SSPLL/SPLL analyze() used the nominal Kvco; now the slope at the
+  operating point (`arch.base.operating_kvco`, the CPPLL's lines moved).
+  spll nl1 0.5: 267.08 fs against simulate's 251.15 (0.940; stock 0.945).
+- The finding's "never reached fout" was not instability: both engines
+  started at the linear voltage estimate.  They start at `v_for(fout)` now;
+  an even band bank started 20 MHz off for the same reason.
+- DBL: CPPLL analyze() has the fref/2 line of a doubler duty error (sampled
+  loop, all images summed) and the pump's longer on-time.  Three loops,
+  1e-4..2e-2: within 0.07 dB of `simulate(fine_oversample=32)`.
+- `find_spurs` read the fs/2 bin 3 dB high (two sidebands in one bin), and
+  a reference-rate record folds every odd multiple into it: fixed, noted.
+- Fractional-N with a doubler is not modelled (residue folds in band:
+  166.6 -> 463.5 fs at 0.5 %); boundary `doubler-fracn`, pinned 8.45 dB.
+- 192/192 stock fingerprints identical.  18 reversions red.  5 findings left.
+- `cairn/cross-domain.md` (two new sections), `cairn/dial-audit.md`.
+
 ## 2026-12-12 · The exported RNM tops are compiled and run; nine defects behind that
 
 - Owner's call after PR C: fix the export tops before PR D.

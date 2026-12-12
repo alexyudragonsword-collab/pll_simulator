@@ -216,9 +216,18 @@ GRID = [
       [CLIP, "tdc-gain-error"]),
     P("adpll-intn-tdc-ge", lambda: _tdc_gain_error(0.05, integer=True),
       "ADPLL", [CLIP, "tdc-dead-zone", "tdc-gain-error"]),
+    # a reference doubler's duty error (dial audit, DBL).  Integer-N: the
+    # model carries the pump's longer on-time, and the point reads as the
+    # stock one does.  It does NOT detect that term missing (1.1 dB the other
+    # way, inside tolerance); tests/test_cppll_doubler.py pins the ratio.
+    # Fractional-N: residue folding, not modelled, pinned
+    P("cppll-doubler", lambda: _doubler("cppll_19p2m_4p8g", 0.02), "CPPLL",
+      [CLIP]),
     # --------------------------------------------------------- fractional-N
     P("cppll_frac-stock", lambda: _preset("cppll_frac_38p4m_6g"), "CPPLL",
       [CLIP, "dsm-tonal"]),
+    P("cppll_frac-doubler", lambda: _doubler("cppll_frac_38p4m_6g", 0.005),
+      "CPPLL", [CLIP, "dsm-tonal", "doubler-fracn"]),
     P("cppll_frac-fref-x0.5",
       lambda: _fref_scaled_frac("cppll_frac_38p4m_6g", 0.5), "CPPLL",
       [CLIP, "dsm-tonal"]),
@@ -297,6 +306,12 @@ def _integer_n(name: str, tdc_mult: float = 1.0):
     p = _preset(name)
     p.cfg.fout = round(p.cfg.fout / p.cfg.fref) * p.cfg.fref
     p.cfg.tdc.t_res *= tdc_mult
+    return p
+
+
+def _doubler(name: str, duty_err: float):
+    p = _preset(name)
+    p.cfg.ref_doubler_duty_err = duty_err
     return p
 
 

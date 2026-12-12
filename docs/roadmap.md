@@ -44,6 +44,7 @@ enforced by `tests/test_cross_domain_sweep.py` on every push.
 | `dsm-tonal` | +1.5 dB | The linear model budgets the DSM/DTC residual as white noise (ShapedQuantization); the actual residual is deterministic and tonal, concentrated at frac-related offsets.  For near-rational fractions most of that power sits in tones outside (or at the edge of) the comparison band, so the in-band PSDs legitimately differ -- the frac_spur table is the deterministic complement the white budget stands in for. |
 | `tdc-dead-zone` | — | An integer-N TDC loop with under half a TDC bin of RMS dither at the TDC (its jitter plus the loop's own phase error) parks inside one bin.  analyze()'s white t_res^2/12 term does not describe that, and simulate() can read up to ~20 dB more in band.  How much depends on the loop: the stock loop at integer-N (0.20 bin) measures +0.3 dB, the same loop with a 4x coarser TDC (0.05 bin) is pinned below.  A fractional FCW takes the loop out of it.  A chirp or two-point modulation sweeps the TDC across bins but does not dither it: under half a bin the quantization error repeats with the modulation, a simulate() note rather than a boundary because the PSD level still agrees (issue #80, correcting this statement's first version).  Reported from fmcw_radar, issue #76. |
 | `tdc-gain-error` | — | A TDC gain error left uncalibrated.  On a fractional channel analyze() models it to first order: a sawtooth one period long (frac_spur lines; the strongest within 0.4 dB of simulate() for |ge| <= 0.1 on the stock loop, 1.4 dB on a loop whose in-band lines are high harmonics) and a wrap-noise term (tdc_gain_wrap; between the lines the two domains agree within 0.7 dB up to |ge| = 0.1 and part by 3-5 dB at 0.2).  This comparison is of noise against a PSD that also holds those lines, and the lines are in the spur table, not in the total -- so a band with a line in it reads high by the line (pinned below at ge = 0.05), which is the comparison's limit rather than the model's.  On an integer channel the gain error is a step in the detector at the lock point: nonlinear, sign-dependent, and not modelled (pinned below; -0.05 on the same loop reads under 1 dB).  Found by the dial audit: analyze() did not read the field at all. |
+| `doubler-fracn` | — | A reference-doubler duty error (CPPLL ref_doubler_duty_err) leaves the VCO a ripple at fref/2.  On an integer-N loop analyze() carries both of its effects -- the line (doubler_spur, within 0.1 dB of an oversampled run on three presets) and the charge pump's longer on-time (cp_doubler, jitter ratio within 0.2 % up to 2 % duty error).  On a fractional-N loop the DSM moves every divider edge by its residue, so that ripple is sampled at dithered instants and the quantisation residue folds into the band: deterministic, proportional to the duty error, largest at low offsets, and not modelled.  cppll_frac_38p4m_6g, 100k cycles: 166.6 fs becomes 177.0 / 226.2 / 463.5 fs at 0.1 / 0.2 / 0.5 %, 431.8 fs of it with every noise source off, while analyze() moves 188.2 -> 193.3 fs.  The time domain is the reference there; analyze() says so in a note.  Found by the dial audit: analyze() did not read the field at all. |
 
 ## Cross-domain gaps — pinned here, re-measured on every push
 
@@ -70,6 +71,7 @@ means this register no longer describes the tool.
 | `adpll-intn-tdc-x4` | `tdc-dead-zone` | 13.91 dB |
 | `adpll-tdc-ge` | `tdc-gain-error` | 19.94 dB |
 | `adpll-intn-tdc-ge` | `tdc-gain-error` | 6.20 dB |
+| `cppll_frac-doubler` | `doubler-fracn` | 8.45 dB |
 
 ## Dial audit — what one notch on every field found
 
@@ -81,37 +83,17 @@ impact, and the check named in it fails the day the behaviour changes.
 
 | fields | read in both domains | conditional | one domain by design | refused by the config | findings | no notch |
 |---|---|---|---|---|---|---|
-| 282 | 173 | 40 | 36 | 19 | 12 | 2 |
+| 282 | 178 | 40 | 36 | 19 | 7 | 2 |
 
 *Conditional* fields act only with a partner field or a run option;
 without it the same notch is checked to change nothing, bit for bit.
-The 12 finding rows fall under the first 3 entries below;
+The 7 finding rows fall under the first 1 entries below;
 the rest come from the other inventories the audit dialled (simulate()
 options, corner axes, the preset table, config files).
 
 *Vendored* says which downstream repositories carry a copy of the
 affected file, read from their trees on 2026-12-05.  Nothing was
 raised or changed downstream.
-
-### `NL` — osc.nl1 / nl2 act in simulate() only on the SSPLL and SPLL
-
-- **Kind:** single-domain
-- **Evidence:** spll_100m_8g, osc.nl1 0 -> 0.5 (Kvco at the operating point x1.73): analyze() unchanged, 207.61 fs, PM 68.7 deg; simulate(200000, seed=1) 196.17 -> 34203 fs with 'loop never reached the configured fout'.  One notch (0.1): simulate 196.17 -> 210.79 fs, analyze unchanged.  sspll_19p2m_4p8g: 134.60 -> 140.34 (0.1) -> 160.57 fs (0.5), analyze 152.39 fs throughout.  The CPPLL linearises at the operating point (OscConfig.kvco_at; same edit: UGB 948 -> 1351 kHz); sspll.py and spll.py use the nominal gain.
-- **Reproduce:** `python -c "from pllsim.guiutil import make_pll as m; p=m('spll_100m_8g',{'osc.nl1':'0.5'}); print(p.analyze().jitter_fs, p.simulate(200000,seed=1).jitter_fs)"`
-- **Impact:** A tuning-law nonlinearity changes the loop gain; the linear model of two architectures does not see it, and reports a stable 69-degree loop for one that does not lock in the time domain.
-- **Files:** `src/pllsim/arch/sspll.py`, `src/pllsim/arch/spll.py`
-- **Vendored:** not vendored
-- **Held by:** SPEC rows SSPLL/SPLL osc.nl1, osc.nl2
-
-### `DBL` — ref_doubler_duty_err acts in simulate() only
-
-- **Kind:** single-domain
-- **Evidence:** cppll_19p2m_4p8g, ref_doubler_duty_err 0 -> 0.02: simulate(200000, seed=1) reports a spur at fref/2 = 9.6 MHz of -2.0 dBc and 235.35 -> 268.44 fs; analyze() is identical (258.30 fs, spurs: ref_spur -102.3 dBc only).
-- **Reproduce:** `python -c "from pllsim.guiutil import make_pll as m; p=m('cppll_19p2m_4p8g',{'ref_doubler_duty_err':'0.02'}); print(p.analyze().spurs_analytic, p.simulate(200000,seed=1).spurs_fft)"`
-- **Impact:** The fref/2 spur is the whole point of the field and the spur table of the linear model does not contain it.
-- **Files:** `src/pllsim/arch/cppll.py`
-- **Vendored:** not vendored
-- **Held by:** SPEC row CPPLL ref_doubler_duty_err
 
 ### `INERT` — fields accepted by an engine that can never use them
 

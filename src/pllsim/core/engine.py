@@ -130,7 +130,22 @@ def postprocess(sim: SimResult, settle_frac: float = 0.25,
                 f"{int_band[1] / 1e6:.3g} MHz band the linear model "
                 "integrates — compare the two only over the common band")
         if spur_offsets is not None:
-            from .spectrum import find_spurs
+            from .spectrum import HALF_RATE_PHRASE, at_half_rate, find_spurs
             f_p, s_p = periodogram_psd(ph, sim.fs)
-            sim.spurs_fft = find_spurs(f_p, s_p, spur_offsets)
+            sim.spurs_fft = find_spurs(f_p, s_p, spur_offsets, fs=sim.fs)
+            df = f_p[1] - f_p[0]
+            for fo in spur_offsets:
+                if at_half_rate(fo, sim.fs, df) and np.isfinite(
+                        sim.spurs_fft.get(float(fo), np.nan)):
+                    # the reference spur's cousin: that one aliases to DC and
+                    # vanishes, this one lands on the last bin and looks
+                    # measured.  Three CPPLL presets with a doubler duty error
+                    # read 0.0, 0.9 and 5.1 dB above the oversampled record.
+                    sim.notes.append(
+                        f"the line at {fo / 1e6:.6g} MHz {HALF_RATE_PHRASE}"
+                        ": every odd multiple of it "
+                        "folds into that one bin, so the level reported is "
+                        "their in-phase sum at the sampling instants, not the "
+                        "line itself -- pass fine_oversample>1 where the "
+                        "engine takes it to resolve it")
     return sim

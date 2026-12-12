@@ -53,6 +53,7 @@ from .base import (
     fll_kernel_args,
     mash_kernel_args,
     no_fine_note,
+    operating_kvco,
     osc_law_args,
     pull_hz,
     pull_notes,
@@ -263,7 +264,10 @@ class SPLL(PLLBase):
         duty = s.pulse_width * c.fref
         lf = LoopFilter(c.filt, 1.0 / c.fref)
         z = FreqResponse(f, lf.transimpedance(f))
-        vco_int = FreqResponse.integrator(f, TWOPI * c.osc.gain)
+        # the tuning gain where the loop parks, as the CPPLL takes it: a
+        # nonlinear law (nl1/nl2) changes this loop's gain as much as that one's
+        v_op, kvco, kvco_notes = operating_kvco(c.osc, c.fout)
+        vco_int = FreqResponse.integrator(f, TWOPI * kvco)
         # K_pd referred to REFERENCE phase: A [V/rad@fref]; divider closes /N
         k_cp = s.amp_v * s.gm * duty
         gol = z * vco_int * k_cp * (1.0 / n)
@@ -319,7 +323,7 @@ class SPLL(PLLBase):
         i1 = pd_a.ripple_fundamental_a(1.0 / c.fref)
         spurs = {}
         if i1 > 0:
-            beta = c.osc.gain * (i1 * zf) / c.fref
+            beta = kvco * (i1 * zf) / c.fref
             spurs["ref_spur"] = float(20 * np.log10(beta / 2))
         if c.frac is not None:
             from ..core.dtcspurs import dtc_spur_table
@@ -359,7 +363,7 @@ class SPLL(PLLBase):
                               ipn_dbc=ipn_dbc(f, bd["total"], *c.int_band),
                               int_band=c.int_band, spurs_analytic=spurs,
                               ntfs={"gol": gol, "h": h, "err": err},
-                              notes=notes + tuning_notes(c.osc, c.osc.v_for(c.fout)))
+                              notes=notes + kvco_notes + tuning_notes(c.osc, v_op))
 
     def _r2_tf(self, f):
         d = self.cfg.filt
@@ -393,8 +397,10 @@ class SPLL(PLLBase):
         lf = LoopFilter(c.filt, tref)
         osc = Oscillator(c.osc, c.fref, rng, noise=noise)
         band_trace = run_band_select(osc, c, rng, noise, band_select)
-        lf.reset((0.0 if band_trace is not None
-                  else (c.fout - c.osc.f0) / c.osc.gain)
+        # the voltage the law actually needs for fout (CPPLL does the same):
+        # the linear estimate starts a nonlinear law off frequency by
+        # gain*v^2*nl1, and an even band bank by half a band step
+        lf.reset((0.0 if band_trace is not None else c.osc.v_for(c.fout))
                  + f_start_offset / c.osc.gain)
         fll = FLLStateMachine(n, c.fref, window=c.fll_window,
                               f_engage=c.fll_engage, f_release=c.fll_release,
