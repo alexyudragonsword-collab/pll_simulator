@@ -90,12 +90,24 @@ compatibility for old config files.
   `tests/test_adpll_tdc_gain_error.py`.  8 findings remain.
   Corrected the next day (the spur series stopped at 16 harmonics; found on
   polar_tx's LTE-20 loop) -- see the correction in `cairn/cross-domain.md`.
-- C: IIR.  D: NL, DBL, gain_error_residual.  E: TEMP, CORNERF0,
+- **PR C (done, IIR; 192/192 stock fingerprints and 438/438 exported
+  files bit-identical):** `adpll_bbpd_kernel`, export's golden engine and
+  the bang-bang RNM top run `dlf.iir_lambdas`.  Regressions in
+  `tests/test_adpll_bbpd_iir.py`; measurements in `cairn/cross-domain.md`
+  ("Bang-bang loop at low margin").  7 findings remain.  polar_tx vendors
+  `arch/adpll.py`, so it needs this one too -- not raised yet.
+- D: NL, DBL, gain_error_residual.  E: TEMP, CORNERF0,
   VDD note.  F: INERT (form hiding), INV items 1-2.
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
   `arch/base.py` and `arch/adpll.py` to get PR A, and `core/tdcspurs.py`
-  as well (with `adpll.py` and `boundaries.py` again) to get PR B; not
-  raised there.
+  as well (with `adpll.py` and `boundaries.py` again) to get PR B.
+  Raised 2026-12-11 as polar_tx#28, asking for bc64cb2 (not 475ef0d: the
+  16-harmonic defect).  Overlay measured on their 48b7f41 first: no
+  conflict, 72/72 of their ADPLL fingerprints and their 446 tests unchanged.
+  Done the same day: polar_tx `de28ae4` (their PR #29) pins all 23 pllsim
+  files at bc64cb2; checked from here (four verbatim files identical, the
+  extended `adpll.py` differs only in their documented nine lines); #28
+  closed.  fmcw_radar gets it when it re-pins polar_tx -- its call.
 - `supply_ripple` with `pushing_hz_v = 0` is still accepted and inert
   (declared conditional) on every engine.
 - **Correction (2026-12-06), mine.**  The audit recorded "supply_ripple is

@@ -358,7 +358,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
         D("dlf.alpha", "total", "run"),
         D("dlf.rho", "total", "run"),
-        D("dlf.iir_lambdas", "total", None, finding="IIR"),
+        D("dlf.iir_lambdas", "total", "run"),
         D("mode", skip="structural"),
         D("dco_dither_order", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
@@ -677,20 +677,6 @@ class Finding:
 
 _PY = "python -c \"from pllsim.guiutil import make_pll as m; "
 FINDINGS: list[Finding] = [
-    Finding(
-        "IIR", "single-domain",
-        "dlf.iir_lambdas acts in analyze() only when mode='dtc_bbpd'",
-        "adpll_bb_100m_10g, dlf.iir_lambdas () -> (0.1,): analyze() phase margin "
-        "82.8 -> 42.1 deg, jitter 153.88 -> 144.73 fs ((0.02,): 14.6 deg, 251.97 fs); "
-        "simulate(200000, seed=1) is bit-identical, 140.69 fs for all three.  "
-        "adpll_bbpd_kernel takes dlf_alpha and dlf_rho and no IIR state; the TDC "
-        "kernel has the IIR (same edit there: simulate 103.38 -> 242.08 fs).",
-        _PY + "p=m('adpll_bb_100m_10g',{'dlf.iir_lambdas':'(0.02,)'}); "
-        "print(p.analyze().loop.pm_deg, p.simulate(200000,seed=1).jitter_fs)\"",
-        "A bang-bang loop designed with an IIR pole reads 14.6 deg of margin in the "
-        "linear model and the stock loop in the time domain; the two domains describe "
-        "different circuits and nothing says so.",
-        ("src/pllsim/arch/adpll.py",), "SPEC row ADPLL:dtc_bbpd dlf.iir_lambdas"),
     Finding(
         "NL", "single-domain",
         "osc.nl1 / nl2 act in simulate() only on the SSPLL and SPLL",

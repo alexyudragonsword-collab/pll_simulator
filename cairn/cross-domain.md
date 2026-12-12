@@ -307,6 +307,41 @@ validation pass); supersedes the scattered per-test knowledge before it.
     of `tdc.inl_sin` (+8.6 dB for 1 ps, one cycle) and that case raises no
     flag -- open, not changed here.
 
+## Bang-bang loop at low margin (measured 2026-12-11, PR C)
+
+Measured when the bang-bang filter's IIR stages were wired into the time
+domain (dial-audit finding IIR; until then `simulate()` ignored them and ran
+the stock loop).  `adpll_bb_100m_10g`, seed 1.
+
+| `dlf.iir_lambdas` | PM | analyze fs | simulate fs (200k) | worst band (120k) |
+|---|---|---|---|---|
+| `()` | 82.8 | 153.88 | 140.69 | +3.86 dB |
+| `(0.5,)` | 75.0 | 144.21 | 140.41 | +3.96 |
+| `(0.1,)` | 42.1 | 144.73 | 156.35 | +3.61 |
+| `(0.05,)` | 28.7 | 164.70 | 180.99 | +4.31 |
+| `(0.02,)` | 14.6 | 251.97 | 281.83 | +5.80 (4.67 at 200k, 4.19 at 400k) |
+
+All inside `bbpd-linearization` + `dsm-tonal` (6.00 dB), the last one barely.
+
+- **The stage is right; the residual is the linearization.**  export's
+  golden engine (a second writing of the loop) and the kernel agree on every
+  cycle, and the generated RNM top matches the golden table in iverilog
+  (2 stages, 2048 cycles; needs the `frac_word` fix, `cairn/export.md`).
+- **The model's peak is too high in frequency at low margin, IIR or not.**
+  Thirty log bins, 400k cycles: `(0.02,)` simulated 639 kHz, model 762 kHz
+  (+19 %); `(0.1, 0.1)` 1085 against 1295 kHz (+19 %).  With no IIR and the
+  margin lowered by rho alone: rho 0.25 (PM 51.7) 1545 against 1843 kHz,
+  0.5 (39.0) 2199 against 2624, 1.0 (28.3) 3131 against 4457 (+42 %).  A
+  lower peak frequency is a lower loop gain: the self-consistent Kbb is too
+  high there.  Unverified guess at why: `_gol_bbpd` adds the detector's own
+  jitter to sigma_t unshaped and leaves the reference and divider out, while
+  a peaking loop recirculates all of them.  The boundary's statement
+  ("over-predicts in-band noise by 2-4 dB") does not describe this.
+- **The sweep does not detect an ignored stage.**  With the stages taken out
+  of the kernel the `(0.1,)` point reads 5.44 dB and `(0.5,)` 3.90, both
+  inside 6.00; only `(0.02,)` goes to 11.28.  A cross-domain grid point
+  shows a region is inside its tolerance, not that a field acts.
+
 ## Where the numbers live
 
 Boundary table + pinned gaps: docs/roadmap.md (generated).  Per-preset

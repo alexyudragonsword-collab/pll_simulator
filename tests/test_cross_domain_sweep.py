@@ -105,6 +105,12 @@ def _retuned(name: str, m: float, pm: float | None = None):
     return p
 
 
+def _bb_iir(lambdas: tuple):
+    p = _preset("adpll_bb_100m_10g")
+    p.cfg.dlf.iir_lambdas = lambdas
+    return p
+
+
 def _near_integer(name: str):
     """Move the fraction to 0.004 -- consistently, in fout AND in the MASH
     config, or the loop locks half a reference period away from fout."""
@@ -248,6 +254,16 @@ GRID = [
     P("adpll_bb-fref-x2.0", lambda: _fref_scaled_frac("adpll_bb_100m_10g", 2.0),
       "ADPLL", [CLIP, "dsm-tonal", "bbpd-linearization"]),
     P("adpll_bb-near-int", lambda: _near_integer("adpll_bb_100m_10g"),
+      "ADPLL", [CLIP, "dsm-tonal", "bbpd-linearization"]),
+    # an IIR stage in the bang-bang filter: 0.1 takes the margin from 83 to
+    # 42 degrees, a region the grid did not visit (3.61 dB).  This point does
+    # NOT detect a stage the engine ignores -- with the stages taken out of
+    # the kernel it reads 5.44 dB, inside the same 6.00 -- which is how
+    # dial-audit finding IIR stayed out of sight here.
+    # tests/test_adpll_bbpd_iir.py is what goes red for that.  A slower
+    # stage would (0.02: 11.28 dB without, 5.80 with) but sits too close to
+    # the limit to be a stable point.
+    P("adpll_bb-iir-0.1", lambda: _bb_iir((0.1,)),
       "ADPLL", [CLIP, "dsm-tonal", "bbpd-linearization"]),
     # ------------------------------------------------------------ ILCM/MDLL
     P("ilcm-stock", lambda: _preset("ilcm_250m_12g"), "ILCM", [], **ILCM_KW),
