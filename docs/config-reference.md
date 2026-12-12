@@ -101,7 +101,7 @@ charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 52 f
 | `frac.dtc.inl_poly` | — | `()` | polynomial INL coefficients / 多项式 INL 系数 |
 | `frac.dtc.inl_sin` | s,cyc,rad | `()` | sine INL (amplitude, cycles, phase) / 正弦 INL（幅度, 周期数, 相位） |
 | `frac.dtc.jitter_rms_s` | s | `3e-14` | additive jitter / 附加抖动 |
-| `frac.dtc.gain_error_residual` | — | `0.01` | analyze gain residual / analyze 残余增益误差 |
+| `frac.dtc.gain_error_residual` | — | `0.01` | DTC gain error (kept when no gain LMS adapts) / DTC 增益误差（无增益 LMS 时保留） |
 
 ### frac.dtc_cal — background DTC gain calibration
 
@@ -189,7 +189,7 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 49 fields.
 | `frac.dtc.inl_poly` | — | `()` | polynomial INL coefficients / 多项式 INL 系数 |
 | `frac.dtc.inl_sin` | s,cyc,rad | `()` | sine INL (amplitude, cycles, phase) / 正弦 INL（幅度, 周期数, 相位） |
 | `frac.dtc.jitter_rms_s` | s | `3e-14` | additive jitter / 附加抖动 |
-| `frac.dtc.gain_error_residual` | — | `0.01` | analyze gain residual / analyze 残余增益误差 |
+| `frac.dtc.gain_error_residual` | — | `0.01` | DTC gain error (kept when no gain LMS adapts) / DTC 增益误差（无增益 LMS 时保留） |
 
 ### frac.dtc_cal — background DTC gain calibration
 
@@ -279,7 +279,7 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 51 fields.
 | `frac.dtc.inl_poly` | — | `()` | polynomial INL coefficients / 多项式 INL 系数 |
 | `frac.dtc.inl_sin` | s,cyc,rad | `()` | sine INL (amplitude, cycles, phase) / 正弦 INL（幅度, 周期数, 相位） |
 | `frac.dtc.jitter_rms_s` | s | `3e-14` | additive jitter / 附加抖动 |
-| `frac.dtc.gain_error_residual` | — | `0.01` | analyze gain residual / analyze 残余增益误差 |
+| `frac.dtc.gain_error_residual` | — | `0.01` | DTC gain error (kept when no gain LMS adapts) / DTC 增益误差（无增益 LMS 时保留） |
 
 ### frac.dtc_cal — background DTC gain calibration
 
@@ -415,7 +415,7 @@ all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10g()`, 41 fields.
 | `frac.dtc.inl_poly` | — | `()` | polynomial INL coefficients / 多项式 INL 系数 |
 | `frac.dtc.inl_sin` | s,cyc,rad | `()` | sine INL (amplitude, cycles, phase) / 正弦 INL（幅度, 周期数, 相位） |
 | `frac.dtc.jitter_rms_s` | s | `5e-14` | additive jitter / 附加抖动 |
-| `frac.dtc.gain_error_residual` | — | `0.01` | analyze gain residual / analyze 残余增益误差 |
+| `frac.dtc.gain_error_residual` | — | `0.01` | DTC gain error (kept when no gain LMS adapts) / DTC 增益误差（无增益 LMS 时保留） |
 
 ### frac.dtc_cal — background DTC gain calibration
 

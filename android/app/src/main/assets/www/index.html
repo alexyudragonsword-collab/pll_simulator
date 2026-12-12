@@ -135,9 +135,11 @@
         <input id="sp-inl" type="text" value="50e-15" inputmode="text"></label>
       <label><span data-zh="INL 周期数" data-en="INL cycles">INL 周期数</span>
         <input id="sp-cyc" type="text" value="1.0"></label>
-      <label><span data-zh="残余增益误差" data-en="gain residual">残余增益误差</span>
+      <label><span data-zh="DTC 增益误差" data-en="DTC gain error">DTC 增益误差</span>
         <input id="sp-gain" type="text" value="0.002"></label>
     </div>
+    <p class="muted" data-zh="本页关掉增益 LMS：填入的增益误差就是 DTC 留下的误差，预测表和实测谱是同一个电路。（配置里有 LMS 在自适应时，analyze 和 simulate 都当它已被校掉。）"
+       data-en="this page runs without the gain LMS: the gain error typed here is what the DTC keeps, and the table and the measured spectrum are of that one circuit.  (With an LMS adapting, analyze and simulate both take the error as removed.)">本页关掉增益 LMS：填入的增益误差就是 DTC 留下的误差，预测表和实测谱是同一个电路。（配置里有 LMS 在自适应时，analyze 和 simulate 都当它已被校掉。）</p>
   </section>
 
   <section class="card">

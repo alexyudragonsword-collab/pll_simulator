@@ -46,6 +46,10 @@ def wu_pll(frac=0.2503, inl=(), eps=0.0):
         c.frac.frac = frac
     c.frac.dtc.inl_sin = inl
     c.frac.dtc.gain_error_residual = eps
+    if eps:
+        # a gain error is the DTC's only while nothing corrects it: with the
+        # preset's gain LMS adapting, analyze() takes it as removed
+        c.frac.dtc_cal = None
     return pll
 
 

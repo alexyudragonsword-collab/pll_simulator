@@ -50,7 +50,9 @@ from .base import (
     add_pull_offset,
     attach_fine,
     cal_kernel_args,
+    dtc_gain_error,
     dtc_kernel_args,
+    dtc_start_gain_error,
     dtc_t_target_of,
     flicker_corner_hz,
     fll_kernel_args,
@@ -333,10 +335,13 @@ class SSPLL(PLLBase):
                     NoiseSource(name="dtc_jitter", unit="rad^2/Hz",
                                 level=2.0 * (TWOPI * c.fout * d.jitter_rms_s) ** 2
                                 / c.fref), h_loop))
-            eps = getattr(d, "gain_error_residual", 0.01)
-            paths.append(NoisePath(
-                ShapedQuantization(name="dsm_residual", unit="rad^2/Hz",
-                                   q=TWOPI * eps, fs=c.fref, order=0), h_loop))
+            eps, eps_notes = dtc_gain_error(c.frac)
+            if eps != 0.0:
+                # a DTC with no gain error cancels the DSM residue exactly:
+                # an absent contribution is an absent key, not a row of zeros
+                paths.append(NoisePath(
+                    ShapedQuantization(name="dsm_residual", unit="rad^2/Hz",
+                                       q=TWOPI * eps, fs=c.fref, order=0), h_loop))
         m = loop_metrics(gol, f_limit=c.fref / 2)
         bd = output_psd(paths, f)
         jit = rms_jitter_fs(f, bd["total"], c.fout, *c.int_band)
@@ -355,8 +360,6 @@ class SSPLL(PLLBase):
         spurs.update(pull_spur(c.osc, err_vco))
         if c.frac is not None:
             from ..core.dtcspurs import dtc_spur_table
-            d = c.frac.dtc
-            eps = getattr(d, "gain_error_residual", 0.01)
             for off, dbc in dtc_spur_table(
                     c.frac,
                     dtc_t_target_of(self),
@@ -364,6 +367,8 @@ class SSPLL(PLLBase):
                 spurs[f"frac_spur@{off:.0f}Hz"] = dbc
         notes = [f"PD gain referred to output phase: CP/LF noise not multiplied "
                  f"by N={n} (the SSPLL advantage)"] + pull_notes(c.osc)
+        if c.frac is not None:
+            notes.extend(eps_notes)
         from ..core.boundaries import conditionally_stable
         if conditionally_stable(m.n_crossings):
             notes.append(
@@ -398,7 +403,7 @@ class SSPLL(PLLBase):
                  fll_enable: bool = True,
                  supply_ripple: tuple[float, float] | None = None,
                  band_select: bool = True,
-                 dtc_gain_init_error: float = 0.0,
+                 dtc_gain_init_error: float | None = None,
                  fine_oversample: int = 1,
                  mod_freq: np.ndarray | None = None,
                  mod_dp_gain: float = 1.0,
@@ -420,6 +425,8 @@ class SSPLL(PLLBase):
         if mod_freq is None:
             reject_unusable("SSPLL", "scales the direct point of mod_freq, which is not given,",
                             mod_dp_gain=None if mod_dp_gain == 1.0 else mod_dp_gain)
+        dtc_gain_init_error, dtc_gain_notes = dtc_start_gain_error(
+            c.frac, dtc_gain_init_error, dtc_gain_drift)
         rng = np.random.default_rng(seed)
         tref = 1.0 / c.fref
         n = c.n_mult
@@ -515,6 +522,7 @@ class SSPLL(PLLBase):
                           flicker_corner_hz=flicker_corner_hz(c),
                           mod_freq=mod_freq)
         sim = tuning_sim_notes(sim, c.osc)
+        sim.notes.extend(dtc_gain_notes)
         if fine is not None:
             return attach_fine(sim, fine, m_os, c.fref, c.int_band, spur_offsets)
         return no_fine_note(sim)

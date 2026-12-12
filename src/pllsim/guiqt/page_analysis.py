@@ -22,9 +22,9 @@ from ..guiutil import (
     fine_oversample_note,
     fine_record_mb,
     frac_presets,
-    make_pll,
     ref_spur_comparison,
     simulate_kwargs,
+    spur_page_pll,
     supports_fine,
 )
 from ..plotting import plot_ipn_pie, plot_spur_spectrum
@@ -57,7 +57,7 @@ class SpursPage(Page):
         self.gain_eps = float_edit("0.002")
         for zh, en, w in [("正弦 INL 幅度 [s]", "sine INL amp [s]", self.inl_amp),
                           ("INL 周期数", "INL cycles", self.inl_cyc),
-                          ("增益残差", "gain residual", self.gain_eps)]:
+                          ("DTC 增益误差", "DTC gain error", self.gain_eps)]:
             row.addWidget(tr(QLabel(), zh, en))
             row.addWidget(w)
         self.btn = tr(QPushButton(), "预测", "Predict")
@@ -69,6 +69,17 @@ class SpursPage(Page):
         row.addWidget(self.btn_meas)
         row.addStretch(1)
         lay.addLayout(row)
+        # the same sentence webgui's page carries under the same three boxes
+        lms = tr(QLabel(),
+                 "本页关掉增益 LMS：填入的增益误差就是 DTC 留下的误差，预测表和实测谱是"
+                 "同一个电路。（配置里有 LMS 在自适应时，analyze 和 simulate 都当它已"
+                 "被校掉。）",
+                 "this page runs without the gain LMS: the gain error typed here "
+                 "is what the DTC keeps, and the table and the measured spectrum "
+                 "are of that one circuit.  (With an LMS adapting, analyze and "
+                 "simulate both take the error as removed.)")
+        lms.setWordWrap(True)
+        lay.addWidget(lms)
 
         # Reference spur.  This page could only ever show *fractional* spurs,
         # because the reference one lives inside a single reference period and
@@ -159,16 +170,10 @@ class SpursPage(Page):
         self.run_async(self.compute_ref, self.render_ref, self.btn_ref)
 
     def _cfg_pll(self, frac=None):
-        pll = make_pll(self.preset.currentText())
-        if frac is not None:
-            pll.cfg.fout = (int(pll.cfg.fout / pll.cfg.fref) + frac) \
-                * pll.cfg.fref
-            pll.cfg.frac.frac = frac
-        amp = float(self.inl_amp.text())
-        pll.cfg.frac.dtc.inl_sin = (amp, float(self.inl_cyc.text()), 0.3) \
-            if amp else ()
-        pll.cfg.frac.dtc.gain_error_residual = float(self.gain_eps.text())
-        return pll
+        return spur_page_pll(self.preset.currentText(),
+                             float(self.inl_amp.text()),
+                             float(self.inl_cyc.text()),
+                             float(self.gain_eps.text()), frac=frac)
 
     def _go(self):
         def fn():

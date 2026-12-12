@@ -2,6 +2,24 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-12 · DTC gain error: one rule for analyze() and simulate()
+
+- `frac.dtc.gain_error_residual` is what the DTC keeps when no gain LMS
+  adapts; with one adapting both domains take it as removed
+  (`arch.base.dtc_gain_error`).  Before: analyze() always, simulate() never.
+- No stock simulate() figure moves; the linear headline of the seven DTC
+  presets does (sspll_frac 287.9 -> 155.6 fs, simulate 137.4).
+- Five pinned "dsm-tonal" gaps were this mismatch and close (6.84 -> 1.29).
+  Tonal-against-white is real only for an uncorrected error: 6.72 dB,
+  pinned at a new LMS-off point.  Correction appended; the Markulic "reads
+  as the published worst channel" was the same coincidence.
+- Spur pages (web, Qt, Android) run without the LMS, through one recipe.
+- Found, open: simulate() is not repeatable on one object (calibrator state
+  stays in the config; adpll_bb 140 -> 132 -> 121 fs).  It had made the
+  sensitivity gate vacuous on the DTC presets -- gate fixed, behaviour left
+  to the owner.  Also open: BB-ADPLL spur table; a 4/13 channel 6.8 dB high.
+- 25 reversions red.  `cairn/cross-domain.md`, `cairn/dial-audit.md`.
+
 ## 2026-12-12 · Dial audit, fix PR D: tuning-law non-linearity and the doubler reach analyze()
 
 - NL: SSPLL/SPLL analyze() used the nominal Kvco; now the slope at the

@@ -56,6 +56,7 @@ from .guiutil import (
     osc_bank_report,
     ref_spur_comparison,
     simulate_kwargs,
+    spur_page_pll,
     supports_fine,
 )
 from .modulation import two_point_presets
@@ -286,19 +287,10 @@ def _simulate(preset: str = "", overrides: dict[str, str] | None = None,
 
 
 def _frac_pll(preset: str, inl_amp_s: float, inl_cycles: float,
-              gain_residual: float) -> Any:
-    """A fresh fractional preset with the spur-page knobs applied.
-
-    The knobs mirror webgui's Spurs page: they poke cfg.frac.dtc directly
-    rather than going through overrides, because inl_sin is a tuple field
-    with a fixed third element (0.3 rad phase) the page never exposed.
-    """
-    pll = make_pll(preset, {})
-    if getattr(pll.cfg, "frac", None) is None:
-        raise TypeError(f"{preset} is integer-N: no DTC, no fractional spurs")
-    pll.cfg.frac.dtc.inl_sin = (inl_amp_s, inl_cycles, 0.3) if inl_amp_s else ()
-    pll.cfg.frac.dtc.gain_error_residual = gain_residual
-    return pll
+              gain_residual: float, frac: float | None = None) -> Any:
+    """The spur page's loop -- guiutil.spur_page_pll, the recipe webgui and
+    guiqt use too: the page's DTC and no gain LMS."""
+    return spur_page_pll(preset, inl_amp_s, inl_cycles, gain_residual, frac)
 
 
 def _spur_predict(preset: str, inl_amp_s: float = 50e-15,
@@ -328,7 +320,8 @@ def _spur_spectrum(preset: str, inl_amp_s: float = 50e-15,
     kw = simulate_kwargs(pll, seed=int(seed),
                          fine_oversample=int(fine_oversample))
     sim = pll.simulate(int(n_cycles), **kw)
-    fig = plot_spur_spectrum(sim, ar=make_pll(preset, {}).analyze())
+    fig = plot_spur_spectrum(
+        sim, ar=_frac_pll(preset, inl_amp_s, inl_cycles, gain_residual).analyze())
     return {"notes": list(sim.notes),
             "fine_applied": bool(int(fine_oversample) > 1
                                  and supports_fine(pll)),
@@ -350,9 +343,7 @@ def _spur_sweep(preset: str, inl_amp_s: float = 50e-15,
     fref = make_pll(preset, {}).cfg.fref
     worst = []
     for fr in fracs:
-        pll = _frac_pll(preset, inl_amp_s, inl_cycles, gain_residual)
-        pll.cfg.fout = (int(pll.cfg.fout / fref) + fr) * fref
-        pll.cfg.frac.frac = fr
+        pll = _frac_pll(preset, inl_amp_s, inl_cycles, gain_residual, frac=fr)
         t = [float(v) for k, v in pll.analyze().spurs_analytic.items()
              if k.startswith("frac_spur")]
         worst.append(max(t) if t else None)

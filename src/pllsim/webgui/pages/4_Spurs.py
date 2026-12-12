@@ -19,6 +19,7 @@ from pllsim.guiutil import (
     make_pll,
     ref_spur_comparison,
     simulate_kwargs,
+    spur_page_pll,
     supports_fine,
 )
 from pllsim.plotting import plot_spur_spectrum
@@ -34,14 +35,19 @@ c = st.columns(3)
 inl_amp = float(c[0].text_input(L("正弦 INL 幅度 [s]", "sine INL amp [s]"),
                                 "50e-15"))
 inl_cyc = float(c[1].text_input(L("INL 周期数", "INL cycles"), "1.0"))
-gain_eps = float(c[2].text_input(L("残余增益误差", "gain residual"), "0.002"))
+gain_eps = float(c[2].text_input(L("DTC 增益误差", "DTC gain error"), "0.002"))
+st.caption(L("本页关掉增益 LMS：填入的增益误差就是 DTC 留下的误差，下面的预测表和实测谱"
+             "是同一个电路。（配置里有 LMS 在自适应时，analyze 和 simulate 都当它已被"
+             "校掉。）",
+             "this page runs without the gain LMS: the gain error typed here is "
+             "what the DTC keeps, and the table and the measured spectrum below "
+             "are of that one circuit.  (With an LMS adapting, analyze and "
+             "simulate both take the error as removed.)"))
 
 if st.button(L("预测（经 analyze 的环路 NTF）",
                "Predict (through the loop NTF)"), type="primary",
              key="predict"):
-    pll = make_pll(preset)
-    pll.cfg.frac.dtc.inl_sin = (inl_amp, inl_cyc, 0.3) if inl_amp else ()
-    pll.cfg.frac.dtc.gain_error_residual = gain_eps
+    pll = spur_page_pll(preset, inl_amp, inl_cyc, gain_eps)
     with st.spinner("analyze..."):
         ar = pll.analyze()
     st.session_state["spur_tab"] = {
@@ -78,9 +84,7 @@ m_meas = int(cm[1].number_input(
            "spectrum; ignored for architectures with no intra-period record "
            "(ADPLL).")))
 if st.button(L("仿真并画谱", "Simulate and plot"), key="measure"):
-    pll = make_pll(preset)
-    pll.cfg.frac.dtc.inl_sin = (inl_amp, inl_cyc, 0.3) if inl_amp else ()
-    pll.cfg.frac.dtc.gain_error_residual = gain_eps
+    pll = spur_page_pll(preset, inl_amp, inl_cyc, gain_eps)
     if m_meas > 1 and not supports_fine(pll):
         st.info(L("该架构没有周期内记录，M 已忽略。",
                   "this architecture has no intra-period record; M ignored."))
@@ -92,7 +96,8 @@ if st.button(L("仿真并画谱", "Simulate and plot"), key="measure"):
             pll, seed=2, fine_oversample=m_meas))
     for note in sim.notes:
         st.warning(note)
-    show_fig(plot_spur_spectrum(sim, ar=make_pll(preset).analyze()))
+    show_fig(plot_spur_spectrum(
+        sim, ar=spur_page_pll(preset, inl_amp, inl_cyc, gain_eps).analyze()))
 
 st.subheader(L("参考杂散：解析 vs 时域", "Reference spur: analytic vs time domain"))
 st.caption(L("这页原来只能看小数杂散。参考杂散整个活在一个参考周期内，每个参考沿"
@@ -126,12 +131,7 @@ if st.button("Sweep channels", key="sweep"):
     worst = []
     with st.spinner("sweeping..."):
         for fr in fracs:
-            pll = make_pll(preset)
-            pll.cfg.fout = (int(pll.cfg.fout / pll.cfg.fref) + fr) \
-                * pll.cfg.fref
-            pll.cfg.frac.frac = fr
-            pll.cfg.frac.dtc.inl_sin = (inl_amp, inl_cyc, 0.3)
-            pll.cfg.frac.dtc.gain_error_residual = gain_eps
+            pll = spur_page_pll(preset, inl_amp, inl_cyc, gain_eps, frac=fr)
             ar = pll.analyze()
             t = [v for k, v in ar.spurs_analytic.items()
                  if k.startswith("frac_spur")]

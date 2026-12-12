@@ -3,7 +3,7 @@
   "architectures": 6,
   "presets": 18,
   "examples": 22,
-  "tests": 1274,
+  "tests": 1344,
   "releases": 18,
   "benchmarks": [
     {
@@ -15,7 +15,7 @@
     {
       "paper": "Dartizio'23 DTC-BB digital PLL 9.25G frac-N",
       "published [fs]": "77",
-      "linear [fs]": 59.3,
+      "linear [fs]": 58.6,
       "time-domain [fs]": "76"
     },
     {
@@ -27,13 +27,13 @@
     {
       "paper": "Markulic'16 SSPLL 10.24G frac-N",
       "published [fs]": "198 (worst)",
-      "linear [fs]": 199.0,
+      "linear [fs]": 165.9,
       "time-domain [fs]": "155"
     },
     {
       "paper": "Wu'19 sampling PLL 6.25G frac-N (10k-10M)",
       "published [fs]": "75",
-      "linear [fs]": 80.9,
+      "linear [fs]": 78.7,
       "time-domain [fs]": "78"
     },
     {

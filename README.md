@@ -74,7 +74,7 @@ Coverage targets: fref = 19.2–500 MHz, fout up to 12 GHz, integrated jitter
 ```bash
 pip install -e .          # numpy, scipy, matplotlib
 pip install -e .[fast]    # + numba: the time-domain loops compile, 10-50x faster
-pytest tests/             # 1313 tests: closed-form math + architecture behavior
+pytest tests/             # 1344 tests: closed-form math + architecture behavior
 python examples/ex01_cppll_intn_19p2m_4p8g.py   # plots land in examples/out/
 ```
 
@@ -213,7 +213,7 @@ Open loop `G(s) = Icp·Kvco·Z(s)/(N·s)` with 2nd/3rd-order passive filter
 (state-space, exact discrete updates verified against `solve_ivp`).
 Noise: reference & divider (×N·H), CP current (duty-cycled, ×2πN/Icp·H),
 filter resistors (×2πKvco/s·E), VCO (×E), MASH-m ΔΣ quantization
-(shaped, ×H; after DTC cancellation scaled by residual gain error and INL).
+(shaped, ×H; after DTC cancellation scaled by the gain error no LMS removes, and INL).
 Reference spur analytic: mismatch/leakage charge → control ripple V1 →
 `20·log10(Kvco·V1/2fref)`.  Time domain models the PFD/CP with cycle-slip
 clamp, acquisition, fractional spurs and LMS/LUT DTC calibration transients.

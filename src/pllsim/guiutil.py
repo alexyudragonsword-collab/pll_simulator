@@ -90,7 +90,8 @@ FIELD_INFO = {
     "t_res": ("s", "分辨率 LSB", "resolution LSB"),
     "n_bits": ("bit", "位数", "bits"),
     "jitter_rms_s": ("s", "附加抖动", "additive jitter"),
-    "gain_error_residual": ("", "analyze 残余增益误差", "analyze gain residual"),
+    "gain_error_residual": ("", "DTC 增益误差（无增益 LMS 时保留）",
+                            "DTC gain error (kept when no gain LMS adapts)"),
     "frac": ("", "小数字", "fractional word"),
     "mash_order": ("", "MASH 阶数", "MASH order"),
     "bits": ("bit", "累加器位宽", "accumulator bits"),
@@ -639,6 +640,41 @@ def make_pll(preset_name: str, overrides: dict[str, str] | None = None):
     return pll
 
 
+#: Phase of the sine INL the spur pages apply; the pages expose its
+#: amplitude and cycle count only.
+SPUR_PAGE_INL_PHASE = 0.3
+
+
+def spur_page_pll(preset_name: str, inl_amp_s: float, inl_cycles: float,
+                  gain_residual: float, frac: float | None = None):
+    """The loop the spur pages predict and measure: a fractional preset with
+    the page's DTC -- its sine INL, its gain error -- and no gain LMS.
+
+    The LMS goes because the page is about what a DTC error *leaves*.  With
+    it adapting, both domains take the gain error as removed
+    (arch.base.dtc_gain_error) and the page's gain box would move nothing;
+    and the prediction this page is validated against (ex15, within 0.2 dB)
+    is of the uncalibrated loop.  Before, the three front ends each poked
+    ``gain_error_residual`` into a preset that kept its LMS, so the table was
+    of one circuit and the "measured" spectrum beside it of another.
+
+    ``frac`` retunes the channel, as the worst-channel sweep does.  Raises
+    TypeError for a preset with no DTC.
+    """
+    pll = make_pll(preset_name)
+    c = pll.cfg
+    if getattr(c, "frac", None) is None or c.frac.dtc is None:
+        raise TypeError(f"{preset_name} is integer-N: no DTC, no fractional spurs")
+    if frac is not None:
+        c.fout = (int(c.fout / c.fref) + frac) * c.fref
+        c.frac.frac = frac
+    c.frac.dtc.inl_sin = ((inl_amp_s, inl_cycles, SPUR_PAGE_INL_PHASE)
+                          if inl_amp_s else ())
+    c.frac.dtc.gain_error_residual = gain_residual
+    c.frac.dtc_cal = None
+    return pll
+
+
 def supports_fine(pll) -> bool:
     """Whether this engine records the control node inside a reference period.
 
@@ -745,7 +781,11 @@ def simulate_kwargs(pll, *, noise: bool = True, calibration: bool = True,
     start = start_offset_kwarg(pll)
     if start is not None:
         kw[start] = f_start_offset
-    if "dtc_gain_init_error" in params and (
+    # 0 means "leave the engine's own start", as for fine_oversample below:
+    # that start is 0 under an adapting gain LMS and the configured
+    # frac.dtc.gain_error_residual without one (arch.base.dtc_gain_error), and
+    # an explicit 0.0 here would put the form's "no error" over the config's
+    if dtc_gain_init_error and "dtc_gain_init_error" in params and (
             getattr(pll.cfg, "frac", None) is not None
             or getattr(pll.cfg, "mode", "") == "dtc_bbpd"):
         kw["dtc_gain_init_error"] = dtc_gain_init_error

@@ -89,11 +89,37 @@ STRUCTURAL = {"mode": "switching mode needs the other mode's sub-config "
 _FLL_REENGAGE = ("re-engage threshold only: the FLL state machine starts in "
                  "ACQ and consults f_engage after a release, which a single "
                  "acquisition never reaches; the hop tests exercise it")
+# Under these presets' adapting gain LMS the field is the error the DTC would
+# keep *without* one, and both domains take it as removed
+# (arch.base.dtc_gain_error).  That it acts once nothing adapts is the dial
+# audit's conditional row and tests/test_dtc_gain_error_unified.py -- not
+# this gate, which has no partner that switches an LMS off without moving
+# the run by itself.
+_GAIN_UNDER_LMS = ("the DTC gain error kept when no gain LMS adapts; this "
+                   "preset's LMS does, so analyze() budgets none and "
+                   "simulate() starts the DTC exact")
 INERT_OK = {
     ("sspll_19p2m_4p8g", "fll_engage"): _FLL_REENGAGE,
     ("spll_100m_8g", "fll_engage"): _FLL_REENGAGE,
     ("bench_gao09_sspll_55p25m_2p21g", "fll_engage"): _FLL_REENGAGE,
     ("bench_markulic16_sspll_40m_10p24g", "fll_engage"): _FLL_REENGAGE,
+    # the four fractional twins: the same state machine, and inert all along.
+    # They passed until 2026-12 because the baseline run reused an object a
+    # first run had already left its calibrator state in (see _run's caller)
+    ("sspll_frac_19p2m_4p806g", "fll_engage"): _FLL_REENGAGE,
+    ("spll_frac_52m_6p253g", "fll_engage"): _FLL_REENGAGE,
+    ("bench_markulic16_sspll_frac_40m_10p25g", "fll_engage"): _FLL_REENGAGE,
+    ("bench_wu19_spll_frac_52m_6p253g", "fll_engage"): _FLL_REENGAGE,
+    ("cppll_frac_38p4m_6g", "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
+    ("sspll_frac_19p2m_4p806g", "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
+    ("spll_frac_52m_6p253g", "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
+    ("adpll_bb_100m_10g", "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
+    ("bench_dartizio23_adpllbb_500m_9p2515g",
+     "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
+    ("bench_markulic16_sspll_frac_40m_10p25g",
+     "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
+    ("bench_wu19_spll_frac_52m_6p253g",
+     "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
     ("ADPLL:tdc", "osc.f0"): "the OTW is recentred on (fout-f0)/Kdco exactly, "
                              "so f0 only shifts the word; no word range is "
                              "modelled",
@@ -238,7 +264,16 @@ def test_every_field_moves_something_or_says_why(name):
             ctx = _context(spec.path)
             key = tuple(sorted(ctx.items()))
             if key not in sim_base:
-                sim_base[key] = _run(base, ctx)
+                # a fresh object, not `base`: simulate() writes the gain
+                # calibrator's final state back into the config, so a second
+                # run on one object starts where the first ended and differs
+                # from every fresh one.  With `base` reused, every field
+                # checked after its first run "moved" -- on the seven DTC
+                # presets this gate compared a warm start with a cold one
+                # and passed on nothing (found 2026-12-12, when
+                # frac.dtc.gain_error_residual went inert under an adapting
+                # LMS and only two of the seven presets said so)
+                sim_base[key] = _run(make_pll(name), ctx)
             s1 = _run(pll, ctx)
             moved = sim_base[key] is None or s1 != sim_base[key]
         listed = (label, spec.path) in INERT_OK or (name, spec.path) in INERT_OK
@@ -262,6 +297,20 @@ def test_an_unchanged_config_has_the_same_signature():
         a = _sig_analyze(make_pll(name).analyze())
         b = _sig_analyze(make_pll(name).analyze())
         assert a == b, f"{name}: analyze() signature is not reproducible"
+
+
+def test_a_second_run_on_one_object_is_not_the_first():
+    """Why the baseline is built fresh.  simulate() loads the gain
+    calibrator's final state back into ``cfg.frac.dtc_cal``, so the object
+    is not what it was: the next run starts converged and past its gear
+    shift.  Recorded as measured, not endorsed -- if simulate() ever stops
+    doing this the gate no longer needs the fresh object, and this test says
+    so by failing."""
+    name = "cppll_frac_38p4m_6g"
+    pll = make_pll(name)
+    first, second = _run(pll, {}), _run(pll, {})
+    assert first == _run(make_pll(name), {})
+    assert second != first
 
 
 def test_inert_ok_names_only_real_fields():

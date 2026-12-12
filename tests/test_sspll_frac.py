@@ -1,4 +1,6 @@
 """Fractional-N SSPLL and ILCM timing calibration."""
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -35,7 +37,12 @@ def test_frac_matches_fout_guard():
 
 
 def test_perfect_dtc_nearly_free():
-    cfg = SSPLLConfig(**BASE, frac=FracConfig(frac=FRAC, mash_order=1, dtc=DTC))
+    # a perfect DTC says so: with no gain LMS in the config, simulate() keeps
+    # the configured gain error (default 1 %) as analyze() always has, and
+    # this loop then reads 214 fs
+    perfect = dataclasses.replace(DTC, gain_error_residual=0.0)
+    cfg = SSPLLConfig(**BASE, frac=FracConfig(frac=FRAC, mash_order=1,
+                                              dtc=perfect))
     sim = SSPLL(cfg).simulate(150_000, seed=2)
     assert sim.jitter_fs < 180                     # ~ the integer-N level
     assert abs(np.mean(sim.freq_out[-20_000:]) - FOUT) < 5e4

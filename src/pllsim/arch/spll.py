@@ -47,7 +47,9 @@ from .base import (
     add_pull_offset,
     attach_fine,
     cal_kernel_args,
+    dtc_gain_error,
     dtc_kernel_args,
+    dtc_start_gain_error,
     dtc_t_target_of,
     flicker_corner_hz,
     fll_kernel_args,
@@ -307,10 +309,13 @@ class SPLL(PLLBase):
                     NoiseSource(name="dtc_jitter", unit="rad^2/Hz",
                                 level=2.0 * (TWOPI * c.fout * d.jitter_rms_s) ** 2
                                 / c.fref), h))
-            eps = getattr(d, "gain_error_residual", 0.01)
-            paths.append(NoisePath(
-                ShapedQuantization(name="dsm_residual", unit="rad^2/Hz",
-                                   q=TWOPI * eps, fs=c.fref, order=0), h))
+            eps, eps_notes = dtc_gain_error(c.frac)
+            if eps != 0.0:
+                # a DTC with no gain error cancels the DSM residue exactly:
+                # an absent contribution is an absent key, not a row of zeros
+                paths.append(NoisePath(
+                    ShapedQuantization(name="dsm_residual", unit="rad^2/Hz",
+                                       q=TWOPI * eps, fs=c.fref, order=0), h))
         m = loop_metrics(gol, f_limit=c.fref / 2)
         bd = output_psd(paths, f)
         # Same accounting as the SSPLL: the pedestal shifts the held voltage
@@ -327,12 +332,10 @@ class SPLL(PLLBase):
             spurs["ref_spur"] = float(20 * np.log10(beta / 2))
         if c.frac is not None:
             from ..core.dtcspurs import dtc_spur_table
-            d = c.frac.dtc
-            eps_g = getattr(d, "gain_error_residual", 0.01)
             for off, dbc in dtc_spur_table(
                     c.frac,
                     dtc_t_target_of(self),
-                    c.fref, c.fout, ntf=h, gain_eps=eps_g).items():
+                    c.fref, c.fout, ntf=h, gain_eps=eps).items():
                 spurs[f"frac_spur@{off:.0f}Hz"] = dbc
         spurs.update(pull_spur(c.osc, err))
         notes = [f"PD gain referred to reference phase: sampler/gm noise "
@@ -351,6 +354,8 @@ class SPLL(PLLBase):
                 "fref/2: conditionally stable — phase margin at the first "
                 "crossing does not describe the loop")
         notes.extend(pull_notes(c.osc))
+        if c.frac is not None:
+            notes.extend(eps_notes)
         if i1 == 0.0:
             notes.append(
                 "no reference spur reported: the sampling pedestal produces a "
@@ -377,7 +382,7 @@ class SPLL(PLLBase):
                  fll_enable: bool = True,
                  supply_ripple: tuple[float, float] | None = None,
                  band_select: bool = True,
-                 dtc_gain_init_error: float = 0.0,
+                 dtc_gain_init_error: float | None = None,
                  fine_oversample: int = 1,
                  dtc_gain_drift: np.ndarray | None = None) -> SimResult:
         """dtc_gain_drift: per-cycle TRUE DTC gain-error trajectory (e.g. a
@@ -390,6 +395,8 @@ class SPLL(PLLBase):
             reject_unusable("SPLL", "needs a DTC (FracConfig with a dtc)",
                             dtc_gain_init_error=dtc_gain_init_error,
                             dtc_gain_drift=dtc_gain_drift)
+        dtc_gain_init_error, dtc_gain_notes = dtc_start_gain_error(
+            c.frac, dtc_gain_init_error, dtc_gain_drift)
         rng = np.random.default_rng(seed)
         tref = 1.0 / c.fref
         n = c.n_div
@@ -489,6 +496,7 @@ class SPLL(PLLBase):
         sim = postprocess(sim, int_band=c.int_band, spur_offsets=spur_offsets,
                           flicker_corner_hz=flicker_corner_hz(c))
         sim = tuning_sim_notes(sim, c.osc)
+        sim.notes.extend(dtc_gain_notes)
         if fine is not None:
             return attach_fine(sim, fine, m_os, c.fref, c.int_band, spur_offsets)
         return no_fine_note(sim)

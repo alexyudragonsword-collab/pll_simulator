@@ -249,9 +249,12 @@ def bench_markulic16_sspll_40m_10p24g() -> SSPLL:
 def bench_markulic16_sspll_frac_40m_10p25g() -> SSPLL:
     """Markulic et al., JSSC Dec 2016, fractional channel.
 
-    Published: 198 fs worst fractional; the linear model with its
-    conservative 1% post-cal residual reads 199 fs, the calibrated time
-    domain 155 fs (fractionalization nearly free - the paper's claim)."""
+    Published: 198 fs worst fractional.  The linear model reads 166 fs
+    (165 integer) and the calibrated time domain 155 (154): both take the
+    gain error as removed by the LMS, and both show fractionalization
+    nearly free - the paper's claim.  Neither claims the worst channel.
+    (The linear model read 199 fs until 2026-12, from a 1 % residual the
+    simulated loop never had.)"""
     return _bench_markulic16(0.2503)
 
 
@@ -262,7 +265,8 @@ def bench_wu19_spll_frac_52m_6p253g() -> SPLL:
     Published: 75 fs rms over the paper's 10 kHz-10 MHz band, frac spur
     <-64 dBc.  Model: 77/78 fs.  Differs from spll_frac_52m_6p253g (the
     generic mid-class preset): stronger sampling front-end, quieter VCO,
-    0.2% post-background-cal DTC gain residual."""
+    and a DTC whose gain error is 0.2% once the LMS is taken out (with it
+    adapting, as shipped, both domains take the error as removed)."""
     return SPLL(SPLLConfig(
         fref=52e6, fout=(120 + 0.2503) * 52e6,
         osc=OscConfig(f0=6.2e9, gain=60e6, pn_dbchz=-124.0, pn_foffset=1e6,

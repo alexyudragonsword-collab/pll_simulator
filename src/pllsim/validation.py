@@ -228,9 +228,13 @@ BOUNDARIES: tuple[Boundary, ...] = (
             "differ -- the frac_spur table is the deterministic complement "
             "the white budget stands in for."),
         applies=lambda c: getattr(c.pll.cfg, "frac", None) is not None,
-        extra_db=1.5,     # cppll_frac measured 3.0 vs the 2.5 base; the
-                          # sspll_frac near-rational extreme (6.84 dB) is
-                          # pinned as a KnownGap instead of widened here
+        extra_db=1.5,     # spll_frac reads 2.02 vs its 2.0 base (the DTC
+                          # code-quantisation line at 62.4 kHz); an
+                          # uncorrected gain error on a near-rational
+                          # channel (sspll_frac-lms-off, 6.72 dB) is pinned
+                          # as a KnownGap instead of widened here.  The
+                          # "cppll_frac 3.0 vs 2.5" this once cited was the
+                          # gain-residual mismatch, 1.61 since 2026-12
     ),
     Boundary(
         code="tdc-dead-zone",
@@ -492,25 +496,22 @@ CROSS_DOMAIN_GAPS: tuple[KnownGap, ...] = (
              "CPPLL simulated with fine_oversample=8: the real up/down "
              "doublet replaces the one-net-pulse approximation and shifts "
              "the measured PSD by ~0.7 dB against the CT model."),
-    KnownGap("cppll_frac-fref-x0.5", "dsm-tonal", 3.90,
-             "Fractional CPPLL at half fref (fraction held, fout moved to "
-             "stay consistent): the white DSM-residual budget vs the tonal "
-             "truth widens off the designed plan."),
-    KnownGap("sspll_frac-stock", "dsm-tonal", 6.84,
-             "Fractional SSPLL at its own stock point: frac=0.2503 is "
-             "near-rational, so the MASH-1 residual is nearly periodic -- "
-             "its power sits in tones at fref/4 harmonics, not in the white "
-             "floor the model budgets.  The in-band PSD reads a flat ~6 dB "
-             "below the model while the spur table carries the tones."),
-    KnownGap("sspll_frac-fref-x0.5", "dsm-tonal", 4.40,
-             "Fractional SSPLL at half fref (consistent fraction): the "
-             "tonal-residual family, 0.1 dB past its flagged allowance."),
-    KnownGap("sspll_frac-fref-x2.0", "dsm-tonal", 9.32,
-             "Fractional SSPLL at twice fref: the tonal DSM residual "
-             "dominates the shrunken in-band span."),
-    KnownGap("sspll_frac-near-int", "dsm-tonal", 6.79,
-             "Fractional SSPLL at fraction 0.004: near-rational tonal "
-             "residual, same family as the stock 0.2503 point."),
+    # Five dsm-tonal entries stood here until 2026-12 (cppll_frac-fref-x0.5
+    # 3.90; sspll_frac stock 6.84, fref-x0.5 4.40, fref-x2.0 9.32, near-int
+    # 6.79).  All five were of one mismatch, and it was not tonality: the
+    # model budgeted the 1 % frac.dtc.gain_error_residual while the run had
+    # its gain LMS on and an exact DTC.  With one rule for both domains
+    # (arch.base.dtc_gain_error) they read 2.63 / 1.29 / 1.61 / 1.08 / 1.08,
+    # inside tolerance.  What the statement describes is real, but only for
+    # an error nothing corrects -- the entry below.
+    KnownGap("sspll_frac-lms-off", "dsm-tonal", 6.72,
+             "Fractional SSPLL with no gain LMS, so the 1 % DTC gain error "
+             "is in both domains: frac=0.2503 is near-rational, the residue "
+             "the error leaves is nearly periodic, and its power sits in "
+             "lines at fref/4 harmonics (-51.9 / -58.5 dBc, which the spur "
+             "table predicts) rather than in the white floor the noise "
+             "budget also carries for it.  In band the PSD reads ~6 dB below "
+             "the model: 272 fs budgeted, 142 fs measured, same band."),
     KnownGap("spll-fref-x0.5", "ct-peaking", 2.08,
              "SPLL at half the design fref: marginally past its 2.0 dB "
              "stock bound, same CT-peaking family as the CPPLL."),

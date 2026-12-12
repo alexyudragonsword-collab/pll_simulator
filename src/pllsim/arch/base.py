@@ -188,6 +188,67 @@ def attach_fine(sim: SimResult, fine: np.ndarray, m_os: int, fref: float,
     return sim
 
 
+def gain_lms_adapts(frac) -> bool:
+    """Whether a background LMS is correcting the DTC's gain.
+
+    ``frac.dtc_cal`` present with a step size: mu = 0 (and no gear shift to a
+    non-zero one) is a calibrator that never moves, which is the way a form
+    switches it off -- the sub-config itself cannot be removed from one.
+    """
+    cal = getattr(frac, "dtc_cal", None)
+    if cal is None:
+        return False
+    return bool(cal.mu) or bool(getattr(cal, "mu_final", None))
+
+
+def dtc_gain_error(frac) -> tuple[float, list[str]]:
+    """The gain error the DTC cancellation is left with, and what to say.
+
+    One rule for analyze() and simulate(), read from the configuration alone:
+    ``frac.dtc.gain_error_residual`` is the DTC's gain error when nothing
+    corrects it.  With a gain LMS adapting, both domains take it as removed
+    -- analyze() budgets none, simulate() starts the DTC at the converged
+    state, as it starts the loop in lock -- and without one both keep it.
+
+    Before, analyze() assumed the residual whatever the calibration did and
+    simulate() ran an exact DTC with the LMS on, so the two described
+    different circuits: sspll_frac_19p2m_4p806g read 287.9 fs against
+    137.4 fs, 242 fs of the first from a 1 % residual the second never had
+    (worst comparison band 6.84 dB, 1.29 dB once the model agrees with the
+    run about the LMS).
+    """
+    eps = float(frac.dtc.gain_error_residual)
+    if gain_lms_adapts(frac):
+        # no figure in this one: the field is inert here, and a note that
+        # quoted it would be the only thing a change to it moved
+        return 0.0, ([] if eps == 0.0 else [
+            "DTC gain error taken as removed by the gain LMS (frac.dtc_cal): "
+            "frac.dtc.gain_error_residual is what the DTC keeps only when no "
+            "LMS adapts (mu and mu_final 0, or no dtc_cal)"])
+    return eps, ([] if eps == 0.0 else [
+        f"DTC gain error {eps * 100:g}% (frac.dtc.gain_error_residual) "
+        "uncorrected: no gain LMS adapts, so the DSM residue it leaves and "
+        "its fractional spurs are in this result"])
+
+
+def dtc_start_gain_error(frac, given: float | None,
+                         drift=None) -> tuple[float, list[str]]:
+    """The DTC gain error simulate() starts a run with.
+
+    ``given`` is the caller's ``dtc_gain_init_error``: an explicit value is a
+    calibration experiment and wins.  Left at None the run starts where
+    :func:`dtc_gain_error` says the loop sits -- 0 under an adapting LMS, the
+    configured error without one -- and says so in the second case.  A drift
+    trajectory replaces the error every cycle, so it starts from 0.
+    """
+    if given is not None:
+        return float(given), []
+    if frac is None or getattr(frac, "dtc", None) is None or drift is not None:
+        return 0.0, []
+    eps, notes = dtc_gain_error(frac)
+    return eps, (notes if eps != 0.0 else [])
+
+
 def dtc_t_target_of(pll) -> Callable[[float], float]:
     """The DTC target each fractional architecture asks for, per MASH residue.
 
