@@ -108,6 +108,12 @@ def _tdc_gain_error(ge):
     return p
 
 
+def _doubler(name, duty_err):
+    p = presets.ALL_PRESETS[name]()
+    p.cfg.ref_doubler_duty_err = duty_err
+    return p
+
+
 @pytest.mark.parametrize("code", [b.code for b in BOUNDARIES])
 def test_every_boundary_code_can_fire(code, quick):
     """A predicate over a field that does not exist is decorative: it reads
@@ -162,6 +168,9 @@ def test_every_boundary_code_can_fire(code, quick):
             band=(1e5, 1e6), n_cycles=1),
         "tdc-gain-error": BoundaryContext(
             pll=_tdc_gain_error(0.05), ar=None, sim=None,
+            band=(1e5, 1e6), n_cycles=1),
+        "doubler-fracn": BoundaryContext(
+            pll=_doubler("cppll_frac_38p4m_6g", 0.005), ar=None, sim=None,
             band=(1e5, 1e6), n_cycles=1),
     }
     assert code in triggering, f"no trigger case written for {code}"

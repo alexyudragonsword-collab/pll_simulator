@@ -342,6 +342,68 @@ All inside `bbpd-linearization` + `dsm-tonal` (6.00 dB), the last one barely.
   inside 6.00; only `(0.02,)` goes to 11.28.  A cross-domain grid point
   shows a region is inside its tolerance, not that a field acts.
 
+## Tuning-law non-linearity on the SSPLL and SPLL (measured 2026-12-12, PR D)
+
+analyze() on these two used the nominal `osc.gain`; the engines have always
+evaluated the law.  Now both read `arch.base.operating_kvco` (the CPPLL's
+own lines, moved): the voltage where the law gives `fout`, and the slope
+there.  200k cycles, seed 1:
+
+| loop, nl1 = 0.5 | analyze | PM / UGB | simulate | ratio (stock) |
+|---|---|---|---|---|
+| spll_100m_8g | 267.08 fs | 59.0 deg / 2301.9 kHz | 251.15 | 0.940 (0.945) |
+| sspll_19p2m_4p8g | 180.05 fs | 59.2 deg / 1335.8 kHz | 160.72 | 0.893 (0.883) |
+
+- **The audit's "simulate 196 -> 34203 fs, never reached fout" was not an
+  instability.**  The engines started the filter at the *linear* estimate
+  `(fout - f0)/gain`; with nl1 = 0.5 that is 0.19 V from the lock voltage,
+  the loop slipped from there and the 34203 fs was the slip.  Started at
+  `v_for(fout)` it locks.  My first reading of the finding was wrong here.
+- Same defect, no non-linearity needed: an **even band bank** (4 bands,
+  `band_select=False`) has its centre band half a step off `f0`, and the
+  SSPLL/SPLL started 20 MHz off.  0 Hz now.
+- **A law that never reaches fout** (nl1 = -0.3 on these presets: the
+  quadratic has no real root) makes `v_for` return the linear estimate.
+  analyze() says so in a note; all three analog loops.  Not refused: the
+  config cannot know fout's band at construction on every path.
+
+## Reference doubler duty error (measured 2026-12-12, PR D)
+
+`ref_doubler_duty_err` displaces alternate reference edges by +/-a,
+a = err * Tref.  analyze() carried nothing for it.  The model, CPPLL only
+(the field exists nowhere else):
+
+- The disturbance is the sequence a(-1)^n at the PFD: a line at fref/2 and
+  at every odd multiple.  Sampled loop: `Lambda = sum_k G_ol((k+1/2) fref)`,
+  standing PFD error `D = a / |1 + Lambda|`, line
+  `beta = 2 pi fout D * 2 |G_ol(fref/2)|`, dBc = 20 log10(beta/2).  The 2 is
+  the sampled charge against the continuous current (AGENTS.md's factor).
+- The pump's thermal noise scales with on-time, now `t_reset + D` on
+  average: a `cp_doubler` path.  Flicker does not scale and is not added.
+
+| preset, err | model | simulate(fine_oversample=32) |
+|---|---|---|
+| cppll_19p2m_4p8g, 2e-4 / 2e-3 / 2e-2 | -44.95 / -24.95 / -4.95 | -45.02 / -24.99 / -4.99 |
+| cppll_frac_38p4m_6g, 5e-3 | -26.78 | -26.78 |
+| bench_dadalt03, 5e-3 | -97.69 | -97.73 |
+
+Jitter at 2 % (common band): model x1.1395, simulate x1.1406.
+
+- **The reference-rate record cannot read this line.**  fref/2 is its
+  Nyquist bin: both sidebands land in it (`find_spurs` divided by 2, now by
+  4 there -- the audit's "-2.0 dBc" was 3 dB high for that reason alone),
+  and so does every odd multiple.  After the fix the reference-rate reading
+  is 0.0 / 0.9 / 5.1 dB above the oversampled one on the three loops; the
+  engine says so in a note and `attach_fine` removes it once the caller
+  oversamples.
+- **Fractional-N: not modelled, flagged.**  cppll_frac_38p4m_6g reads
+  166.6 -> 177.0 / 226.2 / 463.5 fs at 0.1 / 0.2 / 0.5 % while analyze()
+  moves 188.2 -> 193.3.  It is 431.8 fs with the noise off, and it is not
+  the LMS and not the pump mismatch: the fref/2 ripple, sampled at the
+  DSM-dithered edge instants, folds quantisation residue in band.  Boundary
+  `doubler-fracn`, a note, and a pinned gap (8.45 dB at 147-267 kHz).  The
+  integer-N point with 2 % is within 1.90 dB (2.08 without the doubler).
+
 ## Where the numbers live
 
 Boundary table + pinned gaps: docs/roadmap.md (generated).  Per-preset

@@ -276,6 +276,29 @@ BOUNDARIES: tuple[Boundary, ...] = (
             c.pll.cfg.tdc.gain_error),
         # 0.0: nothing is widened; both regimes are pinned gaps
     ),
+    Boundary(
+        code="doubler-fracn",
+        statement=(
+            "A reference-doubler duty error (CPPLL ref_doubler_duty_err) "
+            "leaves the VCO a ripple at fref/2.  On an integer-N loop "
+            "analyze() carries both of its effects -- the line "
+            "(doubler_spur, within 0.1 dB of an oversampled run on three "
+            "presets) and the charge pump's longer on-time (cp_doubler, "
+            "jitter ratio within 0.2 % up to 2 % duty error).  On a "
+            "fractional-N loop the DSM moves every divider edge by its "
+            "residue, so that ripple is sampled at dithered instants and the "
+            "quantisation residue folds into the band: deterministic, "
+            "proportional to the duty error, largest at low offsets, and not "
+            "modelled.  cppll_frac_38p4m_6g, 100k cycles: 166.6 fs becomes "
+            "177.0 / 226.2 / 463.5 fs at 0.1 / 0.2 / 0.5 %, 431.8 fs of it "
+            "with every noise source off, while analyze() moves 188.2 -> "
+            "193.3 fs.  The time domain is the reference there; analyze() "
+            "says so in a note.  Found by the dial audit: analyze() did not "
+            "read the field at all."),
+        applies=lambda c: bool(getattr(c.pll.cfg, "ref_doubler_duty_err", 0.0))
+        and getattr(c.pll.cfg, "frac", None) is not None,
+        # 0.0: nothing is widened; the fractional point is a pinned gap
+    ),
 )
 
 _BY_CODE = {b.code: b for b in BOUNDARIES}
@@ -515,6 +538,14 @@ CROSS_DOMAIN_GAPS: tuple[KnownGap, ...] = (
              "to 11.5 MHz and 2.6-3.7 dB less below 500 kHz.  Not modelled: "
              "analyze() says so in a note.  -0.05 on the same loop reads "
              "0.9 dB."),
+    KnownGap("cppll_frac-doubler", "doubler-fracn", 8.45,
+             "Fractional CPPLL with a 0.5 % reference-doubler duty error: "
+             "the fref/2 ripple, sampled at the DSM-dithered edge instants, "
+             "folds quantisation residue in band; simulate() reads +8.5 dB "
+             "at 147-267 kHz and +4.6 dB in the next band, converging on the "
+             "model above 900 kHz.  Not modelled: analyze() says so in a "
+             "note.  The integer-N loop with 2 % (cppll-doubler) is within "
+             "2 dB, the same as without the doubler."),
     # Three adpll_bb off-plan entries (12-16 dB) were pinned here briefly
     # and removed the same day: the numbers measured a sweep-harness bug
     # (fref scaled without keeping cfg.frac.frac consistent, so the loop

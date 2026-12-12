@@ -96,8 +96,18 @@ compatibility for old config files.
   `tests/test_adpll_bbpd_iir.py`; measurements in `cairn/cross-domain.md`
   ("Bang-bang loop at low margin").  7 findings remain.  polar_tx vendors
   `arch/adpll.py`, so it needs this one too -- not raised yet.
-- D: NL, DBL, gain_error_residual.  E: TEMP, CORNERF0,
-  VDD note.  F: INERT (form hiding), INV items 1-2.
+- **PR D (done for NL and DBL; 192/192 stock fingerprints bit-identical):**
+  SSPLL/SPLL analyze() evaluates the tuning law at the operating point and
+  both engines start at `v_for(fout)`; CPPLL analyze() carries the doubler
+  duty error (fref/2 line, pump on-time noise).  Models and measurements in
+  `cairn/cross-domain.md` ("Tuning-law non-linearity", "Reference doubler
+  duty error"); regressions in `tests/test_tuning_law_linear.py` and
+  `tests/test_cppll_doubler.py`; 18 reversions each red.  5 findings remain.
+  Two things the findings had wrong, both mine: the SPLL's "never reached
+  fout" was a start-voltage defect, not an unstable loop; and "-2.0 dBc at
+  fref/2" was the Nyquist bin read 3 dB high.
+  `frac.dtc.gain_error_residual` is its own change (see below when done).
+- E: TEMP, CORNERF0, VDD note.  F: INERT (form hiding), INV items 1-2.
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
   `arch/base.py` and `arch/adpll.py` to get PR A, and `core/tdcspurs.py`
   as well (with `adpll.py` and `boundaries.py` again) to get PR B.

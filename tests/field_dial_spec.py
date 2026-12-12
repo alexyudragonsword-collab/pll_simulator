@@ -160,7 +160,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("frac.dtc_cal.mu_final", None, "cal",
           when={"frac.dtc_cal.gear_shift_n": "500"},
           why="acq"),
-        D("ref_doubler_duty_err", None, "run", finding="DBL"),
+        D("ref_doubler_duty_err", "spurs", "run"),
         D("divider_retimed", "total", "run"),
         D("retime_jitter_rms_s", "total", "run", when={"divider_retimed": "true"}),
         D("int_band", "band", "post"),
@@ -175,8 +175,8 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pn_foffset", "total", "run"),
         D("osc.pn_f1f3", "total", "run"),
         D("osc.pn_floor_dbchz", "total", "run"),
-        D("osc.nl1", None, "run", finding="NL"),
-        D("osc.nl2", None, "run", finding="NL"),
+        D("osc.nl1", "total", "run"),
+        D("osc.nl2", "total", "run"),
         D("osc.pushing_hz_v", None, "run",
           ctx={"supply_ripple": [0.05, 1000000.0]},
           why="stimulus"),
@@ -238,8 +238,8 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pn_foffset", "total", "run"),
         D("osc.pn_f1f3", "total", "run"),
         D("osc.pn_floor_dbchz", "total", "run"),
-        D("osc.nl1", None, "run", finding="NL"),
-        D("osc.nl2", None, "run", finding="NL"),
+        D("osc.nl1", "total", "run"),
+        D("osc.nl2", "total", "run"),
         D("osc.pushing_hz_v", None, "run",
           ctx={"supply_ripple": [0.05, 1000000.0]},
           why="stimulus"),
@@ -677,35 +677,6 @@ class Finding:
 
 _PY = "python -c \"from pllsim.guiutil import make_pll as m; "
 FINDINGS: list[Finding] = [
-    Finding(
-        "NL", "single-domain",
-        "osc.nl1 / nl2 act in simulate() only on the SSPLL and SPLL",
-        "spll_100m_8g, osc.nl1 0 -> 0.5 (Kvco at the operating point x1.73): "
-        "analyze() unchanged, 207.61 fs, PM 68.7 deg; simulate(200000, seed=1) "
-        "196.17 -> 34203 fs with 'loop never reached the configured fout'.  One "
-        "notch (0.1): simulate 196.17 -> 210.79 fs, analyze unchanged.  "
-        "sspll_19p2m_4p8g: 134.60 -> 140.34 (0.1) -> 160.57 fs (0.5), analyze "
-        "152.39 fs throughout.  The CPPLL linearises at the operating point "
-        "(OscConfig.kvco_at; same edit: UGB 948 -> 1351 kHz); sspll.py and spll.py "
-        "use the nominal gain.",
-        _PY + "p=m('spll_100m_8g',{'osc.nl1':'0.5'}); "
-        "print(p.analyze().jitter_fs, p.simulate(200000,seed=1).jitter_fs)\"",
-        "A tuning-law nonlinearity changes the loop gain; the linear model of two "
-        "architectures does not see it, and reports a stable 69-degree loop for one "
-        "that does not lock in the time domain.",
-        ("src/pllsim/arch/sspll.py", "src/pllsim/arch/spll.py"),
-        "SPEC rows SSPLL/SPLL osc.nl1, osc.nl2"),
-    Finding(
-        "DBL", "single-domain",
-        "ref_doubler_duty_err acts in simulate() only",
-        "cppll_19p2m_4p8g, ref_doubler_duty_err 0 -> 0.02: simulate(200000, seed=1) "
-        "reports a spur at fref/2 = 9.6 MHz of -2.0 dBc and 235.35 -> 268.44 fs; "
-        "analyze() is identical (258.30 fs, spurs: ref_spur -102.3 dBc only).",
-        _PY + "p=m('cppll_19p2m_4p8g',{'ref_doubler_duty_err':'0.02'}); "
-        "print(p.analyze().spurs_analytic, p.simulate(200000,seed=1).spurs_fft)\"",
-        "The fref/2 spur is the whole point of the field and the spur table of the "
-        "linear model does not contain it.",
-        ("src/pllsim/arch/cppll.py",), "SPEC row CPPLL ref_doubler_duty_err"),
     Finding(
         "INERT", "never-read",
         "fields accepted by an engine that can never use them",
