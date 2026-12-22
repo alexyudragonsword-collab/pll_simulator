@@ -222,10 +222,14 @@ def test_every_engine_tells_postprocess_its_flicker_corner(name, monkeypatch):
 def test_a_short_run_that_converged_from_an_offset_is_not_called_unlocked():
     # found by the field-sensitivity gate: a 4000-cycle SSPLL run starting
     # 5 MHz off converges to under 1 kHz, but a tail of "the last 5000
-    # samples" was the whole record, transient included
+    # samples" was the whole record, transient included.
+    # 6000 cycles since the preset's FLL current came down to 0.3 uA (the
+    # hand-off bound, settling.fll_stability): the pull-in from 5 MHz now
+    # ends at cycle 3340, inside the last quarter of a 4000-cycle record --
+    # where the note is right to fire, and does
     from pllsim.guiutil import simulate_kwargs
     pll = presets.ALL_PRESETS["sspll_19p2m_4p8g"]()
-    sim = pll.simulate(4_000, **simulate_kwargs(pll, seed=1, f_start_offset=5e6))
+    sim = pll.simulate(6_000, **simulate_kwargs(pll, seed=1, f_start_offset=5e6))
     assert not any("never reached" in n for n in sim.notes), sim.notes
 
 

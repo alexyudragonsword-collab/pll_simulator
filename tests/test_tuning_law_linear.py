@@ -52,10 +52,13 @@ def test_linear_model_is_the_tangent_loops(name, ov):
 
 
 @pytest.mark.parametrize("name,ugb_khz,pm", [
-    ("sspll_19p2m_4p8g", 1335.8, 59.2), ("spll_100m_8g", 2301.9, 59.0)])
+    ("sspll_19p2m_4p8g", 1849.2, 49.9), ("spll_100m_8g", 2301.9, 58.7)])
 def test_loop_at_nl1_half(name, ugb_khz, pm):
     """Kvco at the operating point x1.63 / x1.73; before, UGB and margin
-    stayed at the stock 869 kHz / 68.4 deg and 1340 kHz / 68.7 deg."""
+    stayed at the stock values (1244 kHz / 60.8 deg and 1437 kHz / 68.5 deg
+    now).  The SSPLL row read 1335.8 kHz / 59.2 deg, off a stock 869 kHz /
+    68.4 deg, while its loop gain was built on the control voltage at the end
+    of the period rather than its mean over it."""
     a = make_pll(name, {"osc.nl1": "0.5"}).analyze()
     assert a.loop.f_ugb / 1e3 == pytest.approx(ugb_khz, rel=2e-3)
     assert a.loop.pm_deg == pytest.approx(pm, abs=0.1)
@@ -71,13 +74,14 @@ def test_no_nonlinearity_no_note_and_the_nominal_gain(name):
 
 
 @pytest.mark.parametrize("name,stock_ratio", [
-    ("sspll_19p2m_4p8g", 0.919), ("spll_100m_8g", 0.955)])
+    ("sspll_19p2m_4p8g", 0.995), ("spll_100m_8g", 1.004)])
 def test_run_follows_the_model_as_the_stock_loop_does(name, stock_ratio):
     """simulate()/analyze() jitter at nl1 = 0.5 against the same ratio with a
-    linear law (200k cycles, seed 1: SSPLL 0.924 vs 0.919, SPLL 0.951 vs
-    0.955; 0.893 vs 0.883 and 0.940 vs 0.945 before the filter resistors'
-    noise was in the run).  With the nominal gain in analyze() the ratios
-    were 1.054 and -- for a loop that never locked -- 165."""
+    linear law (120k cycles, seed 1: SSPLL 0.996 vs 0.995, SPLL 1.000 vs
+    1.004).  With the nominal gain in analyze() the ratios were 1.054 and --
+    for a loop that never locked -- 165.  (0.924 vs 0.919 and 0.951 vs 0.955
+    while the engines held the control voltage: the stock ratios themselves
+    were the hold.)"""
     p = make_pll(name, {"osc.nl1": "0.5"})
     s = p.simulate(120_000, seed=1)
     assert s.lock_time_s is not None

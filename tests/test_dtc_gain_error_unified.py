@@ -106,31 +106,46 @@ def test_start_error_precedence():
     ("sspll_frac_19p2m_4p806g", (23040, 4805760)),
     ("spll_frac_52m_6p253g", (62400, 13015600))])
 def test_uncorrected_error_gives_the_same_lines(name, pair):
-    """1 % with no LMS, 200k cycles: SSPLL -51.9 / -58.5 dBc in both domains;
-    SPLL -51.6 / -81.3 predicted, -50.9 / -81.6 measured.  Before, the run
-    had neither line (the LMS removed an error it was never given)."""
+    """1 % with no LMS, 200k cycles: SSPLL -52.0 / -54.6 dBc, the two domains
+    0.03 dB apart on both lines; SPLL -51.6 / -81.3 predicted, -51.0 / -80.1
+    measured.  Before, the run had neither line (the LMS removed an error it
+    was never given).
+
+    The SPLL's second line sits at fref/4, where its continuous-time closed
+    loop is 1.39 dB under the exact sampled one (LoopFilter.charge_mean_tf_z
+    against Z(s)/s): the run is 1.20 dB over the model, 0.19 dB from the
+    sampled loop.  The SSPLL's model is the sampled loop and has no such
+    term.  (-58.5 and -81.6 were the readings while the engines held the
+    control voltage; the SPLL's agreement at fref/4 then was the hold
+    cancelling the model's error.)"""
     p = make_pll(name, LMS_OFF)
     pred, meas = _frac_spurs(p.analyze()), _frac_spurs(p.simulate(200_000, seed=1))
-    for off in pair:
-        assert meas[off] == pytest.approx(pred[off], abs=1.0)
+    sampled = name.startswith("sspll")
+    assert meas[pair[0]] == pytest.approx(pred[pair[0]], abs=0.2 if sampled else 1.0)
+    assert meas[pair[1]] - pred[pair[1]] == pytest.approx(
+        0.0 if sampled else 1.2, abs=0.2 if sampled else 0.5)
     assert pred[pair[0]] == pytest.approx(-51.75, abs=0.3)
     stock = _frac_spurs(make_pll(name).simulate(200_000, seed=1))
     assert stock.get(pair[0], -200.0) < -70.0
 
 
 @pytest.mark.parametrize("name,before,after", [
-    ("sspll_frac_19p2m_4p806g", 287.89, 155.60),
-    ("bench_markulic16_sspll_frac_40m_10p25g", 199.18, 166.18),
+    ("sspll_frac_19p2m_4p806g", 345.73, 171.97),
+    ("bench_markulic16_sspll_frac_40m_10p25g", 199.64, 166.91),
     ("cppll_frac_38p4m_6g", 187.20, 179.10),
-    ("spll_frac_52m_6p253g", 258.33, 248.10),
+    ("spll_frac_52m_6p253g", 258.41, 248.18),
     ("adpll_bb_100m_10p05g", 153.88, 141.83),
     ("bench_dartizio23_adpllbb_500m_9p2515g", 59.33, 58.60),
-    ("bench_wu19_spll_frac_52m_6p253g", 81.40, 79.25)])
+    ("bench_wu19_spll_frac_52m_6p253g", 81.48, 79.33)])
 def test_stock_linear_model_no_longer_budgets_a_residual(name, before, after):
     """The seven headline figures that moved, pinned with what they were.
     (The five analog rows were re-pinned on 2026-12-22, when the filter
     resistors' linear paths became exact: 287.87/155.56, 198.96/165.92,
-    188.20/180.15, 257.97/247.72 and 80.85/78.69 until then.)"""
+    188.20/180.15, 257.97/247.72 and 80.85/78.69 until then.  The four
+    sampling-loop rows again the same day, when their loop gain took the mean
+    of the control voltage over the period instead of its value at the end:
+    287.89/155.60, 199.18/166.18, 258.33/248.10 and 81.40/79.25 until then --
+    the stock SSPLL's crossover moved from 0.87 to 1.24 MHz with it.)"""
     p = make_pll(name)
     assert p.analyze().jitter_fs == pytest.approx(after, abs=0.01)
     q = make_pll(name)
@@ -140,12 +155,13 @@ def test_stock_linear_model_no_longer_budgets_a_residual(name, before, after):
 
 @pytest.mark.sweep
 @pytest.mark.parametrize("name,was,now", [
-    ("sspll_frac_19p2m_4p806g", 6.84, 1.29),
-    ("bench_markulic16_sspll_frac_40m_10p25g", 2.33, 0.72),
-    ("cppll_frac_38p4m_6g", 3.00, 1.61)])
+    ("sspll_frac_19p2m_4p806g", 6.84, 0.46),
+    ("bench_markulic16_sspll_frac_40m_10p25g", 2.33, 0.46),
+    ("cppll_frac_38p4m_6g", 3.00, 0.55)])
 def test_cross_domain_gap_closed_where_the_residual_was_the_gap(name, was, now):
     """Worst comparison band, 120k cycles, seed 1.  The residual was being
-    absorbed by the dsm-tonal allowance."""
+    absorbed by the dsm-tonal allowance.  (1.29 / 0.72 / 1.61 when this was
+    written; the rest went with the held control voltage, issue #96.)"""
     from pllsim.validation import compare_domains
     c = compare_domains(make_pll(name), n_cycles=120_000, seed=1)
     assert c.worst_db == pytest.approx(now, abs=0.4)

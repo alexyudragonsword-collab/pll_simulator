@@ -34,6 +34,7 @@ if hasattr(pll0.cfg, "fll_i"):
     ok = st_fll["margin"] > 1.0
     (st.success if ok else st.error)(
         f"FLL: slew {st_fll['slew_per_window_hz'] / 1e3:.0f} kHz/window, "
+        f"step {st_fll['step_hz'] / 1e3:.0f} kHz, "
         f"i_fll_max {st_fll['i_fll_max_a'] * 1e6:.2f} uA, "
         f"margin {st_fll['margin']:.2f}x"
         + ("" if ok else L("  —— 超界：FLL 将极限环振荡、永不交接！",

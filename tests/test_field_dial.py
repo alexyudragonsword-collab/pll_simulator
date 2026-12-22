@@ -336,7 +336,10 @@ def test_the_lock_detector_no_form_can_reach_does_work():
 
     base = LockDetectConfig(window_s=1e-11)
     ref = run(base)
-    for name, value in (("window_s", 1.1e-11), ("count", 65), ("down_weight", 5)):
+    # down_weight is dialled DOWN: the pull-in crosses the window once and
+    # does not bounce back out, so a heavier penalty has nothing to penalise
+    # (4 -> 5 and 4 -> 20 read the same); 4 -> 1 locks 0.4 us earlier
+    for name, value in (("window_s", 1.1e-11), ("count", 65), ("down_weight", 1)):
         assert run(dataclasses.replace(base, **{name: value})) != ref, name
 
 
@@ -653,59 +656,96 @@ def _charge_to_phase_gains(filt, tref, f):
     return hold, integ, ct
 
 
-def test_sspll_record_is_a_period_ahead_of_its_own_noise():
-    """Finding SSREC.  The oscillator alone: the record reads 3 dB under
-    the model below the bandwidth, and the phase at the sampling instant --
-    rebuilt from the same run -- reads the model."""
+def test_sspll_record_is_the_phase_at_the_sampling_instant():
+    """What finding SSREC was: the record was the sampled phase advanced one
+    period on the frequency just set, without that period's noise, and read
+    -2.95 dB under the model below the bandwidth for anything appearing at
+    the VCO (57.0 fs against 74.3).  Now the record is the phase the sampler
+    saw, and each step of it is the frequency the run reports for that
+    period."""
     pll = fd.build("sspll_19p2m_4p8g", _OSC_ONLY["sspll_19p2m_4p8g"])
     c, ar = pll.cfg, pll.analyze()
     sim = pll.simulate(200_000, seed=1)
     fu = ar.loop.f_ugb
-    sampled = sim.phase_err_out - 2 * np.pi * (sim.freq_out - c.fout) / c.fref
-    rec = _in_band_db(ar, sim.fs, sim.phase_err_out, fu / 10, fu / 2)
-    assert rec == pytest.approx(20 * np.log10(1 - 2 * np.pi * fu / c.fref), abs=0.3)
-    assert rec == pytest.approx(-2.95, abs=0.3)
-    assert _in_band_db(ar, sim.fs, sampled, fu / 10, fu / 2) == pytest.approx(0.0, abs=0.3)
+    assert _in_band_db(ar, sim.fs, sim.phase_err_out, fu / 10, fu / 2) == pytest.approx(
+        0.0, abs=0.3)                                   # +0.05 measured
+    quiet = fd.build("sspll_19p2m_4p8g", {}).simulate(
+        6_000, seed=1, noise=False, f_start_offset=2e6)
+    step = 2 * np.pi * (quiet.freq_out[:-1] - c.fout) / c.fref
+    assert np.abs(step).max() > 0.5                     # a real transient: 0.654 rad a period
+    assert np.abs(np.diff(quiet.phase_err_out) - step).max() < 1e-9 * np.abs(step).max()
 
 
-def test_default_engines_hold_the_control_voltage():
-    """Finding VHOLD.  The hold's loop gain against an integrating VCO's,
-    from the matrices; then the oscillator alone on the two loops whose
-    model is continuous-time, where the run sits on the hold's prediction
-    and off the model's."""
+def test_engines_integrate_the_control_voltage():
+    """What finding VHOLD was: the kernels read the control voltage at the
+    end of the period and held it, which is 0.807 / 0.908 / 0.670 of the loop
+    gain an integrating oscillator has on these three (still what
+    charge_tf_z gives, and asserted as such so the comparison keeps its
+    meaning).  The oscillator alone then read +1.93 and +0.91 dB over the
+    model on the CPPLL and SPLL, and the SSPLL's model held too.  Now the
+    engine's transfer is the integrating one and all three read the model."""
     for preset, hold_over_integ in (("cppll_19p2m_4p8g", 0.807), ("spll_100m_8g", 0.908),
                                     ("sspll_19p2m_4p8g", 0.670)):
         pll = fd.build(preset, _OSC_ONLY[preset])
         c, ar = pll.cfg, pll.analyze()
         fu = ar.loop.f_ugb
-        hold, integ, ct = _charge_to_phase_gains(c.filt, 1 / c.fref, np.array([fu / 10]))
+        f = np.array([fu / 10, fu, c.fref / 4])
+        hold, integ, ct = _charge_to_phase_gains(c.filt, 1 / c.fref, f)
         assert abs(hold[0] / integ[0]) == pytest.approx(hold_over_integ, abs=0.005), preset
         assert abs(ct[0] / integ[0]) == pytest.approx(1.0, abs=1e-3), preset
-        if preset.startswith("sspll"):
-            continue                 # its model holds too: the domains agree
+        from pllsim.blocks.loopfilter import LoopFilter
+        lf = LoopFilter(c.filt, 1 / c.fref)
+        z = np.exp(2j * np.pi * f / c.fref)
+        mean = lf.charge_mean_tf_z(f) / c.fref / (z - 1)
+        assert np.abs(mean / integ - 1).max() < 1e-9, preset
         sim = pll.simulate(200_000, seed=1)
-
-        def predicted(f, c=c, ar=ar):
-            g = np.interp(f, ar.f, ar.ntfs["gol"].h.real) + 1j * np.interp(
-                f, ar.f, ar.ntfs["gol"].h.imag)
-            hold, _integ, ct = _charge_to_phase_gains(c.filt, 1 / c.fref, f)
-            return np.abs((1 + g) / (1 + g * hold / ct)) ** 2
-
         run = _in_band_db(ar, sim.fs, sim.phase_err_out, fu / 10, fu / 2)
-        want = _in_band_db(ar, sim.fs, sim.phase_err_out, fu / 10, fu / 2, weight=predicted)
-        assert run > 0.6 and run == pytest.approx(want, abs=0.3), (preset, run, want)
+        assert run == pytest.approx(0.0, abs=0.3), (preset, run)
 
 
-def test_fine_record_jitter_is_not_the_cycle_rate_jitter():
-    """Finding FINEDIV.  The oscillator alone: the fine record's jitter is
-    several times the cycle-rate record's, and none of it is ripple."""
-    for preset, at_least in (("cppll_19p2m_4p8g", 4.0), ("sspll_19p2m_4p8g", 8.0)):
+def test_fine_run_is_the_same_loop():
+    """What finding FINEDIV was: with fine_oversample > 1 the record
+    integrated every sub-sample of the frequency while the divider edge and
+    the sampled phase advanced on the last one alone -- two different phases,
+    drifting apart: 81.6 -> 487.3 fs on the CPPLL and 56.1 -> 856.6 fs on the
+    SSPLL at 4x, oscillator only.  One frequency now serves both."""
+    for preset in ("cppll_19p2m_4p8g", "sspll_19p2m_4p8g"):
         ov = _OSC_ONLY[preset]
-        coarse = fd.build(preset, ov).simulate(100_000, seed=2).jitter_fs
-        fine = fd.build(preset, ov).simulate(100_000, seed=2, fine_oversample=4).jitter_fs
+        coarse = fd.build(preset, ov).simulate(100_000, seed=2)
+        fine = fd.build(preset, ov).simulate(100_000, seed=2, fine_oversample=4)
         quiet = fd.build(preset, ov).simulate(100_000, seed=2, fine_oversample=4,
                                               noise=False).jitter_fs
-        assert fine > at_least * coarse and quiet < 1.0, (preset, coarse, fine, quiet)
+        to_fs = 1e15 / (2 * np.pi * coarse.f0)
+        gap = np.std(coarse.phase_err_out[25_000:] - fine.phase_err_out[25_000:]) * to_fs
+        assert gap < 0.2 and quiet < 1.0, (preset, gap, quiet)
+        assert 0.93 < fine.jitter_fs / coarse.jitter_fs < 1.0, preset
+
+
+def test_fine_record_interpolates_the_oscillator_between_edges():
+    """Finding FINEINTERP.  The oscillator alone: the fine record is short
+    of the model by sinc^2(f/fref), the reference-rate record over it by the
+    same factor, and the fine jitter reads 5 % under the cycle-rate one."""
+    preset = "sspll_19p2m_4p8g"
+    pll = fd.build(preset, _OSC_ONLY[preset])
+    fref = pll.cfg.fref
+    ar = pll.analyze(np.logspace(3, np.log10(2 * fref), 2000))
+    coarse = pll.simulate(200_000, seed=1)
+    fine = fd.build(preset, _OSC_ONLY[preset]).simulate(200_000, seed=1, fine_oversample=8)
+
+    def over_model(f, s, at):
+        sel = (f >= 0.9 * at * fref) & (f < 1.1 * at * fref)
+        model = np.interp(f[sel], ar.f, ar.pn_breakdown["total"])
+        return float(10 * np.log10(np.mean(s[sel]) / np.mean(model)))
+
+    from pllsim.core.spectrum import phase_psd
+    fc, sc = phase_psd(coarse.phase_err_out[50_000:], coarse.fs)
+    ff, sf = fine.extra["fine_f_avg"], fine.extra["fine_psd_avg"]
+    for at in (0.25, 0.4, 1.5):
+        droop = 20 * np.log10(abs(np.sinc(at)))
+        assert over_model(ff, sf, at) == pytest.approx(droop, abs=0.5), at
+        if at < 0.5:
+            assert over_model(fc, sc, at) == pytest.approx(-droop, abs=0.4), at
+    assert fine.jitter_fs / coarse.jitter_fs == pytest.approx(0.95, abs=0.02)
 
 
 def test_tracking_switches_are_read_through_their_error():
@@ -782,7 +822,7 @@ def test_summary_counts():
     assert s == {"fields": 272, "passes": 182, "conditional": 44, "single-domain": 29,
                  "refused": 15, "finding": 0, "skipped": 2, "unused": 11}
     assert s["fields"] == sum(v for k, v in s.items() if k not in ("fields", "unused"))
-    assert len(FINDINGS) == 3
+    assert len(FINDINGS) == 1
 
 
 if __name__ == "__main__":      # python -m tests.test_field_dial

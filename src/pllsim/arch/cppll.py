@@ -188,18 +188,26 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
                  cp_p: np.ndarray, has_flicker: bool, cp_flicker: np.ndarray,
                  lf_x: np.ndarray, lf_ad: np.ndarray, lf_b: np.ndarray, lf_w: np.ndarray,
                  lf_v: np.ndarray, lf_vinv: np.ndarray, lf_vinv_b: np.ndarray,
+                 lf_cm: np.ndarray,
                  lf_tmp: np.ndarray, lf_xe: np.ndarray, lf_xe0: np.ndarray,
                  has_det: bool, det_st: np.ndarray, det_window: float, det_count: int,
                  det_down: int, det_trace: np.ndarray,
                  m_os: int, fine: np.ndarray, f_sub: np.ndarray, seg_amp: np.ndarray,
-                 seg_dur: np.ndarray, vs: np.ndarray,
+                 seg_dur: np.ndarray, vs: np.ndarray, vm: np.ndarray,
                  phase_err: np.ndarray, freq_out: np.ndarray, vctrl_rec: np.ndarray
                  ) -> tuple[int, int, int, int]:
     """The reference-edge loop, one iteration per cycle: MASH residue and DTC,
     PFD, charge pump into the filter, VCO, divider edge.  Returns (cycle
     slips, PFD out-of-range cycles, LUT snapshots taken, normal draws
     consumed).  Block state lives in the arrays passed in; the caller copies
-    it back into the block objects."""
+    it back into the block objects.
+
+    ``fm`` is the oscillator's MEAN frequency over the period the filter has
+    just been stepped through -- it integrates its control voltage, so that
+    is what times the divider edge, what the record advances by and what
+    freq_out reports.  (The value the period happens to end on is the trough
+    of the ripple the pump leaves on C2: during pull-in it sits megahertz
+    below the frequency the output is actually running at.)"""
     icp = cp_p[CP_ICP]
     mm_pct = cp_p[CP_MM]
     mm_slope = cp_p[CP_MM_SLOPE]
@@ -223,7 +231,7 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
     n_oor = 0
     n_snap = 0
     zi = 0
-    fv = osc_freq(lf_x[nlf - 1], band, v_sup[0], 0.0, pushing, f0, gain, nl1, nl2,
+    fm = osc_freq(lf_x[nlf - 1], band, v_sup[0], 0.0, pushing, f0, gain, nl1, nl2,
                   band_step, n_bands, v_lo, v_hi)
 
     for n in range(n_cycles):
@@ -271,9 +279,9 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
             dq = cp_charge_det(dt_eff, v, icp, mm_pct, mm_slope, v_ref, t_reset,
                                dead_zone, leak_a, leak_slope, tref) + dq_noise
             t_on = min(abs(dt_eff) + t_reset, 0.9 * tref)
-            lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b, dq / t_on, t_on,
-                     tref, lf_tmp, lf_xe)
-            fv = max(osc_freq(lf_x[nlf - 1], band, v_sup[n], f_pull[n], pushing, f0,
+            v_mean = lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b, lf_cm,
+                              dq / t_on, t_on, tref, lf_tmp, lf_xe)
+            fm = max(osc_freq(v_mean, band, v_sup[n], f_pull[n], pushing, f0,
                               gain, nl1, nl2, band_step, n_bands, v_lo, v_hi), f_floor)
         else:
             # drive the filter with the actual CP current waveform instead
@@ -283,12 +291,16 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
                                dead_zone, seg_amp, seg_dur)
             i_bias = leak_a + leak_slope * (v - v_ref)
             lf_drive_fine(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b, tref, seg_amp, seg_dur,
-                          nseg, m_os, i_bias, dq_noise, vs, lf_xe0, lf_xe)
+                          nseg, m_os, i_bias, dq_noise, vs, vm, lf_xe0, lf_xe)
+            # each sub-interval at the mean of its own control voltage; the
+            # divider edge is timed by their mean, which is what the record
+            # below sums to
+            fm = 0.0
             for k in range(m_os):
-                f_sub[k] = max(osc_freq(vs[k], band, v_sup[n], f_pull[n], pushing, f0,
+                f_sub[k] = max(osc_freq(vm[k], band, v_sup[n], f_pull[n], pushing, f0,
                                         gain, nl1, nl2, band_step, n_bands, v_lo, v_hi),
                                f_floor)
-            fv = f_sub[m_os - 1]
+                fm += f_sub[k] / m_os
 
         if has_cal and has_dtc:
             # under-delayed reference (gain_corr low) makes dt correlate
@@ -303,28 +315,28 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
 
         if has_mash:
             n_next = float(n_int + mash_step(mash_order, mash_bits, mash_st, frac_word))
-        # divider edge advance: N cycles of the VCO at current freq,
-        # oscillator accumulated phase noise shifts the edge
+        # divider edge advance: N cycles of the VCO at the period's mean
+        # frequency, oscillator accumulated phase noise shifts the edge
         d_osc = osc_noise[n] - prev_osc_phi
         prev_osc_phi = osc_noise[n]
-        t_div += n_next / fv - d_osc / (TWOPI * fv)
+        t_div += n_next / fm - d_osc / (TWOPI * fm)
 
         # output phase deviation = integrated frequency error + osc noise
         # (the divider-edge wobble from the DSM is NOT output phase — the
         # loop lowpasses it; the VCO only sees it through vctrl)
         if m_os == 1:
-            phi_out += TWOPI * (fv - fout) * tref + d_osc
+            phi_out += TWOPI * (fm - fout) * tref + d_osc
         else:
-            # integrate the sub-samples instead of holding the end-of-
-            # period frequency across the whole period; the oscillator's
-            # own phase step is spread evenly over the M sub-intervals
+            # the same integral, resolved inside the period; the
+            # oscillator's own phase step is spread evenly over the M
+            # sub-intervals
             cs = 0.0
             for k in range(m_os):
                 cs += TWOPI * (f_sub[k] - fout) * sub + d_osc / m_os
                 fine[n * m_os + k] = phi_out + cs
             phi_out = fine[(n + 1) * m_os - 1]
         phase_err[n] = phi_out
-        freq_out[n] = fv
+        freq_out[n] = fm
         vctrl_rec[n] = lf_x[nlf - 1]
     return n_slips, n_oor, n_snap, zi
 
@@ -666,10 +678,11 @@ class CPPLL(PLLBase):
             *lut_args,
             c.cp.params(), cp._flicker is not None,
             cp._flicker if cp._flicker is not None else np.zeros(0),
-            lf.x, lf.ad, lf.b, lf._w, lf._v, lf._vinv, lf._vinv_b, lf._tmp, lf._xe,
-            lf._xe0,
+            lf.x, lf.ad, lf.b, lf._w, lf._v, lf._vinv, lf._vinv_b, lf.cm, lf._tmp,
+            lf._xe, lf._xe0,
             *lockdet_kernel_args(det), det_trace,
             m_os, fine_rec, np.empty(m_os), np.empty(2), np.empty(2), np.empty(m_os),
+            np.empty(m_os),
             phase_err, freq_out, vctrl_rec)
         n_slips, n_oor, n_snap, _ = cppll_kernel(*args)
         if dtc_cal is not None:

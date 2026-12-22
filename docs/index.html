@@ -208,8 +208,8 @@
   G<sub>ol</sub>(z) = K<sub>q</sub>&middot;H<sub>q</sub>(z)&middot;2&pi;K<sub>vco</sub>T&middot;z<sup>−1</sup>/(1−z<sup>−1</sup>)
 </div>
 <p>
-  <span class="en">Because SSPLLs run aggressive UGB/f<sub>ref</sub> ratios (1/16 here), <code>analyze()</code> uses the <b>exact discrete loop</b>: H<sub>q</sub>(z) = C(I−A<sub>d</sub>z<sup>−1</sup>)<sup>−1</sup>A<sub>d</sub>B is derived from the same state-space matrices the simulator steps — model and simulation share one update law by construction. Loop-injected noise images beyond f<sub>ref</sub>/2 are ZOH-attenuated; the continuous VCO keeps E&rarr;1 there (the sampled model's image dips are not physical for it).</span>
-  <span class="zh">由于 SSPLL 运行激进的 UGB/f<sub>ref</sub> 比（此处 1/16），<code>analyze()</code> 使用<b>精确离散环路</b>：H<sub>q</sub>(z) = C(I−A<sub>d</sub>z<sup>−1</sup>)<sup>−1</sup>A<sub>d</sub>B 由仿真器逐拍使用的同一组状态空间矩阵导出——模型与仿真在构造上共享同一更新律。环内注入噪声在 f<sub>ref</sub>/2 以上的镜像按 ZOH 衰减；连续 VCO 在该区域保持 E&rarr;1（采样模型的镜像凹陷对它不物理）。</span>
+  <span class="en">Because SSPLLs run aggressive UGB/f<sub>ref</sub> ratios (1/15 here), <code>analyze()</code> uses the <b>exact discrete loop</b>: H<sub>q</sub>(z) is the transfer from a cycle's charge to the control voltage's <b>mean over that cycle</b> — an oscillator integrates its control voltage, so the mean is what advances the phase — derived from the same state-space matrices the simulator steps, sampling-pulse width included (<code>LoopFilter.charge_mean_tf_z</code>); model and simulation share one update law by construction. Until Dec. 2026 both took the voltage the cycle <i>ended</i> on, C(I−A<sub>d</sub>z<sup>−1</sup>)<sup>−1</sup>A<sub>d</sub>B, which on this preset is 0.67 of the real loop gain: the crossover is at 1.24 MHz, not 0.87. Loop-injected noise images beyond f<sub>ref</sub>/2 are ZOH-attenuated; the continuous VCO keeps E&rarr;1 there (the sampled model's image dips are not physical for it).</span>
+  <span class="zh">由于 SSPLL 运行激进的 UGB/f<sub>ref</sub> 比（此处 1/15），<code>analyze()</code> 使用<b>精确离散环路</b>：H<sub>q</sub>(z) 是从一个周期的电荷到控制电压<b>在该周期内的平均值</b>的传递——振荡器对控制电压积分，推进相位的是平均值——由仿真器逐拍使用的同一组状态空间矩阵导出，含采样脉冲宽度（<code>LoopFilter.charge_mean_tf_z</code>）；模型与仿真在构造上共享同一更新律。2026 年 12 月以前两者取的都是周期<i>结束时</i>的电压 C(I−A<sub>d</sub>z<sup>−1</sup>)<sup>−1</sup>A<sub>d</sub>B，在这个预置上只有真实环路增益的 0.67：穿越频率是 1.24 MHz，不是 0.87。环内注入噪声在 f<sub>ref</sub>/2 以上的镜像按 ZOH 衰减；连续 VCO 在该区域保持 E&rarr;1（采样模型的镜像凹陷对它不物理）。</span>
 </p>
 
 <h3><span class="en">3.2 Example: 19.2 MHz &rarr; 4.8 GHz (ex03)</span><span class="zh">3.2 实例：19.2 MHz &rarr; 4.8 GHz（ex03）</span></h3>
@@ -361,14 +361,14 @@
     <th><span class="en">Dominant source</span><span class="zh">主导噪声源</span></th>
     <th><span class="en">Domain match</span><span class="zh">跨域吻合度</span></th>
   </tr>
-  <tr><td>CPPLL int-N</td><td>19.2M &rarr; 4.8G</td><td>258 / 235 fs</td>
-      <td><span class="en">divider+ref (&times;N&sup2;)</span><span class="zh">分频器+参考（&times;N&sup2;）</span></td><td>&le;1.2 dB</td></tr>
-  <tr><td>CPPLL frac-N+DTC</td><td>38.4M &rarr; 6.0001G</td><td>180 / 164 fs</td>
-      <td><span class="en">divider+DTC quant.</span><span class="zh">分频器+DTC 量化</span></td><td>&le;2.5 dB</td></tr>
-  <tr><td>SSPLL+FLL</td><td>19.2M &rarr; 4.8G</td><td>152 / 135 fs</td>
-      <td><span class="en">reference (&times;N, irreducible)</span><span class="zh">参考（&times;N，不可避免）</span></td><td>&le;2.5 dB</td></tr>
-  <tr><td>SPLL</td><td>100M &rarr; 8G</td><td>201 / 195 fs</td>
-      <td><span class="en">sampler kT/C (&times;N)</span><span class="zh">采样器 kT/C（&times;N）</span></td><td>&le;2 dB</td></tr>
+  <tr><td>CPPLL int-N</td><td>19.2M &rarr; 4.8G</td><td>257 / 257 fs</td>
+      <td><span class="en">divider+ref (&times;N&sup2;)</span><span class="zh">分频器+参考（&times;N&sup2;）</span></td><td>&le;0.8 dB</td></tr>
+  <tr><td>CPPLL frac-N+DTC</td><td>38.4M &rarr; 6.0001G</td><td>179 / 177 fs</td>
+      <td><span class="en">divider+DTC quant.</span><span class="zh">分频器+DTC 量化</span></td><td>&le;0.6 dB</td></tr>
+  <tr><td>SSPLL+FLL</td><td>19.2M &rarr; 4.8G</td><td>168 / 167 fs</td>
+      <td><span class="en">reference (&times;N, irreducible)</span><span class="zh">参考（&times;N，不可避免）</span></td><td>&le;0.5 dB</td></tr>
+  <tr><td>SPLL</td><td>100M &rarr; 8G</td><td>208 / 207 fs</td>
+      <td><span class="en">sampler kT/C (&times;N)</span><span class="zh">采样器 kT/C（&times;N）</span></td><td>&le;0.4 dB</td></tr>
   <tr><td>ADPLL TDC</td><td>100M &rarr; 10.0503G</td><td>129 / 106 fs</td><td>DCO</td><td><b>&le;0.5 dB</b></td></tr>
   <tr><td>ADPLL BBPD</td><td>100M &rarr; 10.0503G</td><td>138 / 119 fs</td>
       <td><span class="en">ref + BBPD quant.</span><span class="zh">参考 + BBPD 量化</span></td>
@@ -378,9 +378,9 @@
   <tr><td>MDLL</td><td>150M &rarr; 2.4G</td><td>—</td>
       <td><span class="en">ring oscillator (edge-replaced)</span><span class="zh">环形振荡器（边沿替换）</span></td>
       <td><span class="en">&le;3.5 dB (1-ZOH approximation; fine record is an unaveraged periodogram)</span><span class="zh">&le;3.5 dB（1-ZOH 近似；fine 记录为未平均周期图）</span></td></tr>
-  <tr><td>SSPLL frac-N+DTC</td><td>19.2M &rarr; 4.806G</td><td>144 / 127 fs</td>
+  <tr><td>SSPLL frac-N+DTC</td><td>19.2M &rarr; 4.806G</td><td>172 / 170 fs</td>
       <td><span class="en">reference (&times;N)</span><span class="zh">参考（&times;N）</span></td>
-      <td><span class="en">&le;1.3 dB with the gain LMS on (same band; both domains take the gain error as removed). With no LMS and the 1% error left in: &minus;6.7 dB in band, 272 / 142 fs — frac=0.2503 is near-rational, what the error leaves is tonal at f<sub>ref</sub>/4 harmonics, and the white budget over-counts in-band. Pinned, re-measured every push. Until Dec. 2026 this row read 272 / 127 fs: a model with the residual against a run without it</span><span class="zh">增益 LMS 开启时 &le;1.3 dB（同一积分带；两个域都把增益误差视为已消除）。去掉 LMS、保留 1% 误差：带内 &minus;6.7 dB，272 / 142 fs — frac=0.2503 接近有理数，误差留下的残余集中在 f<sub>ref</sub>/4 谐波，白噪声预算高估带内。已入 gap 登记表，每次 push 复测。2026 年 12 月以前这一行是 272 / 127 fs：带残余的模型对不带残余的仿真</span></td></tr>
+      <td><span class="en">&le;0.5 dB with the gain LMS on (same band; both domains take the gain error as removed). With no LMS and the 1% error left in: &minus;6.3 dB in band, 326 / 169 fs — frac=0.2503 is near-rational, what the error leaves is tonal at f<sub>ref</sub>/4 harmonics, and the white budget over-counts in-band. Pinned, re-measured every push. Until Dec. 2026 this row read 272 / 127 fs: a model with the residual against a run without it</span><span class="zh">增益 LMS 开启时 &le;0.5 dB（同一积分带；两个域都把增益误差视为已消除）。去掉 LMS、保留 1% 误差：带内 &minus;6.3 dB，326 / 169 fs — frac=0.2503 接近有理数，误差留下的残余集中在 f<sub>ref</sub>/4 谐波，白噪声预算高估带内。已入 gap 登记表，每次 push 复测。2026 年 12 月以前这一行是 272 / 127 fs：带残余的模型对不带残余的仿真</span></td></tr>
 </table>
 <p>
   <span class="en">These bounds hold at the stock operating points.  Away from
@@ -470,7 +470,7 @@
 <h2 id="repro"><span class="num">10</span><span class="en">Reproducing everything</span><span class="zh">复现方法</span></h2>
 <pre><code>pip install -e .            # numpy, scipy, matplotlib
 pip install -e .[fast]      # + numba: the time-domain loops compile, 10-50x faster
-pytest tests/               # 1497 tests: closed-form math + architecture regressions
+pytest tests/               # 1617 tests: closed-form math + architecture regressions
 python examples/ex01_cppll_intn_19p2m_4p8g.py     # each ex writes plots to examples/out/
 python examples/ex02_cppll_fracn_dtc_38p4m_6g.py
 python examples/ex03_sspll_19p2m_4p8g.py
@@ -546,8 +546,8 @@ plot_pn_breakdown(ar, sim, save="pn.png")</code></pre>
 
 <h3><span class="en">11.4 Literature benchmarks: four JSSC papers (ex10, ex14)</span><span class="zh">11.4 文献对标：四篇 JSSC（ex10、ex14）</span></h3>
 <p>
-  <span class="en">The credibility check. Published measurements of the landmark 55.25 MHz &rarr; 2.21 GHz sub-sampling PLL (in-band −126 dBc/Hz, 0.15 ps rms over 10 kHz–100 MHz, companion chip BW = f<sub>ref</sub>/20) are used as targets; sampler and filter values are technology-plausible assumptions (not published), and the filter is synthesized by <code>design_sspll_filter</code>. The model lands at −126.8 dBc/Hz and 0.124–0.141 ps. The same reference/VCO in a classic CPPLL at comparable PD-path current: −106.8 dBc/Hz and 0.40 ps — the paper's central claim (no N&sup2; on PD/CP noise) reproduced quantitatively as a ~19 dB in-band gap.</span>
-  <span class="zh">可信度背书。以里程碑式的 55.25 MHz &rarr; 2.21 GHz 亚采样 PLL 的发表实测为目标（带内 −126 dBc/Hz，10 kHz–100 MHz 积分 0.15 ps rms，姊妹芯片 BW = f<sub>ref</sub>/20）；采样器与滤波器取工艺合理假设值（论文未完整公开），滤波器由 <code>design_sspll_filter</code> 综合。模型落在 −126.8 dBc/Hz 与 0.124–0.141 ps。相同参考/VCO 放进同等 PD 路径电流的经典 CPPLL：−106.8 dBc/Hz、0.40 ps——论文的核心论点（PD/CP 噪声无 N&sup2; 惩罚）以约 19 dB 带内差距被定量重现。</span>
+  <span class="en">The credibility check. Published measurements of the landmark 55.25 MHz &rarr; 2.21 GHz sub-sampling PLL (in-band −126 dBc/Hz, 0.15 ps rms over 10 kHz–100 MHz, companion chip BW = f<sub>ref</sub>/20) are used as targets; sampler and filter values are technology-plausible assumptions (not published), and the filter is synthesized by <code>design_sspll_filter</code>. The model lands at −126.9 dBc/Hz and 0.137–0.140 ps. The same reference/VCO in a classic CPPLL at comparable PD-path current: −106.8 dBc/Hz and 0.40 ps — the paper's central claim (no N&sup2; on PD/CP noise) reproduced quantitatively as a ~19 dB in-band gap.</span>
+  <span class="zh">可信度背书。以里程碑式的 55.25 MHz &rarr; 2.21 GHz 亚采样 PLL 的发表实测为目标（带内 −126 dBc/Hz，10 kHz–100 MHz 积分 0.15 ps rms，姊妹芯片 BW = f<sub>ref</sub>/20）；采样器与滤波器取工艺合理假设值（论文未完整公开），滤波器由 <code>design_sspll_filter</code> 综合。模型落在 −126.9 dBc/Hz 与 0.137–0.140 ps。相同参考/VCO 放进同等 PD 路径电流的经典 CPPLL：−106.8 dBc/Hz、0.40 ps——论文的核心论点（PD/CP 噪声无 N&sup2; 惩罚）以约 19 dB 带内差距被定量重现。</span>
 </p>
 <figure>
   <img src="img/ex10_benchmark_gao.png" alt="Gao benchmark">
@@ -565,12 +565,12 @@ plot_pn_breakdown(ar, sim, save="pn.png")</code></pre>
       <th><span class="en">Published [fs]</span><span class="zh">发表值 [fs]</span></th>
       <th><span class="en">Linear model [fs]</span><span class="zh">线性模型 [fs]</span></th>
       <th><span class="en">Time domain [fs]</span><span class="zh">时域 [fs]</span></th></tr>
-  <tr><td><span class="en">Gao'09 SSPLL, 2.21 GHz integer-N (10 k–100 M)</span><span class="zh">Gao'09 SSPLL，2.21 GHz 整数N（10 k–100 M）</span></td><td>150</td><td>141</td><td>124</td></tr>
+  <tr><td><span class="en">Gao'09 SSPLL, 2.21 GHz integer-N (10 k–100 M)</span><span class="zh">Gao'09 SSPLL，2.21 GHz 整数N（10 k–100 M）</span></td><td>150</td><td>140</td><td>137</td></tr>
   <tr><td><span class="en">Dartizio'23 DTC-BB digital PLL, 9.25 GHz frac-N</span><span class="zh">Dartizio'23 DTC-BB 数字 PLL，9.25 GHz 小数N</span></td><td>77</td><td>59</td><td><b>76</b></td></tr>
-  <tr><td><span class="en">Markuli&cacute;'16 SSPLL, 10.24 GHz integer-N</span><span class="zh">Markuli&cacute;'16 SSPLL，10.24 GHz 整数N</span></td><td>176</td><td>165</td><td>154</td></tr>
-  <tr><td><span class="en">Markuli&cacute;'16 SSPLL, 10.24 GHz fractional-N</span><span class="zh">Markuli&cacute;'16 SSPLL，10.24 GHz 小数N</span></td><td>198 (worst)</td><td>166</td><td>155</td></tr>
-  <tr><td><span class="en">Wu'19 sampling PLL, 6.25 GHz frac-N (10 k–10 M)</span><span class="zh">Wu'19 采样 PLL，6.25 GHz 小数N（10 k–10 M）</span></td><td>75</td><td>79</td><td>82</td></tr>
-  <tr><td><span class="en">Da Dalt'03 charge-pump PLL, 2.488 GHz integer-N (anchor: L(1 MHz) −115 dBc/Hz, model −115.1; 12 k–20 M)</span><span class="zh">Da Dalt'03 电荷泵 PLL，2.488 GHz 整数N（锚点：L(1 MHz) −115 dBc/Hz，模型 −115.1；12 k–20 M）</span></td><td>860 (band n/a)</td><td>256</td><td>254</td></tr>
+  <tr><td><span class="en">Markuli&cacute;'16 SSPLL, 10.24 GHz integer-N</span><span class="zh">Markuli&cacute;'16 SSPLL，10.24 GHz 整数N</span></td><td>176</td><td>166</td><td>165</td></tr>
+  <tr><td><span class="en">Markuli&cacute;'16 SSPLL, 10.24 GHz fractional-N</span><span class="zh">Markuli&cacute;'16 SSPLL，10.24 GHz 小数N</span></td><td>198 (worst)</td><td>167</td><td>167</td></tr>
+  <tr><td><span class="en">Wu'19 sampling PLL, 6.25 GHz frac-N (10 k–10 M)</span><span class="zh">Wu'19 采样 PLL，6.25 GHz 小数N（10 k–10 M）</span></td><td>75</td><td>79</td><td>79</td></tr>
+  <tr><td><span class="en">Da Dalt'03 charge-pump PLL, 2.488 GHz integer-N (anchor: L(1 MHz) −115 dBc/Hz, model −115.1; 12 k–20 M)</span><span class="zh">Da Dalt'03 电荷泵 PLL，2.488 GHz 整数N（锚点：L(1 MHz) −115 dBc/Hz，模型 −115.1；12 k–20 M）</span></td><td>860 (band n/a)</td><td>256</td><td>256</td></tr>
   <tr><td><span class="en">Helal'09 pulse-injection-locked clock multiplier, 3.2 GHz ×64 (1 k–20 M)</span><span class="zh">Helal'09 脉冲注入锁定时钟倍频器，3.2 GHz ×64（1 k–20 M）</span></td><td>130</td><td>83</td><td><b>130</b></td></tr>
   <tr><td><span class="en">Elshazly'13 digital MDLL, 1.5 GHz ×4 (1 k–100 M)</span><span class="zh">Elshazly'13 数字 MDLL，1.5 GHz ×4（1 k–100 M）</span></td><td>400</td><td>541</td><td><b>412</b></td></tr>
 </table>
@@ -584,8 +584,8 @@ plot_pn_breakdown(ar, sim, save="pn.png")</code></pre>
 <figure>
   <img src="img/ex14_wu19.png" alt="Wu 2019 benchmark">
   <figcaption>
-    <span class="en">Wu'19 class fractional sampling PLL (new <code>spll_frac</code>): reference-referred PD noise &times;N, DTC on the divided edge, background LMS gain cal — 79/82 fs over the paper's 10 kHz–10 MHz band vs 75 fs published.</span>
-    <span class="zh">Wu'19 类小数采样 PLL（新增 <code>spll_frac</code>）：参考基准 PD 噪声 &times;N、DTC 作用于分频沿、后台 LMS 增益校准——论文 10 kHz–10 MHz 积分带上 79/82 fs，发表值 75 fs。</span>
+    <span class="en">Wu'19 class fractional sampling PLL (new <code>spll_frac</code>): reference-referred PD noise &times;N, DTC on the divided edge, background LMS gain cal — 79/79 fs over the paper's 10 kHz–10 MHz band vs 75 fs published.</span>
+    <span class="zh">Wu'19 类小数采样 PLL（新增 <code>spll_frac</code>）：参考基准 PD 噪声 &times;N、DTC 作用于分频沿、后台 LMS 增益校准——论文 10 kHz–10 MHz 积分带上 79/79 fs，发表值 75 fs。</span>
   </figcaption>
 </figure>
 
@@ -672,8 +672,8 @@ plot_pn_breakdown(ar, sim, save="pn.png")</code></pre>
 
 <h3><span class="en">11.12 Channel-hop settling and the FLL hand-off bound (ex19)</span><span class="zh">11.12 跳频建立时间与 FLL 交接边界（ex19）</span></h3>
 <p>
-  <span class="en"><code>pllsim.settling</code> measures a retune as acquisition from the previous channel's operating point and extracts frequency pull-in (counter-style detector, tolerance floored at the loop's own settled wander) and phase settling (last excursion beyond 50 mrad), plus the FLL segment.  The ADPLL retunes in ~9 &micro;s — no FLL slew segment; sampling loops are FLL-dominated at hundreds of &micro;s, linear in hop size (a charge budget: &Delta;V = hop/K<sub>vco</sub> on C1 at i<sub>fll</sub>).  The analysis surfaced a design rule now enforced as <code>fll_stability()</code>: the bang-bang FLL decides once per measurement window, so beyond i<sub>fll,max</sub> = f<sub>release</sub>&middot;f<sub>ref</sub>&middot;C1/(2&middot;K<sub>vco</sub>&middot;W) its limit-cycle amplitude exceeds the release band and it oscillates around zero <em>forever</em> without handing off — more current is NOT faster.  Three presets sat on the bound and now carry 1.4–1.9&times; margin.  A 20-seed population shows settling is a yield quantity: spec the p95, not the mean.</span>
-  <span class="zh"><code>pllsim.settling</code> 把重调谐当作"从上一通道工作点起捕获"来测量：频率牵引（计数器式检测，容差以环路自身稳态频率抖动为底）与相位建立（最后一次超出 50 mrad），并给出 FLL 段时长。ADPLL 约 9 &micro;s 完成重调——没有 FLL 段；采样类环路被 FLL 段主导在数百 &micro;s，且与跳频量线性（电荷预算：C1 上 &Delta;V = hop/K<sub>vco</sub>，电流 i<sub>fll</sub>）。分析暴露出一条设计规则并固化为 <code>fll_stability()</code>：bang-bang FLL 每测量窗口只判决一次，超过 i<sub>fll,max</sub> = f<sub>release</sub>&middot;f<sub>ref</sub>&middot;C1/(2&middot;K<sub>vco</sub>&middot;W) 后极限环幅度超出释放带，围绕零点<em>永远</em>振荡、永不交接给鉴相器——电流更大不等于更快。三个 preset 原本压在边界上，现已留 1.4–1.9&times; 裕量。20 种子分布说明建立时间是良率量：按 p95 而不是均值定指标。</span>
+  <span class="en"><code>pllsim.settling</code> measures a retune as acquisition from the previous channel's operating point and extracts frequency pull-in (counter-style detector, tolerance floored at the loop's own settled wander) and phase settling (last excursion beyond 50 mrad), plus the FLL segment.  The ADPLL retunes in ~9 &micro;s — no FLL slew segment; sampling loops are FLL-dominated at hundreds of &micro;s, linear in hop size (a charge budget: &Delta;V = hop/K<sub>vco</sub> on C1 at i<sub>fll</sub>).  The analysis surfaced a design rule now enforced as <code>fll_stability()</code>: the bang-bang FLL decides once per measurement window, so beyond i<sub>fll,max</sub> = f<sub>release</sub>&middot;f<sub>ref</sub>&middot;C1/(2&middot;K<sub>vco</sub>&middot;W) its limit-cycle amplitude exceeds the release band and it oscillates around zero <em>forever</em> without handing off — more current is NOT faster.  Three presets sat on the bound and were moved off it.  A second bound joined it in Dec. 2026, when the engines began integrating the control voltage: the FLL current also steps the frequency by K<sub>vco</sub>&middot;i<sub>fll</sub>&middot;R2 through the filter resistor, and inside the release band the taper answers each reading with that step scaled by reading/f<sub>release</sub> — so it converges only while K<sub>vco</sub>&middot;i<sub>fll</sub>&middot;R2 &lt; f<sub>release</sub>.  It is the tighter bound on all four stock sampling presets, which now carry 1.1–1.25&times; margin against it (2.3–3.9&times; against the slew); <code>fll_stability()</code> reports both.  A 20-seed population shows settling is a yield quantity: spec the p95, not the mean.</span>
+  <span class="zh"><code>pllsim.settling</code> 把重调谐当作"从上一通道工作点起捕获"来测量：频率牵引（计数器式检测，容差以环路自身稳态频率抖动为底）与相位建立（最后一次超出 50 mrad），并给出 FLL 段时长。ADPLL 约 9 &micro;s 完成重调——没有 FLL 段；采样类环路被 FLL 段主导在数百 &micro;s，且与跳频量线性（电荷预算：C1 上 &Delta;V = hop/K<sub>vco</sub>，电流 i<sub>fll</sub>）。分析暴露出一条设计规则并固化为 <code>fll_stability()</code>：bang-bang FLL 每测量窗口只判决一次，超过 i<sub>fll,max</sub> = f<sub>release</sub>&middot;f<sub>ref</sub>&middot;C1/(2&middot;K<sub>vco</sub>&middot;W) 后极限环幅度超出释放带，围绕零点<em>永远</em>振荡、永不交接给鉴相器——电流更大不等于更快。三个 preset 原本压在边界上，已移开。2026 年 12 月引擎改为对控制电压积分后多出第二个界：FLL 电流还会经滤波电阻把频率抬一个台阶 K<sub>vco</sub>&middot;i<sub>fll</sub>&middot;R2，在释放带内比例收敛对每次读数回一个按 读数/f<sub>release</sub> 缩放的台阶——只有 K<sub>vco</sub>&middot;i<sub>fll</sub>&middot;R2 &lt; f<sub>release</sub> 才收敛。四个 stock 采样环预置上它都是更紧的那个界，现留 1.1–1.25&times; 裕量（对摆率界为 2.3–3.9&times;）；<code>fll_stability()</code> 两个都给出。20 种子分布说明建立时间是良率量：按 p95 而不是均值定指标。</span>
 </p>
 <figure>
   <img src="img/ex19_hop_settling.png" alt="hop settling">

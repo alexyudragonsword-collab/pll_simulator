@@ -370,6 +370,7 @@ def _hop_check(preset: str) -> dict | None:
         return None
     st = fll_stability(pll)
     return {"slew_khz_per_window": st["slew_per_window_hz"] / 1e3,
+            "step_khz": st["step_hz"] / 1e3,
             "i_fll_max_ua": st["i_fll_max_a"] * 1e6,
             "margin": st["margin"], "ok": bool(st["margin"] > 1.0)}
 
@@ -551,7 +552,8 @@ def _synth_sspll(amp_v: float, gm_s: float, pulse_s: float,
                  kvco_hz_v: float, ugb_hz: float, pm_deg: float,
                  fref_hz: float) -> dict:
     return _filt_dict(design_sspll_filter(amp_v * gm_s * pulse_s, kvco_hz_v,
-                                          ugb_hz, pm_deg, fref_hz))
+                                          ugb_hz, pm_deg, fref_hz,
+                                          pulse_width=pulse_s))
 
 
 def _synth_spll(amp_v: float, gm_s: float, pulse_s: float, n: float,

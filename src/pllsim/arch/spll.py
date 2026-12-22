@@ -22,6 +22,7 @@ from ..blocks.loopfilter import (
     LoopFilter,
     lf_drive_fine,
     lf_pulse,
+    pulse_response,
 )
 from ..blocks.oscillator import OscConfig, Oscillator, osc_freq
 from ..blocks.sampler import (
@@ -154,15 +155,21 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
                 pd_pw: float, pd_sig_q: float, pd_kick_q: float, pd_kick_delay: float,
                 lf_x: np.ndarray, lf_ad: np.ndarray, lf_b: np.ndarray, lf_w: np.ndarray,
                 lf_v: np.ndarray, lf_vinv: np.ndarray, lf_vinv_b: np.ndarray,
+                lf_cm: np.ndarray,
                 lf_tmp: np.ndarray, lf_xe: np.ndarray, lf_xe0: np.ndarray,
                 m_os: int, fine: np.ndarray, f_sub: np.ndarray, seg_amp: np.ndarray,
-                seg_dur: np.ndarray, vs_sub: np.ndarray,
+                seg_dur: np.ndarray, vs_sub: np.ndarray, vm_sub: np.ndarray,
                 phase_err: np.ndarray, freq_out: np.ndarray, vctrl_rec: np.ndarray,
                 fll_state: np.ndarray) -> int:
     """The reference-sampling loop, one reference cycle per iteration: the
     (DTC-delayed) divided edge samples the reference sine, FLL or sampler
     charge into the filter, VCO, divider edge.  Returns the normal draws
-    consumed."""
+    consumed.
+
+    ``fm`` is the oscillator's MEAN frequency over the period the filter has
+    just been stepped through -- it integrates its control voltage, so that
+    is what times the divider edge, what the record advances by and what
+    freq_out reports."""
     nlf = lf_x.shape[0]
     sub = tref / m_os
     prev_on = 0.0
@@ -171,7 +178,7 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
     gain_corr = 1.0
     gain_err = dtc_gain_error
     zi = 0
-    fv = osc_freq(lf_x[nlf - 1], band, v_sup[0], f_pull[0], pushing, f0, gain, nl1, nl2,
+    fm = osc_freq(lf_x[nlf - 1], band, v_sup[0], f_pull[0], pushing, f0, gain, nl1, nl2,
                   band_step, n_bands, v_lo, v_hi)
 
     for nn in range(n_cycles):
@@ -181,7 +188,7 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
         dq = 0.0
         engaged = False
         if has_fll:
-            dq += fll_step(fll_st, fv / fref, fll_n_target, fll_fref, fll_window,
+            dq += fll_step(fll_st, fm / fref, fll_n_target, fll_fref, fll_window,
                            fll_engage, fll_release, fll_i, fll_hyst)
             engaged = fll_st[FLL_STATE] == FLL_ACQ
         residual_ui = 0.0
@@ -223,28 +230,32 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
         if has_cal:
             cal_trace[nn] = cal_st[CAL_VALUE]
         if m_os == 1:
-            lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b,
-                     dq / max(pd_pw, 1e-12), pd_pw, tref, lf_tmp, lf_xe)
-            fv = max(osc_freq(lf_x[nlf - 1], band, v_sup[nn], f_pull[nn], pushing, f0,
+            v_mean = lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b, lf_cm,
+                              dq / max(pd_pw, 1e-12), pd_pw, tref, lf_tmp, lf_xe)
+            fm = max(osc_freq(v_mean, band, v_sup[nn], f_pull[nn], pushing, f0,
                               gain, nl1, nl2, band_step, n_bands, v_lo, v_hi), f_floor)
         else:
             # kickback and gm pulse land at different instants; that
             # separation is the reference-spur mechanism here
             nseg = pd_segments(dq, pd_kick_q, pd_kick_delay, pd_pw, seg_amp, seg_dur)
             lf_drive_fine(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b, tref, seg_amp, seg_dur,
-                          nseg, m_os, 0.0, 0.0, vs_sub, lf_xe0, lf_xe)
+                          nseg, m_os, 0.0, 0.0, vs_sub, vm_sub, lf_xe0, lf_xe)
+            # each sub-interval at the mean of its own control voltage; the
+            # divider edge is timed by their mean, which is what the record
+            # below sums to
+            fm = 0.0
             for k in range(m_os):
-                f_sub[k] = max(osc_freq(vs_sub[k], band, v_sup[nn], f_pull[nn], pushing,
+                f_sub[k] = max(osc_freq(vm_sub[k], band, v_sup[nn], f_pull[nn], pushing,
                                         f0, gain, nl1, nl2, band_step, n_bands, v_lo,
                                         v_hi), f_floor)
-            fv = f_sub[m_os - 1]
+                fm += f_sub[k] / m_os
 
         n_next = n_nom
         if has_mash:
             n_next = float(n_int + mash_step(mash_order, mash_bits, mash_st, frac_word))
-        t_div += n_next / fv - d_osc / (TWOPI * fv)
+        t_div += n_next / fm - d_osc / (TWOPI * fm)
         if m_os == 1:
-            phi_out += TWOPI * (fv - fout) * tref + d_osc
+            phi_out += TWOPI * (fm - fout) * tref + d_osc
         else:
             cs = 0.0
             for k in range(m_os):
@@ -252,7 +263,7 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
                 fine[nn * m_os + k] = phi_out + cs
             phi_out = fine[(nn + 1) * m_os - 1]
         phase_err[nn] = phi_out
-        freq_out[nn] = fv
+        freq_out[nn] = fm
         vctrl_rec[nn] = lf_x[nlf - 1]
         fll_state[nn] = 1.0 if engaged else 0.0
     return zi
@@ -277,7 +288,11 @@ class SPLL(PLLBase):
         vco_int = FreqResponse.integrator(f, TWOPI * kvco)
         # K_pd referred to REFERENCE phase: A [V/rad@fref]; divider closes /N
         k_cp = s.amp_v * s.gm * duty
-        gol = z * vco_int * k_cp * (1.0 / n)
+        # the charge arrives over the gm pulse, on average half a pulse width
+        # after the sample: pulse_width sets the loop's timing as well as its
+        # gain.  Everything that enters at the detector sees it through h.
+        pulse = FreqResponse(f, pulse_response(f, s.pulse_width))
+        gol = z * pulse * vco_int * k_cp * (1.0 / n)
         h = gol.feedback()
         err = 1.0 / (1.0 + gol)
 
@@ -474,9 +489,10 @@ class SPLL(PLLBase):
             float(c.sampler.ktc_sigma_v), float(c.sampler.gm),
             float(c.sampler.pulse_width), float(c.sampler.charge_sigma()),
             float(c.sampler.kick_q_c), float(c.sampler.kick_delay_s),
-            lf.x, lf.ad, lf.b, lf._w, lf._v, lf._vinv, lf._vinv_b, lf._tmp, lf._xe,
-            lf._xe0,
+            lf.x, lf.ad, lf.b, lf._w, lf._v, lf._vinv, lf._vinv_b, lf.cm, lf._tmp,
+            lf._xe, lf._xe0,
             m_os, fine_rec, np.empty(m_os), np.empty(3), np.empty(3), np.empty(m_os),
+            np.empty(m_os),
             phase_err, freq_out, vctrl_rec, fll_state)
         spll_kernel(*args)
         if dtc_cal is not None:

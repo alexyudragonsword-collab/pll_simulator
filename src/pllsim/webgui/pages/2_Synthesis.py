@@ -61,7 +61,8 @@ with tab_ss:
     pm2 = float(st.text_input("PM [deg]", "60", key="ss_pm"))
     if st.button("Synthesize", key="ss"):
         try:
-            filt = design_sspll_filter(amp * gm * pw, kvco2, ugb2, pm2, fref2)
+            filt = design_sspll_filter(amp * gm * pw, kvco2, ugb2, pm2, fref2,
+                                       pulse_width=pw)
             st.json({"c1": f"{filt.c1:.4g} F", "r2": f"{filt.r2:.4g} Ohm",
                      "c2": f"{filt.c2:.4g} F", "r3": f"{filt.r3:.4g} Ohm",
                      "c3": f"{filt.c3:.4g} F"})

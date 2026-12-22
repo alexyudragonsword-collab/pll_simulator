@@ -25,7 +25,7 @@ cfg = SPLLConfig(
                           pulse_width=800e-12, pedestal_v=1e-3),
     filt=FilterDesign(c1=330e-12, r2=12e3, c2=2.2e-12, r3=1.5e3, c3=1e-12),
     ref_pn_dbchz=-160.0,
-    fll_i=2e-6, fll_engage=3e6, fll_release=600e3,
+    fll_i=0.5e-6, fll_engage=3e6, fll_release=600e3,
 )
 pll = SPLL(cfg)
 ar = pll.analyze()

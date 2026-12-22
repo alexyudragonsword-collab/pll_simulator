@@ -115,15 +115,19 @@ def test_every_thermal_term_of_a_sampling_loop_follows_its_temperature(name):
 def test_spll_domains_keep_their_ratio_as_temperature_rises():
     """The engine's kT/C draw always followed sampler.temp_k.  With the
     linear source fixed at 290 K the two domains read 207.6 / 196.2 fs at
-    290 K and 246.2 / 370.3 fs at 1160 K; now 394.6 / 370.3."""
+    290 K and 246.2 / 370.3 fs at 1160 K; then 394.6 / 370.3.  With the
+    oscillator integrating the control voltage: 208.0 / 209.0 fs and 395.5 /
+    398.6 fs at 120k cycles."""
     ratio = []
     for t in ("290", "1160"):
         ov = {"sampler.temp_k": t}
         ratio.append(make_pll("spll_100m_8g", ov).analyze().jitter_fs
                      / make_pll("spll_100m_8g", ov).simulate(120_000, seed=1).jitter_fs)
-    # 1.058 and 1.066 measured at 200k cycles; the old model gave 0.665
-    assert ratio[0] == pytest.approx(1.06, abs=0.04)
-    assert ratio[1] == pytest.approx(ratio[0], abs=0.04)
+    # 0.996 and 0.992 here (1.007 and 1.008 at 200k cycles); the old model
+    # gave 0.665 at 1160 K.  Both read 1.06 while the engine held the control
+    # voltage through each period -- that 6 % was the hold
+    assert ratio[0] == pytest.approx(1.0, abs=0.025)
+    assert ratio[1] == pytest.approx(ratio[0], abs=0.025)
 
 
 def test_the_temperature_axis_is_a_deviation_from_nominal():

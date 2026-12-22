@@ -63,7 +63,7 @@ class SimResult:
     f0: float                                      # output carrier [Hz]
     t: np.ndarray                                  # sample times [s]
     phase_err_out: np.ndarray                      # output-referred phase error [rad]
-    freq_out: np.ndarray                           # instantaneous output freq [Hz]
+    freq_out: np.ndarray                           # output frequency over each record period [Hz]
     ctrl: np.ndarray                               # vctrl [V] or OTW [LSB]
     cal_traces: dict[str, np.ndarray] = field(default_factory=dict)
     lock_time_s: float | None = None

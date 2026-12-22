@@ -18,7 +18,7 @@ that are scope rather than backlog).  MIT licensed.
 | Architecture | Frequency domain | Time domain | Example | Jitter class |
 |---|---|---|---|---|
 | Charge-pump PLL (int-N / frac-N + DTC) | s-domain linear phase model | ref-edge event-driven | ex01, ex02 | ~170–260 fs |
-| Sub-sampling PLL (+ FLL, int-N & **frac-N/DTC**) | **exact discrete z-domain** | ref-edge event-driven | ex03, ex08 | ~135–150 fs |
+| Sub-sampling PLL (+ FLL, int-N & **frac-N/DTC**) | **exact discrete z-domain** | ref-edge event-driven | ex03, ex08 | ~140–170 fs |
 | Sampling PLL (reference-sampling, int-N & **frac-N/DTC**) | s-domain | ref-edge event-driven | ex04, ex14 | ~75–200 fs |
 | ADPLL (counter+TDC / DTC+BBPD) | exact z-domain | ref-edge event-driven | ex05 | ~110 fs |
 | Injection-locked clock multiplier (+ FTL, timing cal) | z-domain realignment model | per-cycle recursion (+intra-period spur sampling) | ex06, ex08 | ~115 fs |
@@ -74,7 +74,7 @@ Coverage targets: fref = 19.2–500 MHz, fout up to 12 GHz, integrated jitter
 ```bash
 pip install -e .          # numpy, scipy, matplotlib
 pip install -e .[fast]    # + numba: the time-domain loops compile, 10-50x faster
-pytest tests/             # 1497 tests: closed-form math + architecture behavior
+pytest tests/             # 1617 tests: closed-form math + architecture behavior
 python examples/ex01_cppll_intn_19p2m_4p8g.py   # plots land in examples/out/
 ```
 
@@ -98,8 +98,8 @@ pllsim config sspll_19p2m_4p8g --set fll_i=1u --out my.pllsim.json   # then --co
 **Speed.**  Every time-domain loop is a *kernel* (`core/jit.py`): with the
 `[fast]` extra installed, numba compiles it on first use and caches the
 machine code; without it the very same function runs as Python, so there is
-no second implementation.  Measured on 40k cycles: 12–40× on the
-once-per-edge loops, ~50× with `fine_oversample=64`, 4–7× where the FFT
+no second implementation.  Measured on 40k cycles: 15–33× on the
+once-per-edge loops, ~70× with `fine_oversample=64`, 3–6× where the FFT
 post-processing already dominated (ILCM, MDLL, the counter ADPLL).  The
 two paths are held bit-identical for every preset by `tests/test_kernels.py`;
 `PLLSIM_JIT=0` forces the Python path.
@@ -222,12 +222,17 @@ clamp, acquisition, fractional spurs and LMS/LUT DTC calibration transients.
 No divider in the loop; PD gain `A [V/rad]` is referred to **output** phase,
 so CP/LF noise is not N-multiplied (reference noise still is — inherent to
 ×N multiplication).  Because SSPLLs run aggressive UGB/fref, `analyze()` uses
-the **exact discrete loop** (`LoopFilter.charge_tf_z`, matching the simulated
-update law); loop-injected noise images are ZOH-attenuated and the continuous
-VCO keeps E→1 beyond fref/2.  The SSPD sine nonlinearity false-locks at any
-integer multiple of fref — the hysteretic counter-FLL (proportional taper
-inside the release band) acquires and hands off; both behaviors are
-demonstrated and test-enforced.
+the **exact discrete loop**: the transfer from a cycle's charge to the control
+voltage's *mean over that cycle* (`LoopFilter.charge_mean_tf_z`, the simulated
+update law, sampling-pulse width included) — an oscillator integrates its
+control voltage, so the mean is what advances the phase.  Loop-injected noise
+images are ZOH-attenuated and the continuous VCO keeps E→1 beyond fref/2.  The
+SSPD sine nonlinearity false-locks at any integer multiple of fref — the
+hysteretic counter-FLL (proportional taper inside the release band) acquires
+and hands off, provided its current's step through the filter resistor stays
+inside that band (`Kvco·i_fll·R2 < fll_release`, checked with the slew bound
+by `settling.fll_stability`); both behaviors are demonstrated and
+test-enforced.
 
 ### SPLL (`arch/spll.py`)
 Reference-sampling dual: a divided VCO edge samples the reference sine, PD
@@ -354,7 +359,8 @@ percentage.
 
 * CPPLL/SPLL `analyze()` uses the continuous-time approximation (warned when
   UGB > fref/10); the SSPLL and ADPLL use exact discrete models.  Cross-domain
-  tests bound the residual CT-vs-DT deviation.
+  tests bound the residual CT-vs-DT deviation: 1.7 dB at the deepest loop the
+  synthesizer will build, in the band nearest fref/4.
 * A record taken once per reference edge cannot show spurs at ≥ fref/2 — the
   control node's ripple lives inside one reference period, so one sample per
   edge sees a single point on it.  Pass `fine_oversample=M` and the analog

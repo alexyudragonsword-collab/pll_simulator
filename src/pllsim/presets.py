@@ -64,7 +64,9 @@ def sspll_19p2m_4p8g() -> SSPLL:
                               pulse_width=150e-12, pedestal_v=1e-3),
         filt=FilterDesign(c1=680e-12, r2=20e3, c2=2.2e-12, r3=2e3, c3=1e-12),
         ref_pn_dbchz=-162.0,
-        fll_i=0.5e-6, fll_engage=2e6, fll_release=400e3))
+        # FLL current under the hand-off bound Kvco*i*R2 < f_release
+        # (settling.fll_stability): a 360 kHz step in a 400 kHz band
+        fll_i=0.3e-6, fll_engage=2e6, fll_release=400e3))
 
 
 def spll_100m_8g() -> SPLL:
@@ -77,7 +79,8 @@ def spll_100m_8g() -> SPLL:
                               pulse_width=800e-12, pedestal_v=1e-3),
         filt=FilterDesign(c1=330e-12, r2=12e3, c2=2.2e-12, r3=1.5e3, c3=1e-12),
         ref_pn_dbchz=-160.0,
-        fll_i=1e-6, fll_engage=3e6, fll_release=600e3))
+        # under Kvco*i*R2 < f_release: a 480 kHz step in a 600 kHz band
+        fll_i=0.5e-6, fll_engage=3e6, fll_release=600e3))
 
 
 def adpll_100m_10p05g() -> ADPLL:
@@ -133,7 +136,7 @@ def sspll_frac_19p2m_4p806g() -> SSPLL:
                               pulse_width=150e-12, pedestal_v=1e-3),
         filt=FilterDesign(c1=680e-12, r2=20e3, c2=2.2e-12, r3=2e3, c3=1e-12),
         ref_pn_dbchz=-162.0,
-        fll_i=0.5e-6, fll_engage=2e6, fll_release=400e3,
+        fll_i=0.3e-6, fll_engage=2e6, fll_release=400e3,   # see sspll_19p2m_4p8g
         frac=FracConfig(frac=frac, mash_order=1,
                         dtc=DTCConfig(t_res=250e-15, n_bits=10,
                                       jitter_rms_s=30e-15),
@@ -153,7 +156,7 @@ def spll_frac_52m_6p253g() -> SPLL:
                               pulse_width=600e-12, pedestal_v=1e-3),
         filt=FilterDesign(c1=470e-12, r2=12e3, c2=2.2e-12, r3=1.5e3, c3=1e-12),
         ref_pn_dbchz=-160.0,
-        fll_i=1e-6, fll_engage=3e6, fll_release=600e3,
+        fll_i=0.75e-6, fll_engage=3e6, fll_release=600e3,   # 540 kHz step
         frac=FracConfig(frac=frac, mash_order=1,
                         dtc=DTCConfig(t_res=250e-15, n_bits=10,
                                       jitter_rms_s=30e-15),
@@ -188,7 +191,8 @@ def bench_gao09_sspll_55p25m_2p21g() -> SSPLL:
     osc = OscConfig(f0=2.19e9, gain=30e6, pn_dbchz=-121.0, pn_foffset=1e6,
                     pn_f1f3=2e5, pn_floor_dbchz=-150.0)
     filt = design_sspll_filter(samp.amp_v * samp.gm * samp.pulse_width,
-                               osc.gain, 55.25e6 / 20, 60.0, 55.25e6)
+                               osc.gain, 55.25e6 / 20, 60.0, 55.25e6,
+                               pulse_width=samp.pulse_width)
     return SSPLL(SSPLLConfig(
         fref=55.25e6, fout=2.21e9, osc=osc, sampler=samp, filt=filt,
         ref_pn_dbchz=-160.0, fll_i=1e-6, fll_engage=1.5e6,
@@ -227,7 +231,8 @@ def _bench_markulic16(frac: float | None) -> SSPLL:
     osc = OscConfig(f0=10.20e9, gain=60e6, pn_dbchz=-109.5, pn_foffset=1e6,
                     pn_f1f3=4e5, pn_floor_dbchz=-145.0)
     filt = design_sspll_filter(samp.amp_v * samp.gm * samp.pulse_width,
-                               osc.gain, 1.4e6, 60.0, 40e6)
+                               osc.gain, 1.4e6, 60.0, 40e6,
+                               pulse_width=samp.pulse_width)
     fr, fout = None, 10.24e9
     if frac is not None:
         fout = (256 + frac) * 40e6
@@ -427,7 +432,11 @@ adpll_bb_100m_10g = adpll_bb_100m_10p05g
 # (re-run 2026-12-22, when the filter resistors' noise reached the analog
 # engines: Wu 78 -> 82, Da Dalt 244 -> 254, Gao 122 -> 124.  Two rows had
 # drifted before that with nothing to catch it -- Gao still said 139, which
-# ex10 last printed several releases ago, and Elshazly 415 for 412).  The
+# ex10 last printed several releases ago, and Elshazly 415 for 412.  And
+# again the same day, when the oscillator began integrating the control
+# voltage, issue #96: Gao 124 -> 137, Markulic 154 -> 165 and 155 -> 167,
+# Wu 82 -> 79, Da Dalt 254 -> 256 -- each now within 3 fs of its linear
+# column, where the first three had sat 11-17 fs under it).  The
 # LINEAR column is deliberately absent: it is computed from the preset on
 # demand (benchmark_table) so it cannot go stale the way two hand-maintained
 # copies of this table did -- both still carried the pre-v0.6.0 numbers after
@@ -435,25 +444,25 @@ adpll_bb_100m_10g = adpll_bb_100m_10p05g
 BENCHMARKS = [
     {"paper": "Gao'09 SSPLL 2.21G int-N (10k-100M)",
      "preset": "bench_gao09_sspll_55p25m_2p21g",
-     "published [fs]": "150", "time-domain [fs]": "124"},
+     "published [fs]": "150", "time-domain [fs]": "137"},
     {"paper": "Dartizio'23 DTC-BB digital PLL 9.25G frac-N",
      "preset": "bench_dartizio23_adpllbb_500m_9p2515g",
      "published [fs]": "77", "time-domain [fs]": "76"},
     {"paper": "Markulic'16 SSPLL 10.24G int-N",
      "preset": "bench_markulic16_sspll_40m_10p24g",
-     "published [fs]": "176", "time-domain [fs]": "154"},
+     "published [fs]": "176", "time-domain [fs]": "165"},
     {"paper": "Markulic'16 SSPLL 10.24G frac-N",
      "preset": "bench_markulic16_sspll_frac_40m_10p25g",
-     "published [fs]": "198 (worst)", "time-domain [fs]": "155"},
+     "published [fs]": "198 (worst)", "time-domain [fs]": "167"},
     {"paper": "Wu'19 sampling PLL 6.25G frac-N (10k-10M)",
      "preset": "bench_wu19_spll_frac_52m_6p253g",
-     "published [fs]": "75", "time-domain [fs]": "82"},
+     "published [fs]": "75", "time-domain [fs]": "79"},
     # the abstracts of the three below give no integration band; the anchor
     # is the spot phase noise for Da Dalt and the jitter class for the two
     # clock multipliers -- see each preset's docstring
     {"paper": "Da Dalt'03 CPPLL 2.488G int-N (L(1M) -115 dBc/Hz)",
      "preset": "bench_dadalt03_cppll_311m_2p488g",
-     "published [fs]": "860 (band n/a)", "time-domain [fs]": "254"},
+     "published [fs]": "860 (band n/a)", "time-domain [fs]": "256"},
     {"paper": "Helal'09 PILO/ILCM 3.2G x64",
      "preset": "bench_helal09_ilcm_50m_3p2g",
      "published [fs]": "130", "time-domain [fs]": "130"},

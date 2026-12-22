@@ -21,7 +21,8 @@ def test_gao_sspll_consistency():
     samp = SamplerConfig(amp_v=0.8, c_samp=800e-15, gm=2e-3,
                          pulse_width=200e-12, pedestal_v=0.5e-3)
     filt = design_sspll_filter(samp.amp_v * samp.gm * samp.pulse_width,
-                               osc.gain, FREF / 20, 60.0, FREF)
+                               osc.gain, FREF / 20, 60.0, FREF,
+                               pulse_width=samp.pulse_width)
     pll = SSPLL(SSPLLConfig(fref=FREF, fout=FOUT, osc=osc, sampler=samp,
                             filt=filt, ref_pn_dbchz=-160.0,
                             fll_i=1e-6, fll_engage=1.5e6, fll_release=300e3,

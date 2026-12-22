@@ -22,7 +22,11 @@ def test_a_noise_free_run_that_settles_exactly_gets_its_note():
     """The late half's increment spread is exactly 0, the early half's is
     not: the 'still settling' note used to raise ZeroDivisionError building
     its own ratio."""
-    sim = make_pll("sspll_19p2m_4p8g", {"fref": "9.6M"}).simulate(4000, seed=1, noise=False)
+    # 6000 cycles: with the oscillator integrating the ripple this loop takes
+    # until ~cycle 4500 to stop moving in the last bit (it was 4000 cycles,
+    # which now ends 7407x apart instead of at zero); from 12000 there is no
+    # transient left in the window and no note at all
+    sim = make_pll("sspll_19p2m_4p8g", {"fref": "9.6M"}).simulate(6000, seed=1, noise=False)
     note = next(n for n in sim.notes if n.startswith("still settling"))
     assert "exactly zero in the second" in note and "x larger" not in note
 

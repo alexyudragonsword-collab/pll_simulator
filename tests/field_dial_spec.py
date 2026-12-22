@@ -706,115 +706,51 @@ class Finding:
 _PY = "python -c \"from pllsim.guiutil import make_pll as m; "
 _VCO_ONLY = ("{'sampler.temp_k':'1e-9','sampler.gm_noise_a2hz':'1e-60',"
              "'ref_pn_dbchz':'-300'}")
+# SSREC, VHOLD and FINEDIV stood here from 2026-12-22 until issue #96 closed
+# them the same month: the three analog kernels now advance the phase on the
+# period mean of the control voltage, on one frequency for the loop and the
+# record alike.  What each was, and the checks that keep it gone, are in
+# tests/test_field_dial.py (test_sspll_record_is_the_phase_at_the_sampling_
+# instant, test_engines_integrate_the_control_voltage, test_fine_run_is_the_
+# same_loop) and tests/test_vco_integrates.py.  FINEINTERP is what was left
+# under FINEDIV once it was gone.
 FINDINGS: list[Finding] = [
     Finding(
-        "SSREC", "wrong-quiet",
-        "the SSPLL engine records a phase that is not the output phase at any instant",
-        "The kernel advances the phase the sampler sees with the frequency it "
-        "held through the cycle, samples, updates the frequency, and then "
-        "advances the *recorded* phase with the new frequency and the same "
-        "oscillator increment: record[n] = sampled phase[n] + 2 pi (f[n] - "
-        "fout) Tref, the phase one period ahead without that period's noise.  "
-        "For a source entering at the detector that is a one-cycle shift and "
-        "costs nothing; for phase appearing at the VCO it subtracts, below the "
-        "loop bandwidth, a fraction 2 pi f_ugb / fref of it -- 0.284 on "
-        "sspll_19p2m_4p8g, i.e. -2.90 dB.  Measured there with only the "
-        "oscillator left on (200k cycles, seed 1): record -2.95 dB against "
-        "analyze() from f_ugb/10 to f_ugb/2, 57.0 fs against 74.3 fs in one "
-        "band; the phase at the sampling instant, rebuilt from the same run's "
-        "own outputs (phase_err_out - 2 pi (freq_out - fout)/fref), reads "
-        "+0.08 dB and 75.4 fs.  A noise-free run with a 1e-4 rad tone on the "
-        "VCO gives -3.04 / -2.99 / -2.30 dB at 100 / 400 / 1600 kHz for the "
-        "record and 0.00 dB at all three for the rebuilt phase.  Stock, all "
-        "five SSPLL presets: record 0.910-0.941 of the model's same-band "
-        "jitter, rebuilt phase 1.004-1.010.  With the record advanced on the "
-        "frequency the cycle ran at (two lines, tried in a scratch copy and "
-        "not applied) the oscillator-only run reads 74.4 fs and the five "
-        "stock presets 0.993-1.009 of the model, worst band 0.35-0.41 dB "
-        "where it is 0.73-1.14 dB now.",
-        _PY + "import numpy as np; p=m('sspll_19p2m_4p8g'," + _VCO_ONLY + "); "
-        "s=p.simulate(200000,seed=1); r=s.phase_err_out-2*np.pi*(s.freq_out-"
-        "p.cfg.fout)/p.cfg.fref; print(p.analyze().jitter_fs, s.jitter_fs, "
-        "np.std(s.phase_err_out[50000:])/np.std(r[50000:]))\"",
-        "Every SSPLL time-domain jitter is 6-9 % low on the stock presets and "
-        "25 % low for the oscillator's and the filter resistors' share of it; "
-        "this is most of what the SSPLL's simulate/analyze ratio (0.89-0.93) "
-        "has been.  The model is the one that is right here.  Fixing the "
-        "record moves every SSPLL time-domain number.",
-        ("src/pllsim/arch/sspll.py",),
-        "test_sspll_record_is_a_period_ahead_of_its_own_noise"),
-    Finding(
-        "VHOLD", "wrong-quiet",
-        "the default analog engines hold the end-of-cycle control voltage for the whole period",
-        "At fine_oversample = 1 the CPPLL, SPLL and SSPLL kernels set the VCO "
-        "frequency from the control voltage read once, at the end of the "
-        "cycle, and hold it.  A VCO integrates the ripple the charge leaves "
-        "on its way from C2 to C1; with a filter time constant near Tref a "
-        "hold sees part of it.  Loop gain of the hold over that of a VCO "
-        "integrating continuously (both exact, from the filter matrices, at "
-        "f_ugb/10): 0.807 on cppll_19p2m_4p8g, 0.908 on spll_100m_8g, 0.67 on "
-        "sspll_19p2m_4p8g, 0.82-0.88 on the fractional presets, 0.999 on "
-        "bench_dadalt03 -- it follows the filter's time constants against "
-        "Tref, not f_ugb/fref.  The continuous-time gain analyze() uses on "
-        "the CPPLL and SPLL is within 2e-4 of the integrating one, so there "
-        "the model is right and the run has less loop gain: oscillator only, "
-        "f_ugb/10..f_ugb/2, run over model +1.93 dB (the hold predicts +1.87) "
-        "and +0.91 dB (+0.88); a noise-free tone on the CPPLL's VCO follows "
-        "the hold's 1/(1+G) to 0.1 dB at seven frequencies and misses the "
-        "model's by 2.0 dB below the bandwidth.  The SSPLL's analyze() uses "
-        "the same hold (charge_tf_z), so its two domains agree with each "
-        "other and both carry 0.67 of the loop gain a real VCO would have.  "
-        "The stock comparison does not see any of it: in band the reference "
-        "and pump dominate, and their closed-loop gain is N whatever the "
-        "loop gain is.",
-        _PY + "p=m('cppll_19p2m_4p8g',{'cp.temp_k':'1e-9','cp.noise_a2hz':"
-        "'1e-60','ref_pn_dbchz':'-300','div_pn_dbchz':'-300'}); "
-        "print(p.analyze().jitter_fs, p.simulate(200000,seed=1).jitter_fs)\"",
-        "Oscillator and filter-resistor noise inside the bandwidth read 10 % "
-        "high in rms on the stock CPPLL run and 5 % on the SPLL's; the pinned "
-        "CPPLL 'CT knee' gaps (cppll-ugb-x1.6, x1.9, pm45) were attributed to "
-        "the continuous-time model and have not been re-examined against "
-        "this.  fine_oversample > 1 integrates the ripple and would be the "
-        "way out, but its record has a problem of its own (FINEDIV); with "
-        "that one removed in a scratch copy the stock CPPLL reads 256.4 fs "
-        "at 4x against the model's 257.2, and 243.3 at 1x.",
+        "FINEINTERP", "wrong-quiet",
+        "between reference edges the fine record interpolates the oscillator's own noise",
+        "The oscillator's phase noise is drawn once per reference period and, "
+        "with fine_oversample = M, laid across the M sub-steps in equal "
+        "parts.  A straight line between two edges has none of the random "
+        "walk in between, so the fine record's spectrum of that noise is the "
+        "continuous one times sinc^2(f/fref).  Oscillator only, "
+        "sspll_19p2m_4p8g, 300k cycles, seed 1, M = 8, record over analyze(): "
+        "-0.34 / -0.88 / -2.39 dB at fref/8, fref/4 and 0.4 fref (sinc^2: "
+        "-0.22 / -0.91 / -2.42), then -13.2 / -18.2 / -20.7 dB at 1.5 / 2.5 / "
+        "3.5 fref (-13.5 / -17.9 / -20.8); cppll_19p2m_4p8g the same within "
+        "0.4 dB.  The reference-rate record of the same runs reads +0.18 / "
+        "+0.92 / +2.32 dB at the first three -- 1/sinc^2, the aliasing a "
+        "phase sampled once per edge really has -- so the two records sit "
+        "either side of the model and neither is wrong about the edges.  In "
+        "jitter, oscillator only, 200k cycles, mean of three seeds, M = 4 "
+        "over M = 1: 0.974 (CPPLL, 73.2 against 75.2 fs), 0.952 (SSPLL, 59.3 "
+        "against 62.3), 0.988 (SPLL); filter resistors only 0.981 / 0.959 / "
+        "1.001.  Stock presets, 100k cycles, seed 2: 260.0 -> 260.5 fs, "
+        "166.8 -> 163.5, 205.9 -> 207.1.  The loop itself is untouched: the "
+        "cycle-rate records of an M = 1 and an M = 8 run of one seed differ "
+        "by under 0.2 fs rms.",
+        _PY + "p=lambda: m('sspll_19p2m_4p8g'," + _VCO_ONLY + "); "
+        "print(p().analyze().jitter_fs, p().simulate(200000,seed=1).jitter_fs, "
+        "p().simulate(200000,seed=1,fine_oversample=4).jitter_fs)\"",
+        "jitter_fs from a fine_oversample run reads the oscillator's and the "
+        "filter resistors' share 1-5 % low, and a stock total up to 2 % low, "
+        "although the band it integrates is M times wider; the note attached "
+        "says only that ripple is included.  Spur readings are lines and are "
+        "not affected.  A Brownian bridge added to the fine record between "
+        "edges (it is zero at every edge, so no kernel changes) would supply "
+        "the missing part; not done here.",
         ("src/pllsim/arch/cppll.py", "src/pllsim/arch/spll.py",
-         "src/pllsim/arch/sspll.py"),
-        "test_default_engines_hold_the_control_voltage"),
-    Finding(
-        "FINEDIV", "wrong-quiet",
-        "with noise on, the fine record's jitter is several times the cycle-rate record's",
-        "Oscillator only, 100k cycles, seed 2.  cppll_19p2m_4p8g: 81.6 fs at "
-        "fine_oversample = 1 (analyze() 74.5), then 325.6 / 487.3 / 559.3 fs "
-        "at 2 / 4 / 8.  sspll_19p2m_4p8g: 56.1 fs, then 554.6 / 856.6 / "
-        "1013.3.  spll_100m_8g: 51.7, then 72.4 / 86.8 / 90.1.  It is not "
-        "ripple -- the same runs with noise off read 0.24 fs and 0.00 fs -- "
-        "and it is not the wider band: 479.6 of the CPPLL's 487.3 fs sits "
-        "between 1 kHz and 100 kHz, where the loop should be suppressing the "
-        "oscillator hardest.  Stock presets at 4x: 243 -> 572 fs, 139 -> 878 "
-        "fs, 197 -> 227 fs, under a note that says the difference is "
-        "intra-period ripple.  Cause: with fine_oversample > 1 the recorded "
-        "phase integrates all M sub-samples of the frequency while the "
-        "divider edge (CPPLL, SPLL) and the sampled phase (SSPLL) still "
-        "advance on the last one alone, so the loop regulates a phase the "
-        "record is not.  Advanced on the mean of the sub-samples instead "
-        "(three lines a kernel, tried on the CPPLL and SSPLL in a scratch "
-        "copy and not applied) the oscillator-only 4x reading is 73.2 fs on "
-        "the CPPLL and its stock one 256.4 fs -- analyze() says 74.5 and "
-        "257.2 -- and 41.2 / 149.6 fs on the SSPLL, which still has SSREC.  "
-        "Found while checking that the filter resistors reach the fine "
-        "record.",
-        _PY + "p=m('cppll_19p2m_4p8g',{'cp.temp_k':'1e-9','cp.noise_a2hz':"
-        "'1e-60','ref_pn_dbchz':'-300','div_pn_dbchz':'-300'}); "
-        "print([p.simulate(100000,seed=2,fine_oversample=k).jitter_fs "
-        "for k in (1,2,4,8)])\"",
-        "jitter_fs from a fine_oversample run with noise on is not usable on "
-        "the three analog loops, and the note attached to it gives the wrong "
-        "reason.  The spur readings the option exists for are taken with the "
-        "record's lines, not its integral, and are not shown to be affected.",
-        ("src/pllsim/arch/cppll.py", "src/pllsim/arch/spll.py",
-         "src/pllsim/arch/sspll.py"),
-        "test_fine_record_jitter_is_not_the_cycle_rate_jitter"),
+         "src/pllsim/arch/sspll.py", "src/pllsim/arch/base.py"),
+        "test_fine_record_interpolates_the_oscillator_between_edges"),
 ]
 FINDING_IDS = {f.id for f in FINDINGS}
 

@@ -155,6 +155,10 @@ def attach_fine(sim: SimResult, fine: np.ndarray, m_os: int, fref: float,
 
     ``jitter_fs`` is replaced, because the oversampled record is the honest one:
     it contains the intra-period ripple that the reference-rate record drops.
+    Honest about the control voltage, that is.  The oscillator's *own* noise
+    is drawn once per reference period and laid on a straight line between
+    edges, so that share of the fine spectrum is short by sinc^2(f/fref) --
+    0.9 dB at fref/4, 1-5 % of that share's jitter (finding FINEINTERP).
     """
     from ..core.jitter import rms_jitter_fs
     from ..core.spectrum import HALF_RATE_PHRASE, find_spurs, periodogram_psd, phase_psd

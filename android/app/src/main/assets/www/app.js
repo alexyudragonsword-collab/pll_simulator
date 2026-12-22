@@ -941,6 +941,7 @@ async function updateFllBanner() {
       return;
     }
     const txt = `FLL: slew ${st.slew_khz_per_window.toFixed(0)} kHz/window, ` +
+      `step ${st.step_khz.toFixed(0)} kHz, ` +
       `i_fll_max ${st.i_fll_max_ua.toFixed(2)} uA, ` +
       `margin ${st.margin.toFixed(2)}x` +
       (st.ok ? "" : (lang === "zh" ? " —— 超界：FLL 将极限环振荡、永不交接！"
