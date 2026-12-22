@@ -295,7 +295,7 @@ def word_range_notes(osc_cfg, word_needed: float, what: str = "fout") -> list[st
     DCO word of thousands of LSB is not a varactor voltage.  Without this
     the linear model of the two word-tuned engines was evaluated at an
     operating point the loop cannot reach, and said nothing (dial audit,
-    RAIL: adpll_100m_10g needs word 2515; with v_max = 2489.85 analyze()
+    RAIL: adpll_100m_10p05g needs word 2515; with v_max = 2489.85 analyze()
     read 118 fs and no note while simulate() never locked).
     """
     from ..core.boundaries import tuning_law_railed

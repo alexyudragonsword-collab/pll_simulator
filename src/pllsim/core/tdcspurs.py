@@ -130,7 +130,7 @@ def tdc_inl_spur_table(tdc, frac: float, fref: float, fout: float,
 
     The gain error was missing until 2026-12 (dial audit, TDCGE): analyze()
     returned no spur and called the TDC ideal while simulate() read -32.3 dBc
-    at 600 kHz for ge = 0.05 on adpll_100m_10g.  Predicted here -32.3, and
+    at 600 kHz for ge = 0.05 on adpll_100m_10p05g.  Predicted here -32.3, and
     the six strongest lines are within 0.4 dB of simulate() for |ge| <= 0.1
     on three fractions (tests/test_adpll_tdc_gain_error.py).  At +0.2 the
     strongest is still within 0.2 dB and the sixth is 3.3 dB low.  On a

@@ -788,6 +788,12 @@ def call(method: str, args_json: str = "{}") -> str:
     try:
         fn = _METHODS[method]
         args = json.loads(args_json) if args_json else {}
+        if isinstance(args.get("preset"), str):
+            # every method that takes a preset takes it under this key.
+            # Resolved here rather than left to ALL_PRESETS: bw_sweep checks
+            # the name against sweepable_presets() -- current names only --
+            # before any lookup, and plot titles print it
+            args["preset"] = presets.canonical_name(args["preset"])
         result = fn(**args)
         return json.dumps({"ok": True, "result": _clean(result)})
     except Exception as e:                          # noqa: BLE001 -- FFI boundary

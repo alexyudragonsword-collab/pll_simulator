@@ -14,7 +14,7 @@ def test_cppll_hop_settles_freq_then_phase():
 
 
 def test_adpll_hop_order_of_magnitude_faster():
-    ad = hop_settling(presets.adpll_100m_10g(), 10.0503e9 - 100e6,
+    ad = hop_settling(presets.adpll_100m_10p05g(), 10.0503e9 - 100e6,
                       n_cycles=60_000, seed=1)
     assert ad.t_phase_s < 30e-6              # digital loop: ~9 us
 

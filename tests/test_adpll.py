@@ -99,7 +99,7 @@ def test_cross_domain_psd_bbpd():
     flag assertion keeps the widened tolerance tied to its cause.
     """
     from pllsim import presets
-    c = compare_domains(presets.ALL_PRESETS["adpll_bb_100m_10g"](),
+    c = compare_domains(presets.ALL_PRESETS["adpll_bb_100m_10p05g"](),
                         n_cycles=150_000, seed=1)
     assert "bbpd-linearization" in c.flags
     assert c.skipped == [], c.skipped
@@ -110,7 +110,7 @@ def test_cross_domain_psd_bbpd():
 # ------------------------------------------------------- divider noise (bb)
 
 def _bb(div=None, fc=None):
-    pll = presets.ALL_PRESETS["adpll_bb_100m_10g"]()
+    pll = presets.ALL_PRESETS["adpll_bb_100m_10p05g"]()
     pll.cfg.div_pn_dbchz, pll.cfg.div_pn_fc = div, fc
     pll.cfg.__post_init__()
     return pll
@@ -119,7 +119,7 @@ def _bb(div=None, fc=None):
 def test_tdc_mode_refuses_a_divider_noise_term():
     """The TDC path has no feedback divider; a value there would be read
     and ignored -- the class of parameter this project keeps finding."""
-    pll = presets.ALL_PRESETS["adpll_100m_10g"]()
+    pll = presets.ALL_PRESETS["adpll_100m_10p05g"]()
     pll.cfg.div_pn_dbchz, pll.cfg.div_pn_fc = -160.0, 100e3
     with pytest.raises(ValueError, match="no feedback divider"):
         pll.cfg.__post_init__()

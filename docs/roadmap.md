@@ -115,16 +115,6 @@ raised or changed downstream.
 - **Vendored:** not vendored
 - **Held by:** test_sampling_loops_have_no_r3_noise_path
 
-### `INV` — two preset names are not their configs
-
-- **Kind:** inventory
-- **Evidence:** adpll_100m_10g and adpll_bb_100m_10g are 10.0503 GHz presets (FCW 100.503); the other 16 names match their configs within 0.2 %.  Issue #76 traced a blind spot to exactly this: every TDC-ADPLL test point derived from a preset that is fractional under an integer-looking name.  (The finding's other half -- lock_detect and frac.dtc_lut_cal documented nowhere, and a reference-page heading that never rendered -- is closed: docs/config-reference.md ends each architecture with what no form reaches.)
-- **Reproduce:** `python -c "from pllsim import presets as p; print(p.adpll_100m_10g().cfg.fout, p.adpll_bb_100m_10g().cfg.fout)"`
-- **Impact:** Changes no number.  A name is the first thing a reader or a test author takes a preset's frequency plan from.
-- **Files:** `src/pllsim/presets.py`
-- **Vendored:** not vendored
-- **Held by:** test_preset_names_match_their_configs
-
 ## Limits that are scope, not backlog
 
 ### No silicon correlation

@@ -54,7 +54,7 @@ def test_analyze_reports_the_number_the_library_computes():
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
 
 
-@pytest.mark.parametrize("name", ["ilcm_250m_12g", "adpll_100m_10g",
+@pytest.mark.parametrize("name", ["ilcm_250m_12g", "adpll_100m_10p05g",
                                   "spll_frac_52m_6p253g"])
 def test_analyze_carries_the_ipn_breakdown_for_any_preset(name):
     """Not just the benchmark tab: the workbench shows this for whatever is
@@ -94,7 +94,7 @@ def test_fine_info_matches_the_helpers():
     got = call("fine_info", preset="sspll_19p2m_4p8g", n_cycles=150_000, m=128)
     assert got["supported"] is True
     assert got["record_mb"] == pytest.approx(150_000 * 128 * 8 / 1e6)
-    got = call("fine_info", preset="adpll_100m_10g", n_cycles=150_000, m=128)
+    got = call("fine_info", preset="adpll_100m_10p05g", n_cycles=150_000, m=128)
     assert got["supported"] is False
 
 
@@ -160,7 +160,7 @@ def test_ref_spur_answers_per_architecture():
     got = call("ref_spur", preset="sspll_19p2m_4p8g", m=8, n_cycles=4_000)
     assert got["rows"] and set(got["rows"][0]) == {
         "offset", "analytic [dBc]", "measured [dBc]"}
-    got = call("ref_spur", preset="adpll_100m_10g")
+    got = call("ref_spur", preset="adpll_100m_10p05g")
     assert got["rows"] == [] and "no analog control node" in got["notes"][0]
 
 
@@ -174,7 +174,7 @@ def test_spur_spectrum_m_reaches_the_engine_and_says_when_it_cannot():
     assert off["fine_applied"] is False and on["fine_applied"] is True
     assert base64.b64decode(on["png"])[:8] == b"\x89PNG\r\n\x1a\n"
     # the ADPLL path must answer, not raise, and must not claim it applied
-    adpll = call("spur_spectrum", preset="adpll_bb_100m_10g",
+    adpll = call("spur_spectrum", preset="adpll_bb_100m_10p05g",
                  n_cycles=8_000, fine_oversample=128)
     assert adpll["fine_applied"] is False
 

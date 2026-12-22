@@ -139,7 +139,7 @@ def test_dtc_bbpd_refuses_a_tdc_dither():
     import dataclasses
 
     from pllsim import presets
-    base = presets.adpll_bb_100m_10g().cfg
+    base = presets.adpll_bb_100m_10p05g().cfg
     assert base.mode == "dtc_bbpd"
     with pytest.raises(ValueError, match="dtc_bbpd has no TDC to dither"):
         dataclasses.replace(base, tdc=TDCConfig(t_res=1e-12, dither_lsb=1.0))

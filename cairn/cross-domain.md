@@ -166,8 +166,9 @@ validation pass); supersedes the scattered per-test knowledge before it.
 
 - **A grid built from one preset inherits that preset's blind spots**
   (2026-11-11, issue #76 from fmcw_radar).  Every TDC-ADPLL point derived
-  from `adpll_100m_10g`, which is fractional (FCW 100.503), and a fractional
-  FCW dithers the TDC.  So the integer-N dead zone -- the loop parked inside
+  from the preset then named `adpll_100m_10g`, which is fractional (FCW
+  100.503 -- hence its name since 2026-12, `adpll_100m_10p05g`), and a
+  fractional FCW dithers the TDC.  So the integer-N dead zone -- the loop parked inside
   one TDC bin, simulate() up to ~20 dB over analyze() in band -- had no
   point that could see it.  Now `tdc-dead-zone` (predicate in
   core/boundaries.py, note in ADPLL.analyze), with `adpll-intn` (stock at
@@ -320,7 +321,7 @@ validation pass); supersedes the scattered per-test knowledge before it.
 
 Measured when the bang-bang filter's IIR stages were wired into the time
 domain (dial-audit finding IIR; until then `simulate()` ignored them and ran
-the stock loop).  `adpll_bb_100m_10g`, seed 1.
+the stock loop).  `adpll_bb_100m_10p05g`, seed 1.
 
 | `dlf.iir_lambdas` | PM | analyze fs | simulate fs (200k) | worst band (120k) |
 |---|---|---|---|---|
@@ -441,7 +442,7 @@ Linear headline of the seven DTC presets, against simulate (200k, seed 1):
 | bench_markulic16 frac | 198.96 | 165.92 | 155.24 |
 | cppll_frac_38p4m_6g | 188.20 | 180.15 | 164.42 |
 | spll_frac_52m_6p253g | 257.97 | 247.72 | 247.77 |
-| adpll_bb_100m_10g | 153.88 | 141.83 | 140.69 |
+| adpll_bb_100m_10p05g | 153.88 | 141.83 | 140.69 |
 | bench_dartizio23 | 59.33 | 58.60 | 85.08 |
 | bench_wu19 | 80.85 | 78.69 | 79.80 |
 
@@ -485,7 +486,7 @@ same PLL object starts converged and past its gear shift:
 
 | preset, 60k cycles, seed 1 | 1st | 2nd | 3rd |
 |---|---|---|---|
-| adpll_bb_100m_10g | 140.11 | 132.21 | 121.44 fs |
+| adpll_bb_100m_10p05g | 140.11 | 132.21 | 121.44 fs |
 | cppll_frac_38p4m_6g | 160.81 | 161.59 | 161.25 |
 | sspll_frac_19p2m_4p806g | 136.45 | 135.48 | 135.64 |
 

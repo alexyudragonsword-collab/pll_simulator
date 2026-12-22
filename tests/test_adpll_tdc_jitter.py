@@ -143,7 +143,7 @@ def test_the_issue_loop_is_flagged_and_its_excess_is_real():
     ("one bin of TDC jitter", _issue_loop(5e-12)),
     ("fractional FCW", _issue_loop(0.0, fout=15.037e9)),
     ("a TDC fine enough for the DCO noise to cross bins", _issue_loop(0.0, t_res=0.5e-12, n_bits=8)),
-    ("the stock preset (fractional)", presets.adpll_100m_10g()),
+    ("the stock preset (fractional)", presets.adpll_100m_10p05g()),
 ])
 def test_no_note_where_something_dithers_the_tdc(why, pll):
     assert not _dead_zone_noted(pll), why
@@ -153,7 +153,7 @@ def test_the_stock_loop_at_integer_n_is_flagged_although_it_agrees():
     """The documented false positive, kept visible so the note's wording
     stays honest: 0.20 bin, flagged, and measured within 0.6 dB (the
     adpll-intn sweep point holds the measurement)."""
-    p = copy.deepcopy(presets.adpll_100m_10g())
+    p = copy.deepcopy(presets.adpll_100m_10p05g())
     p.cfg.fout = round(p.cfg.fout / p.cfg.fref) * p.cfg.fref
     assert 0.15 < p.tdc_dither_rms_s() / p.cfg.tdc.t_res < TDC_DITHER_BINS
     notes = [n for n in p.analyze().notes if "TDC dead zone" in n]

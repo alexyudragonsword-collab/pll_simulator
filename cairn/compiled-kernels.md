@@ -31,8 +31,8 @@ per-cycle for loop" statement in the 2026-09-08 health check.
 | cppll_frac_38p4m_6g | 0.83 s | 0.039 s | 21x |
 | sspll_frac_19p2m_4p806g | 0.73 s | 0.036 s | 21x |
 | spll_frac_52m_6p253g | 1.42 s | 0.035 s | 40x |
-| adpll_100m_10g (tdc) | 0.16 s | 0.023 s | 7x |
-| adpll_bb_100m_10g | 0.41 s | 0.034 s | 12x |
+| adpll_100m_10p05g (tdc) | 0.16 s | 0.023 s | 7x |
+| adpll_bb_100m_10p05g | 0.41 s | 0.034 s | 12x |
 | ilcm_250m_12g | 0.19 s | 0.049 s | 4x |
 | mdll_150m_2p4g | 0.16 s | 0.038 s | 4x |
 | cppll_19p2m_4p8g, fine_oversample=64 | 122 s | 2.5 s | 49x |

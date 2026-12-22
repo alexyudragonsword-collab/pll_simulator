@@ -116,29 +116,29 @@ def test_the_exported_top_reproduces_its_golden_table(preset, tmp_path):
 VARIANTS = {
     # rounding: with the DCO dither off the word is rounded, and a bang-bang
     # filter with dyadic gains lands on exact halves
-    "tdc-no-dither": ("adpll_100m_10g", {"dco_dither_order": "0"}),
-    "bb-no-dither": ("adpll_bb_100m_10g", {"dco_dither_order": "0"}),
-    "bb-iir-no-dither": ("adpll_bb_100m_10g", {"dlf.iir_lambdas": "(0.5,)",
+    "tdc-no-dither": ("adpll_100m_10p05g", {"dco_dither_order": "0"}),
+    "bb-no-dither": ("adpll_bb_100m_10p05g", {"dco_dither_order": "0"}),
+    "bb-iir-no-dither": ("adpll_bb_100m_10p05g", {"dlf.iir_lambdas": "(0.5,)",
                                                "dco_dither_order": "0"}),
-    "tdc-gain-error": ("adpll_100m_10g", {"tdc.gain_error": "0.05"}),
+    "tdc-gain-error": ("adpll_100m_10p05g", {"tdc.gain_error": "0.05"}),
     # IIR stages in both digital filters (PR C)
-    "tdc-iir-none": ("adpll_100m_10g", {"dlf.iir_lambdas": "()"}),
-    "tdc-iir-2": ("adpll_100m_10g", {"dlf.iir_lambdas": "(0.5, 0.25)"}),
-    "bb-iir-2": ("adpll_bb_100m_10g", {"dlf.iir_lambdas": "(0.5, 0.25)"}),
+    "tdc-iir-none": ("adpll_100m_10p05g", {"dlf.iir_lambdas": "()"}),
+    "tdc-iir-2": ("adpll_100m_10p05g", {"dlf.iir_lambdas": "(0.5, 0.25)"}),
+    "bb-iir-2": ("adpll_bb_100m_10p05g", {"dlf.iir_lambdas": "(0.5, 0.25)"}),
     # every MASH order's text
-    "bb-mash-1": ("adpll_bb_100m_10g", {"frac.mash_order": "1"}),
-    "bb-mash-3": ("adpll_bb_100m_10g", {"frac.mash_order": "3"}),
+    "bb-mash-1": ("adpll_bb_100m_10p05g", {"frac.mash_order": "1"}),
+    "bb-mash-3": ("adpll_bb_100m_10p05g", {"frac.mash_order": "3"}),
     "cp-mash-1": ("cppll_frac_38p4m_6g", {"frac.mash_order": "1"}),
     "cp-mash-3": ("cppll_frac_38p4m_6g", {"frac.mash_order": "3"}),
     # DTC nonlinearity, sine and polynomial, on each top that has a DTC
     "cp-dtc-sin": ("cppll_frac_38p4m_6g", {"frac.dtc.inl_sin": "(1e-12, 1.0, 0.3)"}),
     "ss-dtc-sin": ("sspll_frac_19p2m_4p806g", {"frac.dtc.inl_sin": "(1e-12, 1.0, 0.3)"}),
     "sp-dtc-sin": ("spll_frac_52m_6p253g", {"frac.dtc.inl_sin": "(1e-12, 1.0, 0.3)"}),
-    "bb-dtc-sin": ("adpll_bb_100m_10g", {"frac.dtc.inl_sin": "(2e-11, 1.0, 0.3)"}),
+    "bb-dtc-sin": ("adpll_bb_100m_10p05g", {"frac.dtc.inl_sin": "(2e-11, 1.0, 0.3)"}),
     "cp-dtc-poly": ("cppll_frac_38p4m_6g", {"frac.dtc.inl_poly": "(0.0, 2e-12, -2e-12)"}),
     "ss-dtc-poly": ("sspll_frac_19p2m_4p806g", {"frac.dtc.inl_poly": "(0.0, 2e-12, -2e-12)"}),
     "sp-dtc-poly": ("spll_frac_52m_6p253g", {"frac.dtc.inl_poly": "(0.0, 2e-12, -2e-12)"}),
-    "bb-dtc-poly": ("adpll_bb_100m_10g", {"frac.dtc.inl_poly": "(0.0, 4e-11, -4e-11)"}),
+    "bb-dtc-poly": ("adpll_bb_100m_10p05g", {"frac.dtc.inl_poly": "(0.0, 4e-11, -4e-11)"}),
     "cp-dtc-sin-poly": ("cppll_frac_38p4m_6g", {
         "frac.dtc.inl_sin": "(1e-12, 2.0, 0.3)",
         "frac.dtc.inl_poly": "(1e-13, 2e-12, -2e-12, 5e-13)"}),
@@ -203,7 +203,7 @@ def test_every_dialled_field_still_gives_a_top_that_matches(arch, tmp_path):
 def test_a_wrong_top_fails_the_testbench(tmp_path):
     """The comparison has to be able to say FAIL: one IIR stage chained from
     the wrong signal, and the testbench reports the cycle."""
-    pll = make_pll("adpll_bb_100m_10g", {"dlf.iir_lambdas": "(0.5, 0.25)"})
+    pll = make_pll("adpll_bb_100m_10p05g", {"dlf.iir_lambdas": "(0.5, 0.25)"})
     export(pll, tmp_path, name="x", n_golden=1024, n_vectors=64)
     rnm = tmp_path / "x" / "rnm"
     top = (rnm / "x_top_rnm.vams").read_text()

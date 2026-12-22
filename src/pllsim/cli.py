@@ -52,6 +52,9 @@ def _load(args) -> tuple[Any, str]:
         raise SystemExit("a preset name or --config FILE is required")
     if name not in presets.ALL_PRESETS:
         raise SystemExit(f"unknown preset {name!r}; `pllsim presets` lists them")
+    # a renamed preset answers to its old name; what is printed, and the
+    # files an export writes, carry the current one
+    name = presets.canonical_name(name)
     return make_pll(name, sets), name
 
 

@@ -35,7 +35,7 @@ print("=== 1. architecture comparison ===")
 print(f"{'architecture':26s}{'hop':>8s}{'t_freq':>10s}{'t_phase':>10s}"
       f"{'FLL seg':>10s}{'jitter':>9s}")
 CASES = [("cppll_19p2m_4p8g", -100e6), ("sspll_19p2m_4p8g", -25e6),
-         ("spll_frac_52m_6p253g", -100e6), ("adpll_100m_10g", -100e6)]
+         ("spll_frac_52m_6p253g", -100e6), ("adpll_100m_10p05g", -100e6)]
 results = {}
 for nm, hop in CASES:
     pll = presets.ALL_PRESETS[nm]()

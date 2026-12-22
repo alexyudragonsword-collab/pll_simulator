@@ -366,6 +366,12 @@ OLD_ILCM_FILE = (
     '"int_band": [1000.0, 100000000.0]}}')
 
 
+#: names the preset as it was called until 2026-12 (it is 10.0503 GHz)
+OLD_NAME_FILE = (
+    '{"format": "pllsim-config/1", "pllsim": "0.9.6", "preset": "adpll_100m_10g", '
+    '"arch": "ADPLL", "fields": {"ref_pn_dbchz": -150.0}}')
+
+
 def _hidden_fields(page):
     """The form shows no box for a field the architecture never reads, and
     a config file from before they were hidden still loads into it."""
@@ -375,8 +381,8 @@ def _hidden_fields(page):
     seen = {}
     for name, marker, hidden, shown in (
             ("ilcm_250m_12g", "beta", bank | {"osc.gain"}, {"osc.f0"}),
-            ("adpll_100m_10g", "tdc.t_res", bank | bb, {"osc.gain"}),
-            ("adpll_bb_100m_10g", "frac.dtc.t_res", bank, bb | {"osc.gain"}),
+            ("adpll_100m_10p05g", "tdc.t_res", bank | bb, {"osc.gain"}),
+            ("adpll_bb_100m_10p05g", "frac.dtc.t_res", bank, bb | {"osc.gain"}),
             ("mdll_150m_2p4g", "tune_ki_lsb", bank, {"osc.gain"}),
             ("cppll_19p2m_4p8g", "cp.icp", set(), bank | {"osc.gain"})):
         page.select_option("#preset", name)
@@ -407,6 +413,26 @@ def _hidden_fields(page):
     jit = page.locator("#analyze-out .metric b").first.inner_text()
     print(f"hidden fields: form boxes {seen}; an old ILCM file (osc.gain, band "
           f"bank) loads with its one real edit and analyzes at {jit}")
+    # a file from before the two ADPLL presets were renamed names one the
+    # <select> no longer lists; the page has to land on what it is called now
+    # (a blank select over the previous preset's form is what it did
+    # otherwise -- `$("preset").value = r.preset` fails silently)
+    page.fill("#wb-cfg-text", OLD_NAME_FILE)
+    page.evaluate("document.getElementById('wb-cfg-note').textContent = ''")
+    page.click("#wb-cfg-import")
+    page.wait_for_function(
+        "document.getElementById('wb-cfg-note').textContent.length > 0",
+        timeout=60_000)
+    note = page.locator("#wb-cfg-note").inner_text()
+    assert "loaded adpll_100m_10p05g, 1 edited field(s)" in note, note
+    assert page.locator("#preset").input_value() == "adpll_100m_10p05g"
+    options = page.evaluate(
+        "[...document.querySelectorAll('#preset option')].map(o => o.value)")
+    assert "adpll_100m_10g" not in options and "adpll_100m_10p05g" in options
+    assert page.locator('input[data-path="ref_pn_dbchz"]').input_value() == "-150"
+    assert page.locator('input[data-path="tdc.t_res"]').count() == 1
+    print("old preset name: a file naming adpll_100m_10g loads as "
+          "adpll_100m_10p05g, selected, with its edit")
 
 
 def _workbench(page):
@@ -695,7 +721,7 @@ def _spurs(page):
                    page.locator("#sp-measure-out .note").all_inner_texts())
     # an architecture with no intra-period record says so rather than
     # silently returning a spectrum that cannot contain the reference spur
-    page.select_option("#sp-preset", "adpll_bb_100m_10g")
+    page.select_option("#sp-preset", "adpll_bb_100m_10p05g")
     page.dispatch_event("#sp-preset", "change")
     page.wait_for_function(
         "document.getElementById('sp-ref-note').textContent"

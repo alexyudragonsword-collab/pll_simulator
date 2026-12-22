@@ -200,7 +200,7 @@ def test_a_short_record_never_reaches_the_floor():
 
 
 @pytest.mark.parametrize("name", ["cppll_19p2m_4p8g", "sspll_19p2m_4p8g",
-                                  "spll_100m_8g", "adpll_100m_10g",
+                                  "spll_100m_8g", "adpll_100m_10p05g",
                                   "ilcm_250m_12g", "mdll_150m_2p4g"])
 def test_every_engine_tells_postprocess_its_flicker_corner(name, monkeypatch):
     # a note that no engine can trigger is decorative: each engine must hand

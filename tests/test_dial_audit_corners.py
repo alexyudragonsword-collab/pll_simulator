@@ -267,11 +267,11 @@ def test_corner_notes_are_what_the_corner_added():
     """Under the table: only what analyze() says at the corner and not of
     the design as given.  The FF corner's saturating TDC was in the row's
     notes all along and in nothing a person was shown."""
-    rows = corner_report(make_pll("adpll_100m_10g"))
+    rows = corner_report(make_pll("adpll_100m_10p05g"))
     by = {r.corner: r for r in rows}
     assert by["TT_27C"].corner_notes == []
     assert any("saturates every cycle" in n for n in by["FF_-40C_1.1V"].corner_notes)
-    nominal = make_pll("adpll_100m_10g").analyze().notes
+    nominal = make_pll("adpll_100m_10p05g").analyze().notes
     for r in rows:
         assert not set(r.corner_notes) & set(nominal)
         assert all(n in r.notes or n.startswith("vdd ") for n in r.corner_notes)

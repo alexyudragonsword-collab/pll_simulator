@@ -383,6 +383,13 @@ presets, the phone the same).  A config file from before still loads
 everywhere.  The harness reads the boxes off the page and pastes a 0.9.6
 ILCM file into the box (`_hidden_fields`); on the old code it fails.
 
+**Parity, identical (2026-12-22):** a config file naming a preset by a
+name it no longer has (`presets.PRESET_ALIASES`) loads on all three under
+the current name.  Checked with real 0.9.6 files: web upload and Qt load
+both land on `adpll_100m_10p05g` and save it back so.  The phone was the
+one that could fail quietly -- it sets its `<select>` by value -- so the
+harness pastes such a file and reads the select back.
+
 ### Correction to the earlier "not portable" judgment
 
 The first assessment (2026-08-22, earlier the same day) said Fit needs

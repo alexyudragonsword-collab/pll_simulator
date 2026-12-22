@@ -37,9 +37,9 @@ def _run(pll, fref, rb, dp, seed):
 
 
 def test_adpll_two_point_matched_and_mismatch():
-    e0 = _run(presets.adpll_100m_10g(), 100e6, 10e6, 1.0, seed=1)
+    e0 = _run(presets.adpll_100m_10p05g(), 100e6, 10e6, 1.0, seed=1)
     assert e0["evm_pct"] < 1.5          # noise-limited when matched
-    e5 = _run(presets.adpll_100m_10g(), 100e6, 10e6, 1.05, seed=1)
+    e5 = _run(presets.adpll_100m_10p05g(), 100e6, 10e6, 1.05, seed=1)
     assert e5["evm_pct"] > 3.0 * e0["evm_pct"]   # mismatch dominates
 
 

@@ -323,7 +323,7 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 51 fields.
 
 ## ADPLL (TDC)
 
-all-digital PLL, counter + TDC — `presets.adpll_100m_10g()`, 33 fields.
+all-digital PLL, counter + TDC — `presets.adpll_100m_10p05g()`, 33 fields.
 
 ### Top level
 
@@ -390,7 +390,7 @@ all-digital PLL, counter + TDC — `presets.adpll_100m_10g()`, 33 fields.
 
 ## ADPLL (BBPD)
 
-all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10g()`, 39 fields.
+all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10p05g()`, 39 fields.
 
 ### Top level
 

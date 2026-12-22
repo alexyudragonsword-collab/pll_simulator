@@ -68,15 +68,15 @@ def test_corners_reports_every_standard_corner(capsys):
 
 def test_config_round_trips_through_a_file_and_check_loads_it(capsys, tmp_path):
     f = tmp_path / "my.pllsim.json"
-    rc, out, _ = _run(capsys, "config", "adpll_bb_100m_10g", "--set",
+    rc, out, _ = _run(capsys, "config", "adpll_bb_100m_10p05g", "--set",
                       "bb_jitter_rms_s=150f", "--out", str(f))
     assert rc == 0 and f.exists()
     rc, out, _ = _run(capsys, "config", "--check", str(f), "--json")
-    assert rc == 0 and json.loads(out)["preset"] == "adpll_bb_100m_10g"
+    assert rc == 0 and json.loads(out)["preset"] == "adpll_bb_100m_10p05g"
     rc, out, _ = _run(capsys, "analyze", "--config", str(f), "--json")
     assert rc == 0
     d = json.loads(out)
-    want = make_pll("adpll_bb_100m_10g", {"bb_jitter_rms_s": "150e-15"}).analyze()
+    want = make_pll("adpll_bb_100m_10p05g", {"bb_jitter_rms_s": "150e-15"}).analyze()
     assert d["jitter_fs"] == pytest.approx(want.jitter_fs)
     # --set on top of --config edits the loaded file, not the stock preset
     rc, out, _ = _run(capsys, "analyze", "--config", str(f), "--set",

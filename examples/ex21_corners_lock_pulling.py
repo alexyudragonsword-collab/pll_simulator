@@ -38,7 +38,7 @@ os.makedirs(OUT, exist_ok=True)
 # ---------------------------------------------------- 1. the corner box
 print("=== 1. corner sweep, no retuning ===")
 ARCHS = ["cppll_19p2m_4p8g", "sspll_19p2m_4p8g", "spll_100m_8g",
-         "adpll_100m_10g", "ilcm_250m_12g", "mdll_150m_2p4g"]
+         "adpll_100m_10p05g", "ilcm_250m_12g", "mdll_150m_2p4g"]
 rows_by_arch = {}
 for nm in ARCHS:
     rows = corners.corner_report(presets.ALL_PRESETS[nm]())

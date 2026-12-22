@@ -106,7 +106,7 @@ def _retuned(name: str, m: float, pm: float | None = None):
 
 
 def _bb_iir(lambdas: tuple):
-    p = _preset("adpll_bb_100m_10g")
+    p = _preset("adpll_bb_100m_10p05g")
     p.cfg.dlf.iir_lambdas = lambdas
     return p
 
@@ -193,21 +193,21 @@ GRID = [
     P("spll-ugb-max-pm45", lambda: _retuned("spll_100m_8g", 7.33, pm=45),
       "SPLL", [CLIP, "ct-approx"]),
     # ------------------------------------------------------------ ADPLL tdc
-    P("adpll-stock", lambda: _preset("adpll_100m_10g"), "ADPLL", [CLIP]),
-    P("adpll-ugb-x0.3", lambda: _retuned("adpll_100m_10g", 0.3), "ADPLL",
+    P("adpll-stock", lambda: _preset("adpll_100m_10p05g"), "ADPLL", [CLIP]),
+    P("adpll-ugb-x0.3", lambda: _retuned("adpll_100m_10p05g", 0.3), "ADPLL",
       [CLIP]),
-    P("adpll-ugb-x3.0", lambda: _retuned("adpll_100m_10g", 3.0), "ADPLL",
+    P("adpll-ugb-x3.0", lambda: _retuned("adpll_100m_10p05g", 3.0), "ADPLL",
       [CLIP]),
-    P("adpll-fref-x0.5", lambda: _fref_scaled("adpll_100m_10g", 0.5),
+    P("adpll-fref-x0.5", lambda: _fref_scaled("adpll_100m_10p05g", 0.5),
       "ADPLL", [CLIP]),
-    P("adpll-fref-x2.0", lambda: _fref_scaled("adpll_100m_10g", 2.0),
+    P("adpll-fref-x2.0", lambda: _fref_scaled("adpll_100m_10p05g", 2.0),
       "ADPLL", [CLIP]),
     P("adpll-tdc-x4", lambda: _tdc_x4(), "ADPLL", [CLIP]),
     # integer-N, where the TDC has nothing to dither it (issue #76): the
     # stock loop agrees anyway; the 4x coarser TDC is a pinned gap
-    P("adpll-intn", lambda: _integer_n("adpll_100m_10g"), "ADPLL",
+    P("adpll-intn", lambda: _integer_n("adpll_100m_10p05g"), "ADPLL",
       [CLIP, "tdc-dead-zone"]),
-    P("adpll-intn-tdc-x4", lambda: _integer_n("adpll_100m_10g", tdc_mult=4.0),
+    P("adpll-intn-tdc-x4", lambda: _integer_n("adpll_100m_10p05g", tdc_mult=4.0),
       "ADPLL", [CLIP, "tdc-dead-zone"]),
     # an uncalibrated TDC gain error (dial audit, TDCGE).  Fractional: the
     # model is right and the band average holds a spur line the noise total
@@ -260,13 +260,13 @@ GRID = [
       [CLIP, "dsm-tonal"]),
     P("spll_frac-near-int", lambda: _near_integer("spll_frac_52m_6p253g"),
       "SPLL", [CLIP, "dsm-tonal"]),
-    P("adpll_bb-stock", lambda: _preset("adpll_bb_100m_10g"), "ADPLL",
+    P("adpll_bb-stock", lambda: _preset("adpll_bb_100m_10p05g"), "ADPLL",
       [CLIP, "dsm-tonal", "bbpd-linearization"]),
-    P("adpll_bb-fref-x0.5", lambda: _fref_scaled_frac("adpll_bb_100m_10g", 0.5),
+    P("adpll_bb-fref-x0.5", lambda: _fref_scaled_frac("adpll_bb_100m_10p05g", 0.5),
       "ADPLL", [CLIP, "dsm-tonal", "bbpd-linearization"]),
-    P("adpll_bb-fref-x2.0", lambda: _fref_scaled_frac("adpll_bb_100m_10g", 2.0),
+    P("adpll_bb-fref-x2.0", lambda: _fref_scaled_frac("adpll_bb_100m_10p05g", 2.0),
       "ADPLL", [CLIP, "dsm-tonal", "bbpd-linearization"]),
-    P("adpll_bb-near-int", lambda: _near_integer("adpll_bb_100m_10g"),
+    P("adpll_bb-near-int", lambda: _near_integer("adpll_bb_100m_10p05g"),
       "ADPLL", [CLIP, "dsm-tonal", "bbpd-linearization"]),
     # an IIR stage in the bang-bang filter: 0.1 takes the margin from 83 to
     # 42 degrees, a region the grid did not visit (3.61 dB).  This point does
@@ -326,13 +326,13 @@ def _doubler(name: str, duty_err: float):
 
 
 def _tdc_gain_error(ge: float, integer: bool = False):
-    p = _integer_n("adpll_100m_10g") if integer else _preset("adpll_100m_10g")
+    p = _integer_n("adpll_100m_10p05g") if integer else _preset("adpll_100m_10p05g")
     p.cfg.tdc.gain_error = ge
     return p
 
 
 def _tdc_x4():
-    p = _preset("adpll_100m_10g")
+    p = _preset("adpll_100m_10p05g")
     p.cfg.tdc.t_res *= 4
     return p
 

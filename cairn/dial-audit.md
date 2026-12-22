@@ -46,7 +46,7 @@ and every field "moves" (finding GATE; ILCM `osc.gain` sat behind it).
   (`field_dial._ns`).  Break-checked: without it the MDLL and ILCM rows
   go red.
 - **A bang-bang loop needs a long run to read a small step.**  On
-  `adpll_bb_100m_10g` a +10 % / +1 dB noise step first flips a decision
+  `adpll_bb_100m_10p05g` a +10 % / +1 dB noise step first flips a decision
   after 1 700-12 900 cycles; at 4 000 every noise field looks simulate-inert.
   The audit runs that architecture at 20 000.
 - **Any form edit moves a fractional preset by an ULP.**  `apply_overrides`
@@ -165,6 +165,19 @@ compatibility for old config files.
   Regressions: `tests/test_dial_audit_forms.py`; the phone page is checked
   in Chromium (`android_page_harness.py`, `_hidden_fields`).
   Open: INV's other half, the two ADPLL preset names (owner's call).
+- **Preset names (done 2026-12-22, owner: "rename, keep the old names as
+  aliases"; closes INV; 192/192 fingerprints and 438/438 exported files
+  identical):** `adpll_100m_10g` / `adpll_bb_100m_10g` are
+  `adpll_100m_10p05g` / `adpll_bb_100m_10p05g`.  `presets.PRESET_ALIASES`
+  maps old to new; `ALL_PRESETS` looks an old name up (`[]`, `in`, `.get`)
+  and lists only current ones; `presets.adpll_100m_10g()` still exists.
+  What comes back out is the current name: a loaded file's preset, a saved
+  file, the CLI's output and export directory.  Regressions:
+  `tests/test_preset_aliases.py`, `test_preset_names_match_their_configs`
+  (now: every listed name matches its config, and the two aliases are
+  exactly the names that do not).  Not renamed: release notes and old LOG
+  entries (they describe the past), and `examples/ex05_adpll_fracn_100m_10g.py`
+  (a file name, and it says fracn).
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
   `arch/base.py` and `arch/adpll.py` to get PR A, and `core/tdcspurs.py`
   as well (with `adpll.py` and `boundaries.py` again) to get PR B.
@@ -237,3 +250,24 @@ supply_ripple above), so it is checked like one: `unused_fields()` must
 name fields the config has, each is set the way an old file sets it and
 both domains and every exported file compared, and a field that is read
 (`osc.gain` on the MDLL, declared unused as a break-check) goes red.
+
+## Pitfall: a name is checked in more places than it is looked up (rename)
+
+Making `ALL_PRESETS[old]` work was one line and covered 35 call sites.  It
+did not cover the callers that test a name against a *derived* list before
+they look it up -- the bridge's `bw_sweep` (`sweepable_presets()`), which
+told an ADPLL it "has no loop retune_loop() can re-synthesize" -- nor the
+three places a name comes back *out*: a
+loaded file's preset is what each form selects by, and the phone's
+`$("preset").value = r.preset` fails silently on a value its `<select>`
+does not list, leaving a blank box over the previous preset's form.  So
+the old name is resolved once at each entry (config loader, CLI, bridge
+dispatch), and each entry is driven with the old name in a test rather
+than trusted to share a helper; the phone page is checked in Chromium.
+
+I first wrote that the spur page was such a caller, and pinned the
+dispatch with a spur test.  It is not (it goes through `make_pll`): the
+reversion "bridge passes the name through" stayed green, which is what
+found it.  The test is on `bw_sweep` now.  A test named for a mechanism
+proves nothing until the mechanism is taken away.
+

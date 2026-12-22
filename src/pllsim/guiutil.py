@@ -621,7 +621,8 @@ def config_to_dict(pll, preset: str) -> dict:
     for s in enumerate_fields(pll.cfg):
         v = s.value
         fields[s.path] = list(v) if isinstance(v, tuple) else v
-    return {"format": CONFIG_FORMAT, "pllsim": _version(), "preset": preset,
+    return {"format": CONFIG_FORMAT, "pllsim": _version(),
+            "preset": presets.canonical_name(preset),
             "arch": arch_kind(pll), "fields": fields}
 
 
@@ -656,9 +657,12 @@ def config_from_dict(d: dict):
         raise ValueError(f"not a pllsim config (format {d.get('format') if isinstance(d, dict) else None!r}, "
                          f"expected {CONFIG_FORMAT!r})")
     preset = d.get("preset")
-    if preset not in presets.ALL_PRESETS:
+    if not isinstance(preset, str) or preset not in presets.ALL_PRESETS:
         raise ValueError(f"unknown preset {preset!r}; this version ships "
                          f"{', '.join(presets.ALL_PRESETS)}")
+    # a file names the preset as it was called when the file was written;
+    # the caller gets the name it has now (a form selects by it)
+    preset = presets.canonical_name(preset)
     pll = presets.ALL_PRESETS[preset]()
     # 'arch' says what the writer thought the preset was.  A file whose arch
     # and preset disagree was edited by hand or by a tool that got one of
