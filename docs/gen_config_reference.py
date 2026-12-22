@@ -46,8 +46,10 @@ GROUPS = {
     "frac": "frac — fractional-N (`arch.cppll.FracConfig`)",
     "frac.dtc": "frac.dtc — digital-to-time converter (`blocks.dtc.DTCConfig`)",
     "frac.dtc_cal": "frac.dtc_cal — background DTC gain calibration",
-    "lock_detect": "lock_detect — lock detector (`blocks.lockdetect`)",
 }
+# No "lock_detect" heading: it is an object set in code, None in every
+# preset, so a heading for it sat here for a year and never rendered.  What a
+# form cannot reach is listed per architecture under "Not on the form".
 
 
 def fmt(v) -> str:
@@ -74,7 +76,7 @@ def group_of(path: str) -> str:
 
 def main() -> int:
     from pllsim import presets
-    from pllsim.guiutil import FIELD_INFO, enumerate_fields
+    from pllsim.guiutil import FIELD_INFO, enumerate_fields, off_form_fields
 
     lines = [
         "# Configuration reference",
@@ -83,8 +85,9 @@ def main() -> int:
         "`guiutil.FIELD_INFO`, not this file.  `tests/test_docs_consistency.py`",
         "fails when the two disagree.",
         "",
-        "Every field below is editable from both GUIs (the forms are built from",
-        "the same table) and settable in code:",
+        "Every field in the tables below is editable from all three front ends",
+        "(the forms are built from the same list), saved in a config file, and",
+        "settable in code:",
         "",
         "```python",
         "from pllsim import presets",
@@ -98,6 +101,14 @@ def main() -> int:
         "`_unset_` means the field is `None`, which is a legal value the GUIs",
         "show as an empty box (an unlimited control-voltage range, a noise",
         "figure to be derived rather than declared).",
+        "",
+        "Each architecture ends with **Not on the form**: the fields its config",
+        "has that no form, config file or `--set` can reach, and why — either the",
+        "engine never reads the field (the dataclasses are shared between",
+        "architectures; a box that does nothing is not shown, and an explicit",
+        "`--set` of one is refused with the reason), or it is an object that only",
+        "code can build.  A config file written before a field was hidden still",
+        "loads.",
         "",
     ]
 
@@ -117,6 +128,12 @@ def main() -> int:
                 unit = s.unit or "—"
                 lines.append(f"| `{s.path}` | {unit} | `{fmt(s.value)}` | "
                              f"{s.label_en} / {s.label_zh} |")
+            lines.append("")
+        off = off_form_fields(pll.cfg)
+        if off:
+            lines += ["### Not on the form", "",
+                      "| field | why |", "|---|---|"]
+            lines += [f"| `{path}` | {why} |" for path, why in off.items()]
             lines.append("")
 
     undocumented = set()

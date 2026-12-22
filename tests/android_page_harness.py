@@ -324,6 +324,7 @@ def drive(browser, shot: str | None) -> None:
     _units(page)
     _fom(page)
     _fit(page)
+    _hidden_fields(page)
 
     if shot:
         page.screenshot(path=shot, full_page=True)
@@ -345,6 +346,67 @@ def main(shot: str | None = None) -> int:
     finally:
         srv.shutdown()
     return 0
+
+
+#: a config file as pllsim 0.9.6 wrote it (main at 18e5daa), before the forms
+#: hid what the ILCM never reads -- it carries osc.gain and the band bank --
+#: with two hand edits: beta, which acts, and osc.gain, which cannot
+OLD_ILCM_FILE = (
+    '{"format": "pllsim-config/1", "pllsim": "0.9.6", "preset": "ilcm_250m_12g", '
+    '"arch": "ILCM", "fields": {"fref": 250000000.0, "fout": 12000000000.0, '
+    '"osc.f0": 12000000000.0, "osc.gain": 5000000.0, "osc.pn_dbchz": -105.0, '
+    '"osc.pn_foffset": 1000000.0, "osc.pn_f1f3": 500000.0, '
+    '"osc.pn_floor_dbchz": -145.0, "osc.nl1": 0.0, "osc.nl2": 0.0, '
+    '"osc.pushing_hz_v": 0.0, "osc.band_step_hz": 0.0, "osc.n_bands": 1, '
+    '"osc.v_min": null, "osc.v_max": null, "osc.pull_lock_range_hz": 0.0, '
+    '"osc.pull_offset_hz": 0.0, "beta": 0.5, "q_tank": 8, "i_ratio": 0.15, '
+    '"inj_jitter_rms_s": 1.5e-14, "ref_pn_dbchz": -155.0, "ref_pn_fc": 20000.0, '
+    '"ftl": true, "ftl_f_lsb": 20000.0, "ftl_mu": 1.0, "ftl_det_offset_s": 0.0, '
+    '"timing_cal": false, "timing_cal_step_s": 5e-14, '
+    '"int_band": [1000.0, 100000000.0]}}')
+
+
+def _hidden_fields(page):
+    """The form shows no box for a field the architecture never reads, and
+    a config file from before they were hidden still loads into it."""
+    open_section(page, "workbench")
+    bank = {"osc.n_bands", "osc.band_step_hz"}
+    bb = {"bb_jitter_rms_s", "bb_meta_window_s"}
+    seen = {}
+    for name, marker, hidden, shown in (
+            ("ilcm_250m_12g", "beta", bank | {"osc.gain"}, {"osc.f0"}),
+            ("adpll_100m_10g", "tdc.t_res", bank | bb, {"osc.gain"}),
+            ("adpll_bb_100m_10g", "frac.dtc.t_res", bank, bb | {"osc.gain"}),
+            ("mdll_150m_2p4g", "tune_ki_lsb", bank, {"osc.gain"}),
+            ("cppll_19p2m_4p8g", "cp.icp", set(), bank | {"osc.gain"})):
+        page.select_option("#preset", name)
+        page.wait_for_selector(f'#form input[data-path="{marker}"]',
+                               state="attached", timeout=60_000)
+        paths = set(page.evaluate(
+            "[...document.querySelectorAll('#form input[data-path]')]"
+            ".map(e => e.dataset.path)"))
+        assert not hidden & paths, (name, sorted(hidden & paths))
+        assert shown <= paths, (name, sorted(shown - paths))
+        seen[name] = len(paths)
+    if page.locator("#wb-cfg").get_attribute("open") is None:
+        page.locator("#wb-cfg summary").click()
+    page.fill("#wb-cfg-text", OLD_ILCM_FILE)
+    page.evaluate("document.getElementById('wb-cfg-note').textContent = ''")
+    page.click("#wb-cfg-import")
+    page.wait_for_function(
+        "document.getElementById('wb-cfg-note').textContent.length > 0",
+        timeout=60_000)
+    note = page.locator("#wb-cfg-note").inner_text()
+    assert "loaded ilcm_250m_12g, 1 edited field(s)" in note, note
+    assert page.locator("#preset").input_value() == "ilcm_250m_12g"
+    assert page.locator('input[data-path="beta"]').input_value() == "0.5"
+    assert not page.locator('input[data-path="osc.gain"]').count()
+    page.evaluate("document.getElementById('analyze-out').innerHTML = ''")
+    page.click("#run-analyze")
+    page.wait_for_selector("#analyze-out img.plot", timeout=180_000)
+    jit = page.locator("#analyze-out .metric b").first.inner_text()
+    print(f"hidden fields: form boxes {seen}; an old ILCM file (osc.gain, band "
+          f"bank) loads with its one real edit and analyzes at {jit}")
 
 
 def _workbench(page):

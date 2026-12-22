@@ -122,6 +122,28 @@ class ADPLLConfig:
     def fcw(self) -> float:
         return self.fout / self.fref
 
+    def unused_fields(self) -> dict[str, str]:
+        """Form paths this configuration can never use, and why.
+
+        Nothing reads them, in either domain or in the export (dial audit,
+        INERT).  The forms hide them, an old config file that carries them
+        still loads, and an explicit edit is refused with the reason
+        (guiutil.enumerate_fields / apply_overrides).
+        """
+        # n_bands with the step: its only accepted value is 1, and with the
+        # step hidden a 2 typed into the form was refused for a band_step_hz
+        # the form no longer shows
+        bank = ("the ADPLL engine has no coarse-band search: the DCO word is "
+                "the only tuning control, one band is the only bank it "
+                "accepts, so no band step can act")
+        out = {"osc.n_bands": bank, "osc.band_step_hz": bank}
+        if self.mode == "tdc":
+            why = ("the counter/TDC loop has no bang-bang detector: this "
+                   "field describes the dtc_bbpd mode's BBPD")
+            out["bb_jitter_rms_s"] = why
+            out["bb_meta_window_s"] = why
+        return out
+
     def __post_init__(self):
         if self.mode not in ("tdc", "dtc_bbpd"):
             raise ValueError("mode must be 'tdc' or 'dtc_bbpd'")

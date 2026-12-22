@@ -8,8 +8,13 @@ file under `src/` changed.
 ## What it is
 
 - Inventory: the seven reference presets of `docs/config-reference.md`,
-  282 form fields.  Each has a row in `tests/field_dial_spec.py`: where one
+  272 form fields (282 when the audit was taken; the counts in this
+  section are that day's -- the live ones are in `docs/roadmap.md`).  Each
+  has a row in `tests/field_dial_spec.py`: where one
   notch reads in analyze() and in simulate(), and under what condition.
+- Beside it, since PR F: the 11 fields an architecture declares unused
+  (`Config.unused_fields()`), on no form, dialled past the form to hold
+  the declaration (`UNUSED`, `test_unused_fields_are_read_by_nothing`).
 - Condition met: the declared reader moves.  Condition not met: the same
   notch is bit-identical in both domains.  A domain declared silent is held
   bit-identical too, so a single-domain row (36, each with a reason) or a
@@ -142,7 +147,24 @@ compatibility for old config files.
     residual it would have reported +3.2 dBc for a loop that re-locks.
   New findings, not fixed: LFNOISE (no engine draws resistor noise),
   R3NOISE (SSPLL/SPLL analyze() has no R3 path).
-- F: INERT (form hiding), INV items 1-2.
+  **Correction (2026-12-22), mine:** the heading above says 181/192 and 11
+  corner rows.  That was the count after TEMP alone; the merged change is
+  177/192, and the 15 that move are the 11 analog presets' corner rows plus
+  the four ILCM/MDLL ones (`cairn/LOG.md` has it right).
+- **PR F (done for INERT and the reference-page half of INV; 192/192 stock
+  fingerprints and 438/438 exported files bit-identical):** each config
+  declares what its engine can never use (`unused_fields()`: ILCM
+  `osc.gain`; the TDC loop's `bb_jitter_rms_s` / `bb_meta_window_s`; the
+  band bank on ADPLL, ILCM, MDLL).  `guiutil.enumerate_fields` leaves them
+  out, so the three forms, the config file and the reference page do; a
+  file written before still loads (`apply_overrides(from_file=True)`); a
+  hand-typed edit is refused with the reason.  A corner whose axis scales
+  only such a field says so (`corner_notes`: kvco on the ILCM).  The
+  reference page ends each architecture with "Not on the form", from
+  `guiutil.off_form_fields`, which raises on a field nothing explains.
+  Regressions: `tests/test_dial_audit_forms.py`; the phone page is checked
+  in Chromium (`android_page_harness.py`, `_hidden_fields`).
+  Open: INV's other half, the two ADPLL preset names (owner's call).
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
   `arch/base.py` and `arch/adpll.py` to get PR A, and `core/tdcspurs.py`
   as well (with `adpll.py` and `boundaries.py` again) to get PR B.
@@ -198,3 +220,20 @@ regression asserts every thermal term by name.
 
 - wifi_trx_cal (the task's other half, and its issue #1) is a different
   repository and was not part of this session.
+
+## Pitfall: hiding one field can strand the one beside it (PR F)
+
+The finding listed `osc.band_step_hz` as read by nothing on the ADPLL, ILCM
+and MDLL, and `osc.n_bands` there was an ordinary refused row.  With only
+the step hidden, typing 2 bands into the form was refused with "OscConfig
+band_step_hz must be positive" -- naming a box the form no longer had:
+OscConfig validates before its owner, so the owner's "no coarse-band
+search" never got to speak.  Both are declared unused now, and the refusal
+of a typed edit is the architecture's reason.  Before hiding a field, dial
+its neighbours and read the message a user would get.
+
+A declaration is a claim like a refusal is (see the correction on
+supply_ripple above), so it is checked like one: `unused_fields()` must
+name fields the config has, each is set the way an old file sets it and
+both domains and every exported file compared, and a field that is read
+(`osc.gain` on the MDLL, declared unused as a break-check) goes red.

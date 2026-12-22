@@ -107,6 +107,28 @@ class ILCMConfig:
                 "the free-running frequency directly in Hz (ftl_f_lsb), and "
                 "the injection sets the bandwidth")
 
+    def unused_fields(self) -> dict[str, str]:
+        """Form paths this architecture can never use, and why.
+
+        The fields exist because OscConfig is shared; nothing here reads
+        them, in either domain or in the export (dial audit, INERT).  The
+        forms hide them, an old config file that carries them still loads,
+        and an explicit edit is refused with the reason
+        (guiutil.enumerate_fields / apply_overrides).
+        """
+        bank = ("the ILCM models no coarse-band search: one band is the "
+                "only bank it accepts, so no band step can act")
+        return {
+            "osc.gain": "the ILCM evaluates no tuning law: its FTL corrects "
+                        "the free-running frequency directly in Hz "
+                        "(ftl_f_lsb), so a tuning gain has nothing to scale",
+            # n_bands with it: its only accepted value is 1, and with the
+            # step hidden a 2 typed into the form was refused for a
+            # band_step_hz the form no longer shows
+            "osc.n_bands": bank,
+            "osc.band_step_hz": bank,
+        }
+
     @property
     def n_mult(self) -> int:
         n = self.fout / self.fref

@@ -313,8 +313,6 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pushing_hz_v", None, "run",
           ctx={"supply_ripple": [0.05, 1000000.0]},
           why="stimulus"),
-        D("osc.band_step_hz", None, None, finding="INERT"),
-        D("osc.n_bands", refused="OscConfig band_step_hz must be positive"),
         D("osc.v_min", "notes", "run"),
         D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
@@ -334,8 +332,6 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
         D("kdco_est_error", "total", "run"),
-        D("bb_jitter_rms_s", None, None, finding="INERT"),
-        D("bb_meta_window_s", None, None, finding="INERT"),
         D("div_pn_dbchz", refused="tdc mode has no feedback divider (the TDC"),
         D("div_pn_fc", refused="tdc mode has no feedback divider (the TDC"),
         D("int_band", "band", "post"),
@@ -355,8 +351,6 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pushing_hz_v", None, "run",
           ctx={"supply_ripple": [0.05, 1000000.0]},
           why="stimulus"),
-        D("osc.band_step_hz", None, None, finding="INERT"),
-        D("osc.n_bands", refused="OscConfig band_step_hz must be positive"),
         D("osc.v_min", "notes", "run"),
         D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
@@ -395,7 +389,6 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("fref", "total", "run"),
         D("fout", "total", "run"),
         D("osc.f0", "notes", "run"),
-        D("osc.gain", None, None, finding="INERT"),
         D("osc.pn_dbchz", "total", "run"),
         D("osc.pn_foffset", "total", "run"),
         D("osc.pn_f1f3", "total", "run"),
@@ -405,8 +398,6 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pushing_hz_v", None, "run",
           ctx={"supply_ripple": [0.05, 1000000.0]},
           why="stimulus"),
-        D("osc.band_step_hz", None, None, finding="INERT"),
-        D("osc.n_bands", refused="OscConfig band_step_hz must be positive"),
         D("osc.v_min", refused="ILCM does not evaluate a tuning law, so"),
         D("osc.v_max", refused="ILCM does not evaluate a tuning law, so"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
@@ -442,8 +433,6 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.pushing_hz_v", None, "run",
           ctx={"supply_ripple": [0.05, 1000000.0]},
           why="stimulus"),
-        D("osc.band_step_hz", None, None, finding="INERT"),
-        D("osc.n_bands", refused="OscConfig band_step_hz must be positive"),
         D("osc.v_min", "notes", "run"),
         D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
@@ -541,7 +530,9 @@ _ALL = {"CPPLL", "SSPLL", "SPLL", "ADPLL:tdc", "ADPLL:dtc_bbpd", "ILCM", "MDLL"}
 # axis -> (architectures whose report row moves, {arch: why-or-finding
 # for the rest}).  "n/a" = that architecture has no such component.
 CORNER_AXES: dict[str, tuple[set, dict]] = {
-    "kvco": (_ALL - {"ILCM", "MDLL"}, {"ILCM": "INERT", "MDLL": "acq"}),
+    # on the ILCM the axis scales an osc.gain nothing reads: no figure moves,
+    # and the row says so (corner_notes) -- that statement is what moves
+    "kvco": (_ALL - {"MDLL"}, {"MDLL": "acq"}),
     "f0": (_ANALOG | {"ILCM", "MDLL"},
            {"ADPLL:tdc": "recentred", "ADPLL:dtc_bbpd": "recentred"}),
     "icp": ({"CPPLL"}, dict.fromkeys(_ALL - {"CPPLL"}, "n/a")),
@@ -563,14 +554,39 @@ CORNER_AXES: dict[str, tuple[set, dict]] = {
 # relative supply is off 1.
 CORNER_WHEN: dict[str, dict] = {"vdd_nominal_v": {"vdd": 0.9}}
 
-# Dataclass fields a preset's config tree has but no form, JSON file or
-# reference page can reach.  Pinned so a new one shows up as a failure.
+# Fields an architecture's config declares unused (Config.unused_fields):
+# the forms do not show them, a config file that carries them still loads,
+# an explicit edit is refused.  Each is dialled past the form here, the way
+# an old file sets it:
+#   None      one notch leaves analyze() and simulate() bit-identical
+#   "text"    the notch is refused by the config, with this message
+# arch -> {path: None | refusal}.  Until 2026-12 the None rows were finding
+# INERT (shown in three forms, read by nothing) and the bank rows were
+# ordinary refusals.
+UNUSED: dict[str, dict[str, str | None]] = {
+    "CPPLL": {}, "SSPLL": {}, "SPLL": {},
+    "ADPLL:tdc": {"osc.n_bands": "OscConfig band_step_hz must be positive",
+                  "osc.band_step_hz": None,
+                  "bb_jitter_rms_s": None, "bb_meta_window_s": None},
+    "ADPLL:dtc_bbpd": {"osc.n_bands": "OscConfig band_step_hz must be positive",
+                       "osc.band_step_hz": None},
+    "ILCM": {"osc.gain": None,
+             "osc.n_bands": "OscConfig band_step_hz must be positive",
+             "osc.band_step_hz": None},
+    "MDLL": {"osc.n_bands": "OscConfig band_step_hz must be positive",
+             "osc.band_step_hz": None},
+}
+
+# Dataclass fields a preset's config tree has that no form, JSON file or
+# --set can reach, other than the declared-unused ones above: path -> kind.
+# Pinned so a new one shows up as a failure; the reasons a reader sees are
+# guiutil._OFF_FORM's, printed per architecture in docs/config-reference.md.
 NOT_IN_FORMS = {
-    "frac.frac": "derived from fout/fref after every edit (guiutil._DERIVED_PATHS)",
-    "frac": "None on integer-N presets: a form cannot build a sub-config",
-    "tdc": "None in dtc_bbpd mode: a form cannot build a sub-config",
-    "lock_detect": "INV",
-    "frac.dtc_lut_cal": "INV",
+    "frac.frac": "derived",
+    "frac": "sub-config",
+    "tdc": "sub-config",
+    "lock_detect": "object",
+    "frac.dtc_lut_cal": "object",
 }
 
 # ------------------------------------------------------------- refusals
@@ -690,22 +706,6 @@ class Finding:
 _PY = "python -c \"from pllsim.guiutil import make_pll as m; "
 FINDINGS: list[Finding] = [
     Finding(
-        "INERT", "never-read",
-        "fields accepted by an engine that can never use them",
-        "One notch leaves analyze() and simulate() bit-identical for: ILCM osc.gain "
-        "(ilcm.py never references it, while its config refuses nl1, nl2, "
-        "pushing_hz_v, v_min and v_max as 'would have no effect'); ADPLL mode='tdc' "
-        "bb_jitter_rms_s and bb_meta_window_s (BBPD-only; the same mode refuses "
-        "div_pn_* for exactly this reason); osc.band_step_hz on the ADPLL, ILCM and "
-        "MDLL (all three refuse n_bands > 1, so no band step can ever act).",
-        _PY + "a=m('ilcm_250m_12g'); b=m('ilcm_250m_12g',{'osc.gain':'5'}); "
-        "print(a.simulate(4000,seed=1).jitter_fs == b.simulate(4000,seed=1).jitter_fs)\"",
-        "Low on its own, but it is the 'reads correctly and does nothing' class: "
-        "an ILCM corner sweep of Kvco is silently a no-op (see CORNER_AXES), and the "
-        "three forms show a BBPD jitter box on a TDC loop.",
-        ("src/pllsim/arch/ilcm.py", "src/pllsim/arch/adpll.py", "src/pllsim/arch/mdll.py"),
-        "SPEC rows with finding INERT"),
-    Finding(
         "LFNOISE", "single-domain",
         "loop-filter resistor noise is in analyze() and in no engine",
         "With every declared noise source turned off (oscillator, reference and "
@@ -748,24 +748,21 @@ FINDINGS: list[Finding] = [
         "test_sampling_loops_have_no_r3_noise_path"),
     Finding(
         "INV", "inventory",
-        "where the inventory and the code disagree",
-        "(1) CPPLLConfig.lock_detect (blocks.lockdetect.LockDetectConfig: window_s, "
-        "count, down_weight) and FracConfig.dtc_lut_cal are None in all 18 presets, "
-        "so no form, config file or reference page can set them -- while "
-        "docs/gen_config_reference.py carries a 'lock_detect' group heading that "
-        "never renders.  The detector itself works (all three fields are readable "
-        "at window_s = 10 ps).  (2) adpll_100m_10g and adpll_bb_100m_10g are "
-        "10.0503 GHz presets (FCW 100.503); the other 16 names match their configs "
-        "within 0.2 %.  Issue #76 traced a blind spot to exactly this: every "
-        "TDC-ADPLL test point derived from a preset that is fractional under an "
-        "integer-looking name.",
+        "two preset names are not their configs",
+        "adpll_100m_10g and adpll_bb_100m_10g are 10.0503 GHz presets (FCW "
+        "100.503); the other 16 names match their configs within 0.2 %.  Issue "
+        "#76 traced a blind spot to exactly this: every TDC-ADPLL test point "
+        "derived from a preset that is fractional under an integer-looking "
+        "name.  (The finding's other half -- lock_detect and frac.dtc_lut_cal "
+        "documented nowhere, and a reference-page heading that never rendered "
+        "-- is closed: docs/config-reference.md ends each architecture with "
+        "what no form reaches.)",
         "python -c \"from pllsim import presets as p; "
-        "print(p.adpll_100m_10g().cfg.fout, "
-        "[n for n,f in p.ALL_PRESETS.items() if f().cfg.__dict__.get('lock_detect')])\"",
-        "None changes a number.  Recorded because the reference page is the "
-        "inventory this audit trusts, and these are the places it is not the code.",
-        ("docs/gen_config_reference.py", "src/pllsim/presets.py"),
-        "test_fields_no_form_can_reach, test_preset_names_match_their_configs"),
+        "print(p.adpll_100m_10g().cfg.fout, p.adpll_bb_100m_10g().cfg.fout)\"",
+        "Changes no number.  A name is the first thing a reader or a test "
+        "author takes a preset's frequency plan from.",
+        ("src/pllsim/presets.py",),
+        "test_preset_names_match_their_configs"),
 ]
 FINDING_IDS = {f.id for f in FINDINGS}
 
@@ -777,9 +774,12 @@ def rows():
 
 
 def summary() -> dict[str, int]:
+    """Counts of the form fields by outcome.  "unused" is beside them, not
+    among them: the fields an architecture declares unused are on no form."""
     out = {"fields": 0, "passes": 0, "conditional": 0, "single-domain": 0,
            "refused": 0, "finding": 0, "skipped": 0}
     for _a, _p, d in rows():
         out["fields"] += 1
         out[d.kind] += 1
+    out["unused"] = sum(len(v) for v in UNUSED.values())
     return out
