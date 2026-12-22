@@ -35,6 +35,7 @@ def _key(pll):
 
 
 # ------------------------------------------------------------------ line
+@pytest.mark.fine_heavy
 @pytest.mark.parametrize("name,err,expect", [
     (STOCK, 2e-4, -44.95),
     (STOCK, 2e-3, -24.95),
@@ -131,6 +132,7 @@ def test_reader_at_half_the_record_rate():
     assert find_spurs(f, s, [fo], fs=fs)[fo] == find_spurs(f, s, [fo])[fo]
 
 
+@pytest.mark.fine_heavy
 def test_reference_rate_reading_on_the_stock_loop():
     """A record taken once per edge holds the phase AT the edges, and at
     fref/2 that is the sampled loop's response at z = -1: the edges
@@ -156,6 +158,7 @@ def test_reference_rate_reading_on_the_stock_loop():
     assert ref.spurs_fft[c.fref / 2] - line == pytest.approx(1.14, abs=0.05)
 
 
+@pytest.mark.fine_heavy
 def test_reference_rate_reading_says_what_it_is():
     """Three presets read 1.1 and 0.8 dB above the oversampled record and
     21 dB below it: the bin holds every odd multiple of fref/2 as they add

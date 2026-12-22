@@ -164,6 +164,7 @@ def test_ref_spur_answers_per_architecture():
     assert got["rows"] == [] and "no analog control node" in got["notes"][0]
 
 
+@pytest.mark.fine_heavy
 def test_spur_spectrum_m_reaches_the_engine_and_says_when_it_cannot():
     """M is what puts the reference spur in this spectrum, and two of the
     fractional presets are ADPLLs whose simulate() takes no M at all --

@@ -166,3 +166,53 @@ kernel, then cached under `__pycache__`).
   is not bit-identical to CPython's or numba's division.  Complex division
   in kernel code goes through `cdiv`; a series term is `* (1.0 / k)`.
 
+
+## Correction (2026-12-23): the interpreted CI leg did get longer
+
+The line above -- "The interpreted main CI job did not get longer: 69.7
+CPU-min on main, 66.5 on the tree" -- was true of what it measured and
+wrong as a statement about CI.  It was a local run without coverage, and
+it averaged a main path that got cheaper with a fine path that got 1.47x
+dearer (1000 cycles x 256 sub-steps, interpreted: 11.1 s before #96, 16.3 s
+after; `lf_drive_fine` now carries the period mean).  The fine-record tests
+are the leg's long tail, and CI adds coverage tracing on top:
+
+| run | pytest step of `test (3.11)` |
+|---|---|
+| run 325, before #96 (from the comment in ci.yml) | 31:39 |
+| PR #99 head | 39:07, passed |
+| main at 8eade94 (#99 merged), twice | cancelled at the 45-min limit |
+| PR #100 head | cancelled at the 45-min limit (94 % at 29 min) |
+
+So main's `test (3.11)` was red from the #99 merge until this was fixed,
+and #100 was merged on the owner's word with that leg cancelled (the other
+three green; the same selection passed locally, 1520).
+
+**What was done** (owner's choice of four): a marker, `fine_heavy`, on the
+seventeen heaviest fine-record items (eleven functions).  Only the
+interpreted + coverage leg deselects it; 3.12 runs them compiled and the
+3.10 floor runs them interpreted without coverage.
+`tests/test_ci_selection.py` reads the workflow and pins both the set of
+marked functions and the one job that leaves them out.
+
+Measured locally, the leg as CI runs it (PLLSIM_JIT=0, `--cov`, -n 4) with
+twenty items deselected: 1504 passed, 18:00, 68.0 CPU-min, coverage 92.92 %
+(last green CI run: 93.29 %, floor 88).  Per file against that CI run, what
+went uncounted was appbridge 5 lines (the body of `spur_spectrum`),
+`guiqt/page_analysis` 12, `guiqt/page_workbench` 7 and `arch/spll.py` 12 --
+the SPLL kernel's fine branch.  That last one is engine code, so the test
+that reaches it (`test_fine_record_carries_it_too`, 3 items, 178 s in one
+interpreted process with coverage) was taken back out of the marker:
+seventeen, not twenty.
+
+Not done: making `lf_drive_fine` cheaper interpreted.  It evaluates every
+sub-step in closed form (two complex expm1 per segment per mode); sharing
+the boundary exponentials between adjacent segments is bit-identical but
+saves well under the 1.5x that was lost.
+
+Pitfall (contains: pitfall): **a total hides a tail.**  "CPU-minutes did
+not rise" was measured over 1400 tests; the job's length is set by its
+slowest dozen, on a different machine, under a tracer the local run did not
+have.  When a change makes one path dearer, time the tests that live on
+that path, and read the CI step's own duration before and after -- it is in
+the check-run timestamps.
