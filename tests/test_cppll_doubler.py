@@ -132,23 +132,42 @@ def test_reader_at_half_the_record_rate():
 
 
 def test_reference_rate_reading_on_the_stock_loop():
-    """Where the images above fref/2 are small the corrected bin is the
-    line: -25.05 against -24.99 oversampled and -24.95 from the model.  It
-    read -22.01."""
+    """A record taken once per edge holds the phase AT the edges, and at
+    fref/2 that is the sampled loop's response at z = -1: the edges
+    alternate by a L/(1+L) -- the duty error less what the PFD is left with
+    -- which is not the line, 2 |G(fref/2)| a/(1+L).  -23.81 dBc from the
+    run and from that expression, against a line of -24.95 that the
+    oversampled record reads to 0.01 dB.
+
+    (While the engine held the control voltage through each period the
+    reference-rate bin read -25.02 here, 0.07 dB from the line, and this
+    test asserted that agreement.  It was the hold: on the Da Dalt loop the
+    same reading was 5.3 dB above the line.)"""
+    from pllsim.blocks.loopfilter import LoopFilter
     pll = _pll(STOCK, 2e-3)
+    c = pll.cfg
+    line, dt_pfd = pll._doubler_line(LoopFilter(c.filt, 1 / c.fref), c.osc.gain)
+    edges = 2 * np.pi * c.fout * abs(abs(c.ref_doubler_duty_err) / c.fref - dt_pfd)
     ref = pll.simulate(40_000, seed=1, noise=False)
-    assert ref.spurs_fft[pll.cfg.fref / 2] == pytest.approx(
-        pll.analyze().spurs_analytic[_key(pll)], abs=0.2)
+    fine = _pll(STOCK, 2e-3).simulate(40_000, seed=1, noise=False, fine_oversample=16)
+    assert line == pytest.approx(pll.analyze().spurs_analytic[_key(pll)], abs=1e-9)
+    assert ref.spurs_fft[c.fref / 2] == pytest.approx(20 * np.log10(edges / 2), abs=0.05)
+    assert fine.spurs_fft[c.fref / 2] == pytest.approx(line, abs=0.05)
+    assert ref.spurs_fft[c.fref / 2] - line == pytest.approx(1.14, abs=0.05)
 
 
 def test_reference_rate_reading_says_what_it_is():
-    """Three presets read 0.0, 0.9 and 5.1 dB above the oversampled record:
-    the bin holds every odd multiple of fref/2, not the line."""
+    """Three presets read 1.1 and 0.8 dB above the oversampled record and
+    21 dB below it: the bin holds every odd multiple of fref/2 as they add
+    at the sampling instants, not the line -- and on a loop whose images
+    cancel there (Da Dalt, L(z=-1) = -4e-6) that is nearly nothing."""
     pll = _pll("bench_dadalt03_cppll_311m_2p488g", 5e-3)
     half = pll.cfg.fref / 2
     ref = pll.simulate(40_000, seed=1, noise=False)
     fine = pll.simulate(40_000, seed=1, noise=False, fine_oversample=16)
-    assert ref.spurs_fft[half] - fine.spurs_fft[half] > 4.0
+    assert fine.spurs_fft[half] == pytest.approx(
+        pll.analyze().spurs_analytic[_key(pll)], abs=0.05)
+    assert ref.spurs_fft[half] - fine.spurs_fft[half] < -15.0
     assert [n for n in ref.notes if HALF_RATE_PHRASE in n]
     assert not [n for n in fine.notes if HALF_RATE_PHRASE in n]
     # and no such note on a run with nothing at half the rate

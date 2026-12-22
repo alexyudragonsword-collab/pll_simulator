@@ -122,12 +122,17 @@ def design_cp_filter(kdet: float, kvco_hz_v: float, f_ugb: float, pm_deg: float,
 
 def design_sspll_filter(k_q: float, kvco_hz_v: float, f_ugb: float,
                         pm_deg: float, fref: float,
-                        third_pole_ratio: float = 8.0) -> FilterDesign:
+                        third_pole_ratio: float = 8.0,
+                        pulse_width: float = 0.0) -> FilterDesign:
     """Like design_cp_filter but solved on the EXACT DISCRETE sub-sampling
-    loop (charge impulse + z-accumulator), which the CT approximation
-    under-predicts by ~30% at the aggressive UGB/fref ratios SSPLLs use.
+    loop -- the charge of each sample into the filter, an oscillator that
+    integrates the control voltage -- which is the loop SSPLL.analyze()
+    reports and SSPLL.simulate() runs.
 
     k_q: PD charge gain [C/rad of output phase] = A·gm·τ_pulse.
+    pulse_width: τ_pulse itself, for the timing: the charge arrives over it
+    (0 = an impulse at the sample; it matters once it is a noticeable part
+    of 1/fref).
     """
     ct = design_cp_filter(k_q * fref, kvco_hz_v, f_ugb, pm_deg, fref,
                           third_pole_ratio=third_pole_ratio)
@@ -136,7 +141,7 @@ def design_sspll_filter(k_q: float, kvco_hz_v: float, f_ugb: float,
 
     def gol_z(filt: FilterDesign) -> FreqResponse:
         lf = LoopFilter(filt, 1.0 / fref)
-        hq = FreqResponse(f, lf.charge_tf_z(f))
+        hq = FreqResponse(f, lf.charge_mean_tf_z(f, pulse_width))
         acc = FreqResponse(f, zinv_arr / (1.0 - zinv_arr))
         return hq * acc * (k_q * TWOPI * kvco_hz_v / fref)
 
@@ -169,8 +174,9 @@ def design_spll_filter(amp_v: float, gm: float, pulse_width: float,
                        third_pole_ratio: float = 8.0) -> FilterDesign:
     """Passive filter for a reference-sampling PLL hitting (f_ugb, pm_deg).
 
-    Same discrete loop as the sub-sampling case -- charge impulse into the
-    filter, z-accumulator, ZOH -- so it is solved by the same routine.  The
+    Same discrete loop as the sub-sampling case -- the charge of each sample
+    into the filter over the gm pulse, an oscillator that integrates the
+    control voltage -- so it is solved by the same routine.  The
     one difference is where the phase is measured: a sub-sampling PD sees the
     output phase directly, while a sampling PLL samples the reference and
     closes through the divider, which divides the detector gain by N.  Getting
@@ -179,7 +185,8 @@ def design_spll_filter(amp_v: float, gm: float, pulse_width: float,
     """
     return design_sspll_filter(amp_v * gm * pulse_width / n_div, kvco_hz_v,
                                f_ugb, pm_deg, fref,
-                               third_pole_ratio=third_pole_ratio)
+                               third_pole_ratio=third_pole_ratio,
+                               pulse_width=pulse_width)
 
 
 # ------------------------------------------------------------------ ADPLL
@@ -244,7 +251,8 @@ def retune_loop(pll, f_ugb: float, pm_deg: float | None = None):
     elif kind == "SSPLL":
         s = c.sampler
         c.filt = design_sspll_filter(s.amp_v * s.gm * s.pulse_width,
-                                     c.osc.gain, f_ugb, pm, c.fref)
+                                     c.osc.gain, f_ugb, pm, c.fref,
+                                     pulse_width=s.pulse_width)
     elif kind == "SPLL":
         s = c.sampler
         c.filt = design_spll_filter(s.amp_v, s.gm, s.pulse_width, c.n_div,

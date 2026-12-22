@@ -30,7 +30,7 @@ cfg = SSPLLConfig(
                           pulse_width=150e-12, pedestal_v=1e-3),
     filt=FilterDesign(c1=680e-12, r2=20e3, c2=2.2e-12, r3=2e3, c3=1e-12),
     ref_pn_dbchz=-162.0,
-    fll_i=1e-6, fll_engage=2e6, fll_release=400e3,
+    fll_i=0.3e-6, fll_engage=2e6, fll_release=400e3,
 )
 pll = SSPLL(cfg)
 ar = pll.analyze()

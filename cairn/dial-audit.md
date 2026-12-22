@@ -298,3 +298,45 @@ still failed.  What separated "my source is wrong" from "the engine does
 this to every such source" was running the oscillator alone through the
 same engine.  Compare against a source already trusted before concluding
 either way.
+
+## SSREC, VHOLD, FINEDIV closed; FINEINTERP opened (2026-12-22, issue #96)
+
+Owner's order: #96 first, as one change closing all three.  Physics and
+numbers: `cairn/cross-domain.md`, "The oscillator integrates the control
+voltage".  Register 3 -> 1 finding, none on a form field.
+
+- The three pins became regression tests of the fixed behaviour
+  (`test_sspll_record_is_the_phase_at_the_sampling_instant`,
+  `test_engines_integrate_the_control_voltage`,
+  `test_fine_run_is_the_same_loop`); each docstring says what the finding
+  was.
+- FINEINTERP is what stood under FINEDIV: with the factor-of-several gone,
+  a 1-5 % under-read remained and has a closed form (sinc^2).  Registered,
+  not fixed.
+- Dial rows that moved: the lock detector's `down_weight` notch is 1 now
+  (5 and 20 read the same on the new pull-in); nothing else.
+
+## Pitfall: numba's cache is keyed to the kernel's file, not to its callees
+
+Editing `blocks/loopfilter.py` left the cached `cppll_kernel` with the old
+`lf_drive_fine` inlined, and "compiled != interpreted" failed on fine
+records only.  An afternoon went to FMA, SVML and inlining before the cache
+was suspected.  After editing anything a kernel calls:
+`find src -name "*.nbi" -o -name "*.nbc" | xargs rm -f`.  CI builds from a
+clean checkout and cannot show this.  (Also in `cairn/compiled-kernels.md`.)
+
+
+## Pitfall: an exactness test whose cases all sit on one side of a branch
+
+The #96 break-checks ran 24 mutations; 22 went red and two survived: moving
+the slow-mode switch in `lf_pulse` / `lf_drive_fine` from |w|T = 0.5 to 1e-9
+left 68 exactness tests green.  The tests were exact to 2e-10 against a
+matrix exponential and still could not tell which branch a mode took: the
+slowest pole among their four filters sits at |w|T = 0.012, where the
+cancelling quotient is good to 1e-14.  A branch is pinned only by a case on
+each side of it *at a tolerance the wrong branch misses* --
+`test_a_pole_far_slower_than_the_step_keeps_its_digits` (poles at 1e-7 to
+1e-4 of the step, rel 2e-14; the quotient is 2e-11 off at 1e-7).  The first
+guess at that error, eps/|w|T = 2e-9, was a hundred times too large (the
+slow mode carries a few percent of the output); the docstring states the
+measured figure.

@@ -38,6 +38,31 @@ per-cycle for loop" statement in the 2026-09-08 health check.
 | cppll_19p2m_4p8g, fine_oversample=64 | 122 s | 2.5 s | 49x |
 | sspll_19p2m_4p8g, fine_oversample=64 | 52 s | 1.0 s | 53x |
 
+Re-measured 2026-12-22, after the analog kernels began integrating the
+control voltage (issue #96) -- same script, same container class, best of
+2-3.  The table above is left as the record of that date:
+
+| run | Python | numba | speed-up |
+|---|---|---|---|
+| cppll_19p2m_4p8g | 0.71 s | 0.033 s | 21x |
+| cppll_frac_38p4m_6g | 0.73 s | 0.039 s | 19x |
+| sspll_frac_19p2m_4p806g | 0.68 s | 0.040 s | 17x |
+| spll_frac_52m_6p253g | 1.54 s | 0.047 s | 33x |
+| adpll_100m_10p05g (tdc) | 0.14 s | 0.023 s | 6x |
+| adpll_bb_100m_10p05g | 0.38 s | 0.025 s | 15x |
+| ilcm_250m_12g | 0.22 s | 0.058 s | 4x |
+| mdll_150m_2p4g | 0.17 s | 0.056 s | 3x |
+| cppll_19p2m_4p8g, fine_oversample=64 | 215 s | 2.8 s | 78x |
+| sspll_19p2m_4p8g, fine_oversample=64 | 124 s | 1.9 s | 66x |
+
+Not all of the movement is #96: the CPPLL's interpreted 0.39 -> 0.71 s is
+mostly what three months of kernel work added (main on the same day:
+11.9 us/cycle at 100k, the tree 12.5).  What #96 itself costs, per cycle
+at 100k, main -> tree: interpreted 11.9 -> 12.5 (CPPLL), 11.3 -> 11.8
+(SSPLL), 23.5 -> 34.3 (SPLL), fine x8 about 1.6x; compiled 2.1-3.0 us.
+The interpreted main CI job did not get longer: 69.7 CPU-min on main, 66.5
+on the tree, same container, same day.
+
 The floor at ~25-50 ms is the noise synthesis and the FFT post-processing,
 which is why the loops that were already cheap (ILCM, MDLL, TDC-ADPLL)
 gain least.  First call in a fresh process pays the compile (2-8 s per
@@ -127,3 +152,17 @@ kernel, then cached under `__pycache__`).
   `[fast]` extra and run the old code through it first: `_load_njit()`
   returns rather than rebinds precisely because that pattern goes red there
   and green here.
+- **numba's on-disk cache is keyed to the kernel's own file.**  A kernel
+  that calls another kernel in a different module (`cppll_kernel` ->
+  `loopfilter.lf_drive_fine`) keeps the callee it was compiled with when
+  only the callee's file changes: the cached machine code runs the old
+  arithmetic while the interpreted path runs the new, and the
+  bit-identity test fails for a reason that is not in either source.  Clear
+  with `find src -name "*.nbi" -o -name "*.nbc" | xargs rm -f` after
+  editing `blocks/loopfilter.py` or anything else a kernel calls.  Local
+  only -- CI compiles from a clean checkout.  Not fixed: a cache directory
+  keyed to a hash of the package source would be.
+- **numpy divides complex scalars by multiplying with a reciprocal**, which
+  is not bit-identical to CPython's or numba's division.  Complex division
+  in kernel code goes through `cdiv`; a series term is `* (1.0 / k)`.
+

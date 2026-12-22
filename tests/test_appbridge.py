@@ -198,6 +198,8 @@ def test_spur_sweep_is_worst_near_integer():
 def test_hop_check_knows_which_loops_have_an_fll():
     st = call("hop_check", preset="sspll_19p2m_4p8g")
     assert st is not None and st["margin"] > 0 and isinstance(st["ok"], bool)
+    # both bounds reach the phone: the step through R2 is the one that binds
+    assert 0 < st["step_khz"] < 400 and st["ok"]
     assert call("hop_check", preset="cppll_19p2m_4p8g") is None
 
 

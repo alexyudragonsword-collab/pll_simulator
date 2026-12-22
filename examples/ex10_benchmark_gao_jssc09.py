@@ -46,7 +46,8 @@ SAMP = SamplerConfig(amp_v=0.8, c_samp=800e-15, gm=2e-3,
 # BW = fref/20 (the ratio the JSSC'10 companion chip runs), synthesized on
 # the exact discrete loop
 filt = design_sspll_filter(SAMP.amp_v * SAMP.gm * SAMP.pulse_width,
-                           OSC.gain, FREF / 20, 60.0, FREF)
+                           OSC.gain, FREF / 20, 60.0, FREF,
+                           pulse_width=SAMP.pulse_width)
 sspll = SSPLL(SSPLLConfig(
     fref=FREF, fout=FOUT, osc=OSC, sampler=SAMP, filt=filt,
     ref_pn_dbchz=-160.0, fll_i=1e-6, fll_engage=1.5e6, fll_release=300e3,

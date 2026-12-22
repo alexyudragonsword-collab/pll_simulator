@@ -69,7 +69,11 @@ print("the FLL segment is linear in hop size (a charge budget: dV = "
       "FLL decides once per window\nand bangs full current in between, so "
       "beyond i_fll_max the limit-cycle\namplitude exceeds the release "
       "band and the FLL oscillates around zero\nFOREVER without handing "
-      "off:")
+      "off.  (Two bounds, the smaller reported: that slew, and\nthe step "
+      "the same current makes through R2, Kvco*i_fll*R2 < f_release --\n"
+      f"{st['step_hz'] / 1e3:.0f} kHz in a "
+      f"{presets.spll_frac_52m_6p253g().cfg.fll_release / 1e3:.0f} kHz band "
+      "here.)")
 pll4 = presets.spll_frac_52m_6p253g()
 pll4.cfg.fll_i = 4.0 * pll4.cfg.fll_i
 st4 = fll_stability(pll4)
@@ -79,8 +83,8 @@ t4 = "NEVER (limit cycle)" if not np.isfinite(r4.t_phase_s) \
 print(f"4x i_fll (margin {st4['margin']:.2f}x < 1): -100 MHz hop settles: "
       f"{t4},\nFLL engaged the entire "
       f"{r4.fll_engaged_s * 1e3:.1f} ms window — more current is NOT "
-      "faster.\nfll_stability() checks the bound; the presets carry "
-      "1.4-1.9x margin.")
+      "faster.\nfll_stability() checks both bounds; the presets carry "
+      "1.1-1.25x margin.")
 
 # ------------------------------------------------ 3. anatomy of one hop
 r = results["spll_frac_52m_6p253g"]

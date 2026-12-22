@@ -2,6 +2,26 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-22 · The oscillator integrates the control voltage (issue #96; closes SSREC, VHOLD, FINEDIV)
+
+- Owner: #96 first, one change for all three.  Kernels advance phase on
+  the period *mean* of vctrl; one frequency `fm` per period for loop,
+  record, FLL count and `freq_out` (now a period mean).
+  `LoopFilter.cm`, `lf_pulse` / `lf_drive_fine` return means.
+- Models: SSPLL analyze + synthesis on `charge_mean_tf_z`; SPLL open loop
+  times `pulse_response`.  sspll_19p2m 152.43 -> 167.52 fs, crossover 0.87
+  -> 1.24 MHz (its model had held too).
+- Eleven analog presets: run/model 0.900-1.039 -> 0.989-1.010, worst band
+  2.06 -> 0.72 dB.  Six "CT" gaps were the hold: out of the register
+  (12 -> 6); `ct-approx` allowance 5.5 -> 0 dB.
+- FLL: the step through R2 is now seen in full; `fll_stability` gained the
+  bound `Kvco i R2 < f_release`; four presets, the selector, three examples
+  retuned under it (pull-in 1.7-1.9x slower).
+- New finding FINEINTERP (fine record interpolates the oscillator between
+  edges, sinc^2; 1-5 % on that share).  Findings 3 -> 1.
+- Left, stated: record aliasing, CT loop near fref/4, RNM goldens' hold.
+- `cairn/cross-domain.md` (last section), `dial-audit.md` (+ cache pitfall).
+
 ## 2026-12-22 · Filter resistors in both domains (closes LFNOISE, R3NOISE); three engine gaps registered
 
 - Owner: fix both as one change; register what blocked verification.

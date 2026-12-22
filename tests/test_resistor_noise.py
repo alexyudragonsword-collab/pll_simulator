@@ -8,13 +8,15 @@ third-order filter, and the two sampling loops had no path for R3 at all
 vctrl transfer for analyze(), and for simulate() the open-loop VCO phase the
 same EMFs integrate to, added to the oscillator's.
 
-What "agree" can mean here is limited by something older than the fix.  Each
-engine treats *any* oscillator-phase source a few percent to 25 % differently
-from its model (findings SSREC and VHOLD), so "resistors only: run == model"
-fails for reasons that have nothing to do with resistors.  The checks below
-are the ones that do not depend on that: the source against circuit theory
-with no loop around it, and through the loop against the oscillator's own
-noise in the same engine.
+When this was written "agree" was limited by something older than the fix:
+each engine treated *any* oscillator-phase source a few percent to 25 %
+differently from its model (findings SSREC and VHOLD), so "resistors only:
+run == model" failed for reasons that had nothing to do with resistors, and
+the checks below were chosen not to depend on it -- the source against
+circuit theory with no loop around it, and through the loop against the
+oscillator's own noise in the same engine.  Issue #96 removed both findings
+(the oscillator integrates the control voltage), and the plain statement is
+now asserted as well: 1.01 / 1.00 / 1.00 where it read 1.12 / 0.74 / 1.05.
 """
 import numpy as np
 import pytest
@@ -250,15 +252,19 @@ def test_through_the_loop_as_the_oscillators_own_noise(name):
     that appears at the VCO and both go through the same loop and the same
     record, so whatever the engine does to one it does to the other.
 
-    Not 'run == model': measured 1.12 / 0.74 / 1.05 on these three, which
-    is the engines' treatment of *any* VCO-phase source (1.10 / 0.75 / 1.05
-    for the oscillator; findings VHOLD and SSREC), there before this."""
+    And 'run == model', which it was not: 1.12 / 0.74 / 1.05 on these three
+    while the engines held the control voltage through each period and the
+    SSPLL recorded a phase a period ahead (1.10 / 0.75 / 1.05 for the
+    oscillator; findings VHOLD and SSREC).  Now 1.014 / 1.003 / 1.001 for
+    the resistors and 1.026 / 1.014 / 1.010 for the oscillator, whose share
+    of the upper bands carries the record's own aliasing."""
     def ratio(ov):
         got = [compare_domains(make_pll(name, ov), n_cycles=200_000, seed=s) for s in (1, 2)]
         return float(np.mean([c.jitter_sim_fs / c.jitter_model_fs for c in got]))
 
     res, vco = ratio(RESISTORS_ONLY[name]), ratio(VCO_ONLY[name])
     assert res == pytest.approx(vco, abs=0.03), (res, vco)
+    assert res == pytest.approx(1.0, abs=0.03) and vco == pytest.approx(1.0, abs=0.04)
 
 
 @pytest.mark.parametrize("name", REF)
@@ -348,18 +354,21 @@ def test_slope_is_the_one_where_the_loop_parks(name):
 def test_fine_record_carries_it_too(name):
     """fine_oversample spreads the oscillator's increment across the
     sub-steps, and the resistors' with it.  Checked against the same record
-    with the resistors cold, not against the cycle-rate run: with noise on
-    the fine record reads any VCO-phase source several times higher than
-    the cycle-rate one does (finding FINEDIV, there before this)."""
+    with the resistors cold, and against the cycle-rate run: 43.7 / 39.2 /
+    23.5 fs where that reads 44.8 / 41.0 / 23.7.  (Several times higher
+    until issue #96 -- finding FINEDIV; the few percent left are the
+    straight line the sub-steps draw between edges, finding FINEINTERP.)"""
     field = "cp.temp_k" if name.startswith("cppll") else "sampler.temp_k"
 
-    def fine(temp):
+    def fine(temp, m=4):
+        kw = {"fine_oversample": m} if m > 1 else {}
         return make_pll(name, {**RESISTORS_ONLY[name], field: temp}).simulate(
-            40_000, seed=2, fine_oversample=4).jitter_fs
+            40_000, seed=2, **kw).jitter_fs
 
     cold, room, hot = fine("1e-9"), fine("290"), fine("1160")
     assert cold < 1.0 and room > 20.0
     assert hot == pytest.approx(2.0 * room, rel=1e-3)
+    assert 0.94 < room / fine("290", m=1) < 1.01
 
 
 # ------------------------------------------------------- the linear budget
@@ -377,14 +386,18 @@ def test_every_resistor_has_a_path_in_every_loop():
 
 @pytest.mark.parametrize("name,total,r2,r3", [
     ("cppll_19p2m_4p8g", 257.15, 42.09, 15.08),
-    ("sspll_19p2m_4p8g", 152.43, 47.09, 16.16),
-    ("spll_100m_8g", 207.65, 22.43, 8.61)])
+    ("sspll_19p2m_4p8g", 167.52, 38.73, 13.77),
+    ("spll_100m_8g", 208.05, 22.47, 8.63)])
 def test_linear_budget_numbers(name, total, r2, r3):
     """Pinned, because they are quoted.  Was 258.30 / 152.39 / 207.61 with
     lf_r2 47.73 / 49.68 / 23.68 and the CPPLL's lf_r3 17.80: R2's term read
     the node before R3-C3 as if that pole and its loading were not there,
     and loses 5-12 % to them; on the sampling loops that is almost exactly
-    what R3 adds, which is why their totals move 0.04 fs."""
+    what R3 adds, which is why their totals move 0.04 fs.
+
+    The two sampling loops were 152.43 / 47.09 / 16.16 and 207.65 / 22.43 /
+    8.61 until their loop gain took the period mean of the control voltage
+    (issue #96): the SSPLL's crossover is at 1.24 MHz, not 0.87."""
     pll = make_pll(name)
     ar = pll.analyze()
     part = {k: rms_jitter_fs(ar.f, ar.pn_breakdown[k], pll.cfg.fout, *ar.int_band)

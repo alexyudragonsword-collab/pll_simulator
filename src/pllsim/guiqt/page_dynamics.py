@@ -128,6 +128,7 @@ class HopSettlingPage(Page):
             ok = s["margin"] > 1.0
             self.fll_label.setText(
                 f"FLL: slew {s['slew_per_window_hz'] / 1e3:.0f} kHz/window, "
+                f"step {s['step_hz'] / 1e3:.0f} kHz, "
                 f"i_fll_max {s['i_fll_max_a'] * 1e6:.2f} uA, margin "
                 f"{s['margin']:.2f}x"
                 + ("" if ok else "  — OVER the bound: limit cycle, never "

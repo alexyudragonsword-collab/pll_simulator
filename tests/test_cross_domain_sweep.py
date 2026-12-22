@@ -394,6 +394,27 @@ def test_point(point):
         f"(base {point.base_tol} + flags {sorted(c.flags)}): {detail}")
 
 
+#: Six points pinned as model gaps until the engines integrated the control
+#: voltage (issue #96): what each read then, at this cycle count and seed.
+HELD_VCTRL_GAPS = {"cppll-fref-x0.5": 3.87, "cppll-ugb-x1.6": 4.33,
+                   "cppll-ugb-x1.9": 5.58, "cppll-pm45": 2.57,
+                   "cppll-fine-m8": 2.78, "spll-fref-x0.5": 2.08}
+
+
+@pytest.mark.parametrize("pid", sorted(HELD_VCTRL_GAPS))
+def test_points_the_held_control_voltage_had_opened(pid):
+    """1.01 / 1.11 / 1.42 / 0.60 / 0.21 / 0.38 dB now.  The base tolerance
+    alone would let four of the six drift back to where they were, so they
+    are held to 1.8 dB -- under the smallest of the old gaps, over the
+    largest of the new readings (the rise toward fref/4 that is really the
+    continuous-time model)."""
+    point = next(p for p in GRID if p.id == pid)
+    c = compare_domains(point.build(), n_cycles=N_CYCLES, seed=SEED,
+                        **point.kwargs)
+    assert c.worst_db < 1.8 < HELD_VCTRL_GAPS[pid], [
+        f"{b.f_lo:.3g}-{b.f_hi:.3g}: {b.err_db:+.2f}" for b in c.bands]
+
+
 @pytest.mark.parametrize("pid,build", REFUSED_SYNTH, ids=lambda x: x
                          if isinstance(x, str) else "")
 def test_synthesis_refuses(pid, build):

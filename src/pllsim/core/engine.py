@@ -140,7 +140,8 @@ def postprocess(sim: SimResult, settle_frac: float = 0.25,
                     # the reference spur's cousin: that one aliases to DC and
                     # vanishes, this one lands on the last bin and looks
                     # measured.  Three CPPLL presets with a doubler duty error
-                    # read 0.0, 0.9 and 5.1 dB above the oversampled record.
+                    # read 1.1 and 0.8 dB above the oversampled record and
+                    # 21 dB below it.
                     sim.notes.append(
                         f"the line at {fo / 1e6:.6g} MHz {HALF_RATE_PHRASE}"
                         ": every odd multiple of it "

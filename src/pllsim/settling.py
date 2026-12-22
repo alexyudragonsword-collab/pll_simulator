@@ -101,7 +101,31 @@ def fll_stability(pll) -> dict:
 
         i_fll < f_release * fref * C1 / (2 * Kvco * window)
 
-    Returns the slew, the bound and the margin (>1 = stable hand-off).
+    That is the integral path.  The FLL current also flows through the
+    filter's R2, and an oscillator integrates the voltage that leaves on
+    the control node: while the FLL drives, the frequency sits
+
+        step = Kvco * i_fll * R2
+
+    away from where the integrator alone would put it.  Inside the release
+    band the drive tapers as -ferr / f_release, so each decision answers a
+    reading x with a step of -(step / f_release) x.  Writing the window
+    means out (x[k] = (1 - a) x[k-1] + (a - b) x[k-2], a = (step + slew/2)
+    / f_release, b = slew / f_release) the taper converges exactly when
+
+        Kvco * i_fll * R2 < f_release        (and slew < 2 (f_release + step))
+
+    and otherwise grows until the two half-cycles are a full bang each --
+    again never handing off.  Above it a loop may still get through on the
+    three-window hysteresis before the oscillation has grown (integer-N from
+    a clean start does, up to about twice the bound), which is not a margin:
+    a fractional loop near an integer channel, whose count carries the DTC
+    ramp, does not.  (The engines used to read the control voltage once per
+    period and hold it, which showed a third of this step; the presets had
+    been tuned against that and sat at 1.2-1.6 times the bound.)
+
+    Returns both bounds, the smaller one as ``i_fll_max_a`` and the margin
+    against it (>1 = stable hand-off).
     """
     c = pll.cfg
     # only the two sampling loops hand off from a current-mode FLL; asking any
@@ -114,10 +138,15 @@ def fll_stability(pll) -> dict:
             "about a bang-bang FLL charging the loop filter, and that "
             "architecture has no such stage")
     slew = c.osc.gain * c.fll_i * c.fll_window / (c.fref * c.filt.c1)
-    i_max = c.fll_release * c.fref * c.filt.c1 / (2.0 * c.osc.gain
-                                                  * c.fll_window)
-    return {"slew_per_window_hz": float(slew), "i_fll_max_a": float(i_max),
-            "margin": float(i_max / c.fll_i)}
+    i_slew = c.fll_release * c.fref * c.filt.c1 / (2.0 * c.osc.gain
+                                                   * c.fll_window)
+    step = c.osc.gain * c.fll_i * c.filt.r2
+    i_step = (c.fll_release / (c.osc.gain * c.filt.r2) if c.filt.r2 > 0
+              else float("inf"))
+    i_max = min(i_slew, i_step)
+    return {"slew_per_window_hz": float(slew), "step_hz": float(step),
+            "i_fll_max_slew_a": float(i_slew), "i_fll_max_step_a": float(i_step),
+            "i_fll_max_a": float(i_max), "margin": float(i_max / c.fll_i)}
 
 
 def hop_statistics(make_pll, f_from: float, seeds=None,

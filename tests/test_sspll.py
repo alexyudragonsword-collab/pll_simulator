@@ -19,13 +19,15 @@ def pll():
                               pulse_width=150e-12, pedestal_v=1e-3),
         filt=FilterDesign(c1=680e-12, r2=20e3, c2=2.2e-12, r3=2e3, c3=1e-12),
         ref_pn_dbchz=-162.0,
-        fll_i=1e-6, fll_engage=2e6, fll_release=400e3))
+        fll_i=0.3e-6, fll_engage=2e6, fll_release=400e3))
 
 
 def test_no_n_penalty_on_cp_noise(pll):
     """SSPLL beats an equivalent CPPLL (ex01 config lands ~260 fs)."""
     ar = pll.analyze()
-    # measured 2026-09-10: 152.4 fs, UGB 0.869 MHz, PM 68.4 deg
+    # measured 2026-12-22: 167.5 fs, UGB 1.244 MHz, PM 60.8 deg (152.4 fs,
+    # 0.869 MHz, 68.4 deg while the model held the control voltage over the
+    # cycle -- issue #96)
     assert 80 < ar.jitter_fs < 220
     assert 0.6e6 < ar.loop.f_ugb < 2.5e6
     assert ar.loop.pm_deg > 50

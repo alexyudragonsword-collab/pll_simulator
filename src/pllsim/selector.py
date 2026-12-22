@@ -112,6 +112,12 @@ def _mk_cppll(req):
         frac=_frac_cfg(req, mash=2)))
 
 
+def _fll_current(i_nominal: float, f_release: float, osc, filt) -> float:
+    """The nominal FLL current, or less where its step through R2 would
+    leave the release band (settling.fll_stability): 0.8 of that bound."""
+    return min(i_nominal, 0.8 * f_release / (osc.gain * filt.r2))
+
+
 def _mk_sspll(req):
     osc = _osc(req)
     samp = SamplerConfig(amp_v=0.5, c_samp=100e-15, gm=2e-3,
@@ -119,10 +125,12 @@ def _mk_sspll(req):
                          pedestal_v=1e-3)
     ugb = min(req.fref / 20.0, 2e6)
     filt = design_sspll_filter(samp.amp_v * samp.gm * samp.pulse_width,
-                               osc.gain, ugb, 60.0, req.fref)
+                               osc.gain, ugb, 60.0, req.fref,
+                               pulse_width=samp.pulse_width)
     return SSPLL(SSPLLConfig(
         fref=req.fref, fout=req.fout, osc=osc, sampler=samp, filt=filt,
-        ref_pn_dbchz=-160.0, fll_i=1e-6, fll_engage=2e6, fll_release=400e3,
+        ref_pn_dbchz=-160.0, fll_i=_fll_current(1e-6, 400e3, osc, filt),
+        fll_engage=2e6, fll_release=400e3,
         frac=_frac_cfg(req, mash=1), int_band=req.int_band))
 
 
@@ -131,10 +139,11 @@ def _mk_spll(req):
     samp = SamplerConfig(amp_v=0.8, c_samp=1e-12, gm=8e-3,
                          pulse_width=min(1e-9, 0.1 / req.fref),
                          pedestal_v=1e-3)
+    filt = FilterDesign(c1=1e-9, r2=3e3, c2=4.7e-12, r3=1e3, c3=2.2e-12)
     return SPLL(SPLLConfig(
-        fref=req.fref, fout=req.fout, osc=osc, sampler=samp,
-        filt=FilterDesign(c1=1e-9, r2=3e3, c2=4.7e-12, r3=1e3, c3=2.2e-12),
-        ref_pn_dbchz=-160.0, fll_i=2e-6, fll_engage=3e6, fll_release=600e3,
+        fref=req.fref, fout=req.fout, osc=osc, sampler=samp, filt=filt,
+        ref_pn_dbchz=-160.0, fll_i=_fll_current(2e-6, 600e3, osc, filt),
+        fll_engage=3e6, fll_release=600e3,
         frac=_frac_cfg(req, mash=1), int_band=req.int_band))
 
 

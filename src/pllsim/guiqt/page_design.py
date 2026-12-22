@@ -188,7 +188,8 @@ class SynthesisPage(Page):
                 float(self.ss_amp.text()) * float(self.ss_gm.text())
                 * float(self.ss_pw.text()),
                 float(self.ss_kvco.text()), float(self.ss_ugb.text()),
-                float(self.ss_pm.text()), float(self.ss_fref.text()))
+                float(self.ss_pm.text()), float(self.ss_fref.text()),
+                pulse_width=float(self.ss_pw.text()))
         self.run_async(fn, lambda filt: self._set(
             self.ss_out, table_from_rows(_filt_rows(filt))), self.ss_btn)
 

@@ -159,13 +159,23 @@ BOUNDARIES: tuple[Boundary, ...] = (
         code="ct-approx",
         statement=(
             "CPPLL/SPLL analyze() is a continuous-time approximation; past "
-            "UGB > fref/10 the sampled loop's peaking deviates from it, and "
-            "the time domain is the reference in that region."),
+            "UGB > fref/10 the sampled loop reads above it toward fref/4 "
+            "(1.7 dB in the top comparison band at fref/9.6), and the time "
+            "domain is the reference in that region."),
         applies=lambda c: _is_ct_arch(c.pll) and ct_approx_exceeded(
             c.ar.loop.f_ugb, c.pll.cfg.fref),
-        extra_db=5.5,     # measured: worst 7.25 dB at UGB = fref/9.6, the
-                          # deepest flagged loop the synthesizer will build
-                          # (it refuses past fref/8); 2.5 base + 5.5 covers
+        # No widening: the deepest flagged loops the synthesizer will build
+        # (it refuses past fref/8) read 1.72 dB (CPPLL, fref/9.6) and 1.12 dB
+        # (SPLL, fref/9.5), inside their 2.5 and 2.0 dB bases.  This stood at
+        # 5.5 for a measured 7.25 dB until 2026-12-22; 5.5 of that was the
+        # engine holding the control voltage through each period, not the
+        # model.  Two things rise toward fref/4 and neither is measured apart
+        # from the other here: the exact sampled closed loop over the
+        # continuous one (stock CPPLL: 0.37 dB at 2 MHz, 1.13 dB at 4 MHz),
+        # and the aliasing of a phase read once per edge, 1/sinc^2(f/fref)
+        # on the oscillator's own noise (0.91 dB at fref/4; measured to
+        # 0.1 dB on oscillator-only runs).
+        extra_db=0.0,
     ),
     Boundary(
         code="jitter-band-clip",
@@ -478,24 +488,17 @@ class KnownGap:
 #: more than its slack in either direction fails the sweep, so these numbers
 #: are measured, not remembered.
 CROSS_DOMAIN_GAPS: tuple[KnownGap, ...] = (
-    KnownGap("cppll-fref-x0.5", "ct-peaking", 3.87,
-             "CPPLL at half the design fref (N doubled, same filter): the "
-             "CT model's peaking-region error grows off the designed plan "
-             "even at a safe UGB/fref (~1/18)."),
-    KnownGap("cppll-ugb-x1.6", "ct-knee", 4.33,
-             "CPPLL retuned to 1.6x stock UGB (fref/12.7): inside the CT "
-             "knee -- deviation grows before the fref/10 warning fires."),
-    KnownGap("cppll-ugb-x1.9", "ct-knee", 5.58,
-             "CPPLL at 1.9x stock UGB (fref/10.7): just under the warning "
-             "threshold, deviation already 5.6 dB in the fref/8..fref/4 "
-             "bands."),
-    KnownGap("cppll-pm45", "ct-filter-shape", 2.57,
-             "CPPLL re-synthesized at PM 45 (same UGB): the CT error "
-             "depends on the filter's shape, not only on UGB/fref."),
-    KnownGap("cppll-fine-m8", "engine-pulse-shape", 2.78,
-             "CPPLL simulated with fine_oversample=8: the real up/down "
-             "doublet replaces the one-net-pulse approximation and shifts "
-             "the measured PSD by ~0.7 dB against the CT model."),
+    # Six entries stood here until 2026-12-22, attributed to the continuous-
+    # time model: cppll-fref-x0.5 3.87 ("ct-peaking"), cppll-ugb-x1.6 4.33
+    # and -x1.9 5.58 ("ct-knee"), cppll-pm45 2.57 ("ct-filter-shape"),
+    # cppll-fine-m8 2.78 ("engine-pulse-shape"), spll-fref-x0.5 2.08.  None
+    # of them was the model.  The engines read the control voltage once per
+    # period and held it; an oscillator integrates it.  With the phase
+    # advanced by the period mean they read 1.01 / 1.11 / 1.42 / 0.60 / 0.21
+    # / 0.38 dB, inside tolerance, and tests/test_cross_domain_sweep.py
+    # ::test_points_the_held_control_voltage_had_opened keeps them there.
+    # What is left is the rise toward fref/4 the ct-approx boundary states,
+    # 1.7 dB at its worst.
     # Five dsm-tonal entries stood here until 2026-12 (cppll_frac-fref-x0.5
     # 3.90; sspll_frac stock 6.84, fref-x0.5 4.40, fref-x2.0 9.32, near-int
     # 6.79).  All five were of one mismatch, and it was not tonality: the
@@ -504,17 +507,14 @@ CROSS_DOMAIN_GAPS: tuple[KnownGap, ...] = (
     # (arch.base.dtc_gain_error) they read 2.63 / 1.29 / 1.61 / 1.08 / 1.08,
     # inside tolerance.  What the statement describes is real, but only for
     # an error nothing corrects -- the entry below.
-    KnownGap("sspll_frac-lms-off", "dsm-tonal", 6.72,
+    KnownGap("sspll_frac-lms-off", "dsm-tonal", 6.32,
              "Fractional SSPLL with no gain LMS, so the 1 % DTC gain error "
              "is in both domains: frac=0.2503 is near-rational, the residue "
              "the error leaves is nearly periodic, and its power sits in "
-             "lines at fref/4 harmonics (-51.9 / -58.5 dBc, which the spur "
-             "table predicts) rather than in the white floor the noise "
-             "budget also carries for it.  In band the PSD reads ~6 dB below "
-             "the model: 272 fs budgeted, 142 fs measured, same band."),
-    KnownGap("spll-fref-x0.5", "ct-peaking", 2.08,
-             "SPLL at half the design fref: marginally past its 2.0 dB "
-             "stock bound, same CT-peaking family as the CPPLL."),
+             "lines at fref/4 harmonics (-52.0 / -54.6 dBc, which the spur "
+             "table predicts to 0.03 dB) rather than in the white floor the "
+             "noise budget also carries for it.  In band the PSD reads ~6 dB "
+             "below the model: 326 fs budgeted, 169 fs measured, same band."),
     KnownGap("mdll-fref-x2.0", "zoh-approx", 3.45,
              "MDLL at twice the design fref: the 1-ZOH oscillator NTF "
              "approximation sits at the edge of its 3.5 dB tolerance."),

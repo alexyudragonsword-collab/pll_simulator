@@ -156,14 +156,30 @@ def sspll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
                  pd_pw: float, pd_sig_q: float, pd_kick_q: float, pd_kick_delay: float,
                  lf_x: np.ndarray, lf_ad: np.ndarray, lf_b: np.ndarray, lf_w: np.ndarray,
                  lf_v: np.ndarray, lf_vinv: np.ndarray, lf_vinv_b: np.ndarray,
+                 lf_cm: np.ndarray,
                  lf_tmp: np.ndarray, lf_xe: np.ndarray, lf_xe0: np.ndarray,
                  m_os: int, fine: np.ndarray, f_sub: np.ndarray, seg_amp: np.ndarray,
-                 seg_dur: np.ndarray, vs_sub: np.ndarray,
+                 seg_dur: np.ndarray, vs_sub: np.ndarray, vm_sub: np.ndarray,
                  phase_err: np.ndarray, freq_out: np.ndarray, vctrl_rec: np.ndarray,
                  fll_state: np.ndarray) -> int:
     """The sub-sampling loop, one reference cycle per iteration: the VCO
     phase at the (DTC-shifted) sampling instant, FLL or sampler charge into
-    the filter, VCO.  Returns the normal draws consumed."""
+    the filter, VCO.  Returns the normal draws consumed.
+
+    ``fm`` is the oscillator's MEAN frequency over the period the filter has
+    just been stepped through: it integrates its control voltage, so that is
+    what moves the phase -- the sampled one and the recorded one alike --
+    and what freq_out reports.
+
+    The recorded phase is the phase at the sampling instant of the same
+    iteration: advanced by the frequency the period ran at and by that
+    period's own oscillator noise.  (It used to be advanced by the frequency
+    of the period still to come, which put it one period ahead of the noise
+    added to it.)  So phase_err[n] is the phase at instant n, and
+    freq_out[n] / vctrl[n] are the frequency over, and the control voltage
+    at the end of, the period that follows it:
+    phase_err[n+1] - phase_err[n] = 2 pi (freq_out[n] - fout) Tref + the
+    oscillator's step."""
     nlf = lf_x.shape[0]
     sub = tref / m_os
     prev_on = 0.0
@@ -174,8 +190,10 @@ def sspll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
     gain_corr = 1.0
     gain_err = dtc_gain_error
     zi = 0
-    fv = osc_freq(lf_x[nlf - 1], band, v_sup[0], 0.0, pushing, f0, gain, nl1, nl2,
+    fm = osc_freq(lf_x[nlf - 1], band, v_sup[0], 0.0, pushing, f0, gain, nl1, nl2,
                   band_step, n_bands, v_lo, v_hi)
+    for k in range(m_os):
+        f_sub[k] = fm
 
     for nn in range(n_cycles):
         d_osc = osc_noise[nn] - prev_on
@@ -186,12 +204,12 @@ def sspll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
             # lowpass point: expect the VCO zero crossing at +phi_m —
             # sample earlier by phi_m (wrapped to one VCO period; a
             # wrap only renumbers the sampled edge).  One cycle behind
-            # the direct point: fv carries mod_freq[nn-1] this cycle.
+            # the direct point: fm carries mod_freq[nn-1] this cycle.
             phi_m += TWOPI * (mod_freq[nn - 1] if nn > 0 else 0.0) * tref
             phi_w = ((phi_m + math.pi) % TWOPI) - math.pi
             # convert with the CURRENT VCO frequency: using the nominal
-            # fout leaks 2*pi*mod/fv per wrap, data-correlated
-            extra -= phi_w / (TWOPI * fv)
+            # fout leaks 2*pi*mod/f per wrap, data-correlated
+            extra -= phi_w / (TWOPI * fm)
         residual_ui = 0.0
         if has_mash:
             if has_drift:
@@ -211,8 +229,19 @@ def sspll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
             extra += d
         dt_period = tref + extra - prev_extra
         prev_extra = extra
-        cycles = fv * dt_period + d_osc / TWOPI
+        cycles = fm * dt_period + d_osc / TWOPI
         phi_frac = (phi_frac + TWOPI * cycles) % TWOPI
+        # the record: the output phase at this sampling instant, from the
+        # same frequency and the same oscillator step as the sampled one
+        if m_os == 1:
+            phi_out += TWOPI * (fm - fout) * tref + d_osc
+        else:
+            cs = 0.0
+            for k in range(m_os):
+                cs += TWOPI * (f_sub[k] - fout) * sub + d_osc / m_os
+                fine[nn * m_os + k] = phi_out + cs
+            phi_out = fine[(nn + 1) * m_os - 1]
+        phase_err[nn] = phi_out
 
         dq = 0.0
         engaged = False
@@ -242,37 +271,30 @@ def sspll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
         if has_mash:
             mash_step(mash_order, mash_bits, mash_st, frac_word)
         if m_os == 1:
-            lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b,
-                     dq / max(pd_pw, 1e-12), pd_pw, tref, lf_tmp, lf_xe)
-            fv = max(osc_freq(lf_x[nlf - 1], band, v_sup[nn], f_pull[nn], pushing, f0,
+            v_mean = lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b, lf_cm,
+                              dq / max(pd_pw, 1e-12), pd_pw, tref, lf_tmp, lf_xe)
+            fm = max(osc_freq(v_mean, band, v_sup[nn], f_pull[nn], pushing, f0,
                               gain, nl1, nl2, band_step, n_bands, v_lo, v_hi), f_floor)
-            if has_mod:    # highpass point: direct VCO push
-                fv += mod_freq[nn] * mod_dp_gain
         else:
             # clock kickback and the gm pulse land at different instants;
             # that separation is the whole reference-spur mechanism here
             nseg = pd_segments(dq, pd_kick_q, pd_kick_delay, pd_pw, seg_amp, seg_dur)
             lf_drive_fine(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b, tref, seg_amp, seg_dur,
-                          nseg, m_os, 0.0, 0.0, vs_sub, lf_xe0, lf_xe)
+                          nseg, m_os, 0.0, 0.0, vs_sub, vm_sub, lf_xe0, lf_xe)
+            # each sub-interval at the mean of its own control voltage; the
+            # period's frequency is their mean, so the phase the next sample
+            # sees is the last one the record holds
+            fm = 0.0
             for k in range(m_os):
-                f_sub[k] = max(osc_freq(vs_sub[k], band, v_sup[nn], f_pull[nn], pushing,
+                f_sub[k] = max(osc_freq(vm_sub[k], band, v_sup[nn], f_pull[nn], pushing,
                                         f0, gain, nl1, nl2, band_step, n_bands, v_lo,
                                         v_hi), f_floor)
-            if has_mod:
-                for k in range(m_os):
-                    f_sub[k] = f_sub[k] + mod_freq[nn] * mod_dp_gain
-            fv = f_sub[m_os - 1]
-
-        if m_os == 1:
-            phi_out += TWOPI * (fv - fout) * tref + d_osc
-        else:
-            cs = 0.0
+                fm += f_sub[k] / m_os
+        if has_mod:    # highpass point: direct VCO push
+            fm += mod_freq[nn] * mod_dp_gain
             for k in range(m_os):
-                cs += TWOPI * (f_sub[k] - fout) * sub + d_osc / m_os
-                fine[nn * m_os + k] = phi_out + cs
-            phi_out = fine[(nn + 1) * m_os - 1]
-        phase_err[nn] = phi_out
-        freq_out[nn] = fv
+                f_sub[k] = f_sub[k] + mod_freq[nn] * mod_dp_gain
+        freq_out[nn] = fm
         vctrl_rec[nn] = lf_x[nlf - 1]
         fll_state[nn] = 1.0 if engaged else 0.0
     return zi
@@ -293,9 +315,13 @@ class SSPLL(PLLBase):
         z = FreqResponse(f, lf.transimpedance(f))
         # exact discrete loop (SSPLLs run aggressive UGB/fref, the continuous
         # 1/s approximation misses the sampled-loop rolloff above UGB):
-        # dq = K_q*phi_err; vctrl = Hq(z)*dq; phi += 2π·Kvco·vctrl·Tref
+        # dq = K_q*phi_err, delivered over the gm pulse; the oscillator
+        # integrates the control voltage, so the phase at the next sample is
+        # ahead by 2π·Kvco·Tref times its MEAN over the period, Hq(z)*dq.
+        # (Taking the voltage the period ends on instead read this preset's
+        # UGB 30 % low: its ripple pole R2·C2 is about one period.)
         k_q = s.amp_v * s.gm * s.pulse_width            # charge per rad
-        hq = FreqResponse(f, lf.charge_tf_z(f))         # V/C, discrete-exact
+        hq = FreqResponse(f, lf.charge_mean_tf_z(f, s.pulse_width))   # V/C
         zinv = np.exp(-2j * np.pi * f / c.fref)
         acc = FreqResponse(f, zinv / (1.0 - zinv))
         # the tuning gain where the loop parks, as the CPPLL takes it: a
@@ -499,9 +525,10 @@ class SSPLL(PLLBase):
             float(c.sampler.ktc_sigma_v), float(c.sampler.gm),
             float(c.sampler.pulse_width), float(c.sampler.charge_sigma()),
             float(c.sampler.kick_q_c), float(c.sampler.kick_delay_s),
-            lf.x, lf.ad, lf.b, lf._w, lf._v, lf._vinv, lf._vinv_b, lf._tmp, lf._xe,
-            lf._xe0,
+            lf.x, lf.ad, lf.b, lf._w, lf._v, lf._vinv, lf._vinv_b, lf.cm, lf._tmp,
+            lf._xe, lf._xe0,
             m_os, fine_rec, np.empty(m_os), np.empty(3), np.empty(3), np.empty(m_os),
+            np.empty(m_os),
             phase_err, freq_out, vctrl_rec, fll_state)
         sspll_kernel(*args)
         if dtc_cal is not None:

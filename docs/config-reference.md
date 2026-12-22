@@ -141,7 +141,7 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 49 fields.
 | `fout` | Hz | `4.80481e+09` | output frequency / 输出频率 |
 | `ref_pn_dbchz` | dBc/Hz | `-162` | reference PN floor / 参考噪声底 |
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
-| `fll_i` | A | `5e-07` | FLL current / FLL 电流 |
+| `fll_i` | A | `3e-07` | FLL current / FLL 电流 |
 | `fll_window` | cyc | `64` | FLL window / FLL 测量窗 |
 | `fll_engage` | Hz | `2e+06` | FLL engage / FLL 接入阈值 |
 | `fll_release` | Hz | `400000` | FLL release / FLL 释放阈值 |
@@ -238,7 +238,7 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 51 fields.
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
 | `div_pn_dbchz` | dBc/Hz | `-160` | divider PN floor / 分频器噪声底 |
 | `div_pn_fc` | Hz | `100000` | divider flicker corner / 分频器闪烁拐角 |
-| `fll_i` | A | `1e-06` | FLL current / FLL 电流 |
+| `fll_i` | A | `7.5e-07` | FLL current / FLL 电流 |
 | `fll_window` | cyc | `64` | FLL window / FLL 测量窗 |
 | `fll_engage` | Hz | `3e+06` | FLL engage / FLL 接入阈值 |
 | `fll_release` | Hz | `600000` | FLL release / FLL 释放阈值 |

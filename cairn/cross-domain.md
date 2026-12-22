@@ -20,7 +20,8 @@ validation pass); supersedes the scattered per-test knowledge before it.
   point: worst band deviation < base_tol + extra_db of declared-and-active
   flags; over base with no flag = model defect = red; declared flag not
   firing = red.
-- `validation.CROSS_DOMAIN_GAPS`: 12 pinned gaps, re-measured every push,
+- `validation.CROSS_DOMAIN_GAPS`: 12 pinned gaps (6 since issue #96, see the
+  last section), re-measured every push,
   drift in *either* direction fails (better means the pin is stale).
   Rendered into docs/roadmap.md by gen_roadmap.py — constants only, the
   generator never simulates.
@@ -35,6 +36,14 @@ validation pass); supersedes the scattered per-test knowledge before it.
   gaps.
   **Note (2026-12-22):** part of this is the engine, not the model -- see
   VHOLD in "Three engine-level gaps" below.  Not re-measured here.
+  **Correction (2026-12-22, issue #96), mine.**  Re-measured, and it was
+  nearly all the engine.  With the oscillator integrating the control
+  voltage the stock point reads 0.71 dB and the fref/9.6 loop 1.72 dB (7.25
+  before); the six "knee / peaking / filter-shape / pulse-shape" gaps read
+  0.21-1.42 dB and are out of the register; `ct-approx` earns no allowance
+  (5.5 -> 0).  "Deviation grows with UGB/fref and with filter shape" was a
+  description of the hold, whose loss follows the filter's time constants
+  against Tref.  See "The oscillator integrates the control voltage" below.
 - **dsm-tonal**: the model budgets DSM/DTC residual as white
   (ShapedQuantization); the truth is deterministic and tonal.  For
   near-rational fractions the tones sit at frac-related offsets outside the
@@ -574,6 +583,10 @@ What was checked, and what "agree" means here:
 
 ## Three engine-level gaps the resistor work exposed (2026-12-22, open)
 
+**Closed the same month by issue #96** -- all three; the section below is
+kept as what was found.  Current truth: "The oscillator integrates the
+control voltage" at the end of this note.
+
 Found by asking why "resistors only" did not agree; all three are older
 than the fix and none is fixed.  Register: `docs/roadmap.md`.
 
@@ -655,3 +668,100 @@ the tracking loop did -- same name, other meaning than simulate()'s.
 Boundary table + pinned gaps: docs/roadmap.md (generated).  Per-preset
 stock bounds: docs/index.html §8 (now includes MDLL and the sspll_frac
 row).  Contract prose: CONTRIBUTING.md "cross-domain test" bullet.
+
+
+## The oscillator integrates the control voltage (issue #96, 2026-12-22)
+
+Closes SSREC, VHOLD and FINEDIV in one change, because they were one
+defect seen three ways: the kernels carried more than one frequency per
+period (end-of-period value for the loop and `freq_out`, the value just set
+for the SSPLL record, every sub-sample for the fine record).
+
+**What the engines do now.**  Phase advances on the *period mean* of the
+control voltage.  `LoopFilter.cm` is the row that integrates the free
+response; `lf_pulse` returns the mean of the step it just took and
+`lf_drive_fine` the mean of each sub-interval (`cphi1 = (e^z-1)/z`,
+`cphi2 = (e^z-1-z)/z^2`; for a mode with |w|t >= 0.5 the integral is taken
+from the state itself, `(x(T) - x(0) - b Q)/w`, which is exact and costs
+nothing).  One frequency `fm` per period serves the divider edge / sampled
+phase, the record, the FLL count and `freq_out` -- **`freq_out[n]` is the
+mean over a period, not the value at its end.**  The SSPLL record is taken
+at the top of the iteration: `phase_err[n+1] - phase_err[n] = 2 pi
+(freq_out[n] - fout) Tref + the oscillator's own step`.
+
+**What the models do now.**  `SSPLL.analyze()` and `design_sspll_filter`
+use `LoopFilter.charge_mean_tf_z(f, pulse_width)` (charge -> mean over the
+cycle); `SPLL.analyze()` multiplies its open loop by
+`pulse_response(f, pulse_width)`.  The CPPLL's continuous-time gain already
+equalled the integrating one to 2e-4 and is unchanged.
+
+**Measured** (seed 1; before -> after):
+
+- Eleven analog presets, 200k cycles, same-band run/model 0.900-1.039 ->
+  0.989-1.010; worst band up to 2.06 dB -> at most 0.72 dB.
+- Sweep (120k): cppll-fref-x0.5 3.87 -> 1.01, ugb-x1.6 4.33 -> 1.11,
+  ugb-x1.9 5.58 -> 1.42, pm45 2.57 -> 0.60, fine-m8 2.78 -> 0.21,
+  spll-fref-x0.5 2.08 -> 0.38.  Out of `CROSS_DOMAIN_GAPS` (12 -> 6 entries);
+  held under 1.8 dB by `test_points_the_held_control_voltage_had_opened`.
+- Linear numbers that moved are the sampling loops': sspll_19p2m 152.43 ->
+  167.52 fs (crossover 0.87 -> 1.24 MHz, PM 68.4 -> 60.8 deg: the old
+  transfer was 0.67 of the loop gain), sspll_frac 155.60 -> 171.97,
+  spll_100m 207.65 -> 208.05, Gao 140.67 -> 139.80 (its synthesis now lands
+  on the fref/20 it asks for: 2728 -> 2762 kHz).
+- One source at a time, run/model: resistors 1.12 / 0.74 / 1.05 -> 1.01 /
+  1.00 / 1.00; oscillator 1.10 / 0.75 / 1.05 -> 1.03 / 1.01 / 1.01.
+- Benchmarks, time domain: Gao 124 -> 137, Markulic 154 -> 165 and 155 ->
+  167, Wu 82 -> 79, Da Dalt 254 -> 256; each within 3 fs of its linear column.
+
+**What is left, each measured:**
+
+- *A phase read once per edge is aliased.*  Oscillator only, the
+  reference-rate record sits 1/sinc^2(f/fref) over the continuous model:
+  +0.18 / +0.92 / +2.32 dB at fref/8, fref/4, 0.4 fref (predicted 0.22 /
+  0.91 / 2.42).  Not an error of either domain; it is most of the "+0.5 dB
+  in the top band" every oscillator-only comparison shows.
+- *The fine record interpolates the oscillator between edges* -- the mirror
+  image, sinc^2 short.  Registered: **FINEINTERP** (fine jitter 1-5 % low on
+  VCO-phase sources, up to 2 % on a stock total).  Fix sketched in the
+  finding (a Brownian bridge on the fine record; no kernel change).
+- *CPPLL/SPLL closed loop is continuous-time.*  Exact sampled over
+  continuous, stock CPPLL: 0.37 dB at 2 MHz, 1.13 dB at 4 MHz.  Shows as
+  the SPLL's fref/4 fractional line reading 1.20 dB over the model (the
+  sampled loop says 1.39) while the SSPLL's lines agree to 0.03 dB.  This
+  and the aliasing both rise toward fref/4 and were not separated on noise.
+- *sspll_frac oscillator-only reads 0.88.*  Not the oscillator: with the DTC
+  made ideal it reads 1.014, the integer preset's figure.  It is `dtc_quant`
+  budgeted white against a residue that is tonal at frac = 0.2503 --
+  dsm-tonal, already declared.
+- *The RNM export's golden engines still hold* (`export/rnm_golden.py`,
+  `update_impulse` then a held frequency): they are the reference for the
+  generated models, which hold too.  Untouched; a decision for the owner.
+
+**Three things that changed meaning, not just value:**
+
+- *FLL hand-off.*  The FLL current's step through R2 is now seen in full
+  (the hold showed ~0.31 of it).  Inside the release band the taper is a
+  map with gain `Kvco i_fll R2 / fll_release`; above 1 it grows to a
+  bang-bang cycle and hands off only if the three-window hysteresis gets
+  lucky first.  The four stock sampling presets sat at 1.2-1.6 and
+  `sspll_frac` at frac 0.004 never released.  `settling.fll_stability` now
+  returns both bounds (slew and step) and the smaller as `i_fll_max_a`;
+  presets retuned under it (sspll 0.5 -> 0.3 uA, spll_100m 1.0 -> 0.5,
+  spll_frac 1.0 -> 0.75), selector candidates capped at 0.8 of it.  Cost:
+  pull-in from 25 MHz 564 -> 934 us (sspll), 108 -> 210 us (spll_100m).
+- *Doubler line at the reference rate.*  That bin is the loop at z = -1:
+  the edges alternate by `a L/(1+L)`, not the line `2|G(fref/2)| a/(1+L)`.
+  Stock CPPLL -23.81 dBc from the run and from that expression, line -24.95
+  (oversampled record: 0.01 dB).  The old agreement there (0.07 dB) was the
+  hold; on Da Dalt the same bin was 5.3 dB over the line and is now 21 dB
+  under it.
+- *Lock time on the CPPLL* reads the mean frequency: 28.2 -> 29.2 us.  An
+  intermediate state that reported the end-of-period value read 68 us, the
+  ripple trough sitting megahertz under the running frequency.
+
+Pitfall (contains: pitfall): **a parameter tuned against a defect looks like
+a design margin.**  The FLL currents, the lock-detector notch test and three
+test fixtures (FLL gain ~3) all "worked" because the hold hid two thirds of
+the proportional step.  When an engine gets more physical, re-derive what
+was tuned on it before trusting that the old settings still mean anything.
+

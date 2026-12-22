@@ -22,7 +22,7 @@ BASE = dict(
     sampler=SamplerConfig(amp_v=0.4, c_samp=60e-15, gm=1e-3,
                           pulse_width=150e-12, pedestal_v=1e-3),
     filt=FilterDesign(c1=680e-12, r2=20e3, c2=2.2e-12, r3=2e3, c3=1e-12),
-    ref_pn_dbchz=-162.0, fll_i=1e-6, fll_engage=2e6, fll_release=400e3)
+    ref_pn_dbchz=-162.0, fll_i=0.3e-6, fll_engage=2e6, fll_release=400e3)
 DTC = DTCConfig(t_res=250e-15, n_bits=10, jitter_rms_s=30e-15)
 
 
