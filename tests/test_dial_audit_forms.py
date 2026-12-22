@@ -146,7 +146,13 @@ def test_a_config_file_written_before_still_loads(old):
     assert pll.analyze().jitter_fs == stock.analyze().jitter_fs
     again = config_to_dict(pll, name)
     assert set(old["fields"]) - set(again["fields"]) == HIDDEN[name]
-    assert all(again["fields"][k] == old["fields"][k] for k in again["fields"])
+    # fields that did not exist when the file was written take their default,
+    # which is the behaviour the file was written under (issue #97: the
+    # reference rises 10 dB/dec below its corner unless told otherwise)
+    added = set(again["fields"]) - set(old["fields"])
+    assert added == {"ref_pn_slope"} and again["fields"]["ref_pn_slope"] == 10.0
+    assert all(again["fields"][k] == old["fields"][k]
+               for k in again["fields"] if k not in added)
     # through the CLI's loader and the phone's
     assert config_from_json(json.dumps(old))[1] == name
     assert _bridge("config_import", text=json.dumps(old))["preset"] == name

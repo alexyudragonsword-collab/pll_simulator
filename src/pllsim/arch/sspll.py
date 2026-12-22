@@ -43,7 +43,6 @@ from ..core.freqresp import FreqResponse, default_grid, loop_metrics
 from ..core.jit import kernel
 from ..core.jitter import ipn_dbc, rms_jitter_fs
 from ..core.noise import (
-    FlickerFloorPhase,
     NoisePath,
     SampledChargeNoise,
     SampledKTC,
@@ -68,6 +67,8 @@ from .base import (
     pull_hz,
     pull_notes,
     pull_spur,
+    reference_rise,
+    reference_source,
     reject_unusable,
     run_band_select,
     supply_ripple_v,
@@ -88,6 +89,7 @@ class SSPLLConfig:
     filt: FilterDesign
     ref_pn_dbchz: float = -160.0
     ref_pn_fc: float = 20e3
+    ref_pn_slope: float = 10.0        # rise below the corner [dB/dec]; XO: 20-30
     fll_i: float = 200e-6
     fll_window: int = 64
     fll_engage: float = 3e6
@@ -339,7 +341,7 @@ class SSPLL(PLLBase):
         err_vco = FreqResponse(f, np.where(f < c.fref / 2, err.h, 1.0))
 
         paths = [
-            NoisePath(FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc),
+            NoisePath(reference_source(c),
                       h_loop * n),
             NoisePath(SampledKTC(name="sampler_ktc", unit="V^2/Hz",
                                  c_farad=s.c_samp, fs=c.fref,
@@ -481,7 +483,7 @@ class SSPLL(PLLBase):
                 dtc_cal = c.frac.dtc_cal
 
         jit_ref = (synth_from_psd(
-            FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc).psd,
+            reference_source(c).psd,
             c.fref, n_cycles, rng) / (TWOPI * c.fref)) if noise else np.zeros(n_cycles)
 
         osc_noise = osc.noise_steps(n_cycles) if noise else np.zeros(n_cycles)
@@ -555,6 +557,7 @@ class SSPLL(PLLBase):
         spur_offsets = add_pull_offset(spur_offsets, c.osc, c.fref)
         sim = postprocess(sim, int_band=c.int_band, spur_offsets=spur_offsets,
                           flicker_corner_hz=flicker_corner_hz(c),
+                          ref_rise=reference_rise(c),
                           mod_freq=mod_freq)
         sim = tuning_sim_notes(sim, c.osc)
         sim.notes.extend(dtc_gain_notes)

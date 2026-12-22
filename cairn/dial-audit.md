@@ -8,7 +8,8 @@ file under `src/` changed.
 ## What it is
 
 - Inventory: the seven reference presets of `docs/config-reference.md`,
-  272 form fields (282 when the audit was taken; the counts in this
+  279 form fields (282 when the audit was taken, 272 before issue #97
+  added `ref_pn_slope` to all seven; the counts in this
   section are that day's -- the live ones are in `docs/roadmap.md`).  Each
   has a row in `tests/field_dial_spec.py`: where one
   notch reads in analyze() and in simulate(), and under what condition.
@@ -340,3 +341,20 @@ each side of it *at a tolerance the wrong branch misses* --
 guess at that error, eps/|w|T = 2e-9, was a hundred times too large (the
 slow mode carries a few percent of the output); the docstring states the
 measured figure.
+
+## `ref_pn_slope` added, ILCMWRAP opened (2026-12-22, issue #97)
+
+One field on all seven reference presets (rows "total" / "run", the generic
+10 % notch reads in both domains): 272 -> 279 fields, 182 -> 189 passes.
+Physics: `cairn/cross-domain.md`, "The reference's close-in slope".
+
+- An old config file loads with the field at its default; the forms test
+  now says which fields a file may lack (`{"ref_pn_slope"}`) rather than
+  demanding every current field be in it -- a rule that would have gone red
+  on the next added field whatever it was.
+- ILCMWRAP (wrong-quiet, `test_ilcm_wraps_about_the_grid_not_the_injection`):
+  the ILCM kernel wraps its phase about the ideal grid, not about the
+  injection it follows, so a reference wandering past pi at the output is
+  counted as thousands of slips.  Registered with its two-line fix
+  described; not applied, because it moves every ILCM record in the last
+  bit and the owner's order for #97 was a small change.  Findings 1 -> 2.

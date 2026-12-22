@@ -36,7 +36,7 @@ from ..core.engine import postprocess
 from ..core.freqresp import FreqResponse, LoopMetrics, default_grid
 from ..core.jit import kernel, sgn
 from ..core.jitter import ipn_dbc, rms_jitter_fs
-from ..core.noise import FlickerFloorPhase, NoisePath, NoiseSource, output_psd
+from ..core.noise import NoisePath, NoiseSource, output_psd
 from ..core.results import AnalysisResult, SimResult
 from .base import (
     PLLBase,
@@ -49,6 +49,8 @@ from .base import (
     pull_hz,
     pull_notes,
     pull_spur,
+    reference_rise,
+    reference_source,
     supply_ripple_v,
     word_range_notes,
 )
@@ -65,6 +67,7 @@ class MDLLConfig:
     mux_jitter_rms_s: float = 50e-15   # select-path/mux random jitter
     ref_pn_dbchz: float = -155.0
     ref_pn_fc: float = 20e3
+    ref_pn_slope: float = 10.0        # rise below the corner [dB/dec]; XO: 20-30
     # digital tuning loop: bang-bang PD on the pre-select error driving an
     # integrator on the DCO word (step size in LSB per reference cycle)
     tune_ki_lsb: float = 0.02
@@ -193,8 +196,7 @@ class MDLL(PLLBase):
 
         paths = [
             NoisePath(c.osc.leeson("ring"), ntf_osc),
-            NoisePath(FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz,
-                                                  c.ref_pn_fc), zoh * n),
+            NoisePath(reference_source(c), zoh * n),
             NoisePath(NoiseSource(name="mux_jitter", unit="rad^2/Hz",
                                   level=2.0 * (TWOPI * c.fout
                                                * c.mux_jitter_rms_s) ** 2
@@ -246,7 +248,7 @@ class MDLL(PLLBase):
 
         osc = Oscillator(c.osc, c.fref, rng, noise=noise)
         jit_ref = (synth_from_psd(
-            FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc).psd,
+            reference_source(c).psd,
             c.fref, n_cycles, rng) / (TWOPI * c.fref)) if noise else np.zeros(n_cycles)
 
         osc_noise = osc.noise_steps(n_cycles) if noise else np.zeros(n_cycles)
@@ -272,7 +274,8 @@ class MDLL(PLLBase):
         sim.cal_traces["tune_acc"] = ctrl.copy()
         sim = postprocess(sim, int_band=c.int_band,
                           spur_offsets=add_pull_offset(None, c.osc, c.fref),
-                          flicker_corner_hz=flicker_corner_hz(c))
+                          flicker_corner_hz=flicker_corner_hz(c),
+                          ref_rise=reference_rise(c))
         # edge replacement zeroes the error every Tref, so a ref-rate record
         # sees only the mux/ref term and misses the whole intra-period build-up
         if fine is not None:

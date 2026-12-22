@@ -144,6 +144,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("filt.c3", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
+        D("ref_pn_slope", "total", "run"),
         D("div_pn_dbchz", "total", "run"),
         D("div_pn_fc", "total", "run"),
         D("frac.mash_order", "spurs", "run"),
@@ -212,6 +213,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("filt.c3", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
+        D("ref_pn_slope", "total", "run"),
         D("fll_i", None, "run", why="acq"),
         D("fll_window", None, "run", why="acq"),
         D("fll_engage", None, None, why="reengage"),
@@ -276,6 +278,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("filt.c3", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
+        D("ref_pn_slope", "total", "run"),
         D("div_pn_dbchz", "total", "run"),
         D("div_pn_fc", "total", "run"),
         D("fll_i", None, "run", why="acq"),
@@ -331,6 +334,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("dco_dither_order", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
+        D("ref_pn_slope", "total", "run"),
         D("kdco_est_error", "total", "run"),
         D("div_pn_dbchz", refused="tdc mode has no feedback divider (the TDC"),
         D("div_pn_fc", refused="tdc mode has no feedback divider (the TDC"),
@@ -362,6 +366,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("dco_dither_order", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
+        D("ref_pn_slope", "total", "run"),
         D("kdco_est_error", refused="kdco_est_error applies to the counter/TDC"),
         D("frac.mash_order", "spurs", "run"),
         D("frac.bits", "spurs", "run"),
@@ -408,6 +413,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("inj_jitter_rms_s", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
+        D("ref_pn_slope", "total", "run"),
         D("ftl", None, "run", why="no-error"),
         D("ftl_f_lsb", None, "run", why="acq"),
         D("ftl_mu", None, "run", why="acq"),
@@ -440,6 +446,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("mux_jitter_rms_s", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
+        D("ref_pn_slope", "total", "run"),
         D("tune_ki_lsb", None, "run", why="acq"),
         D("int_band", "band", "post"),
     ]),
@@ -751,6 +758,42 @@ FINDINGS: list[Finding] = [
         ("src/pllsim/arch/cppll.py", "src/pllsim/arch/spll.py",
          "src/pllsim/arch/sspll.py", "src/pllsim/arch/base.py"),
         "test_fine_record_interpolates_the_oscillator_between_edges"),
+    Finding(
+        "ILCMWRAP", "wrong-quiet",
+        "the ILCM wraps its phase about the ideal grid, not about the injection it follows",
+        "The injection realigns the oscillator toward the nearest edge, and "
+        "the kernel finds that edge by wrapping the phase error at +/-pi.  "
+        "It wraps the error against the ideal N*fref grid; the pulse arrives "
+        "where the reference is, which is that grid plus the reference's own "
+        "wander.  While the wander referred to the output stays under pi the "
+        "two are the same thing.  Past it the oscillator -- correctly "
+        "following the reference -- is half a turn from the ideal grid, "
+        "every cycle is counted as a slip and the record is thrown a turn "
+        "back.  ilcm_250m_12g, a made-up reference at -165 dBc/Hz rising 30 "
+        "dB/dec below fref/64, 60k cycles, seed 1: the record peaks at 3.41 "
+        "rad, 3038 slips are counted and the spectrum from four resolution "
+        "bins to the corner reads 12.2 dB over analyze().  The same source 3 "
+        "dB quieter peaks at 2.55 rad: no slip, +0.6 dB.  With the wrap "
+        "taken about the injection instead (tried in a scratch copy, not "
+        "merged) the first case reads 0 slips and +0.6 dB and the second is "
+        "unchanged.  Found while checking ref_pn_slope (issue #97); the "
+        "slope only makes the wander easy to produce -- a loud enough 10 "
+        "dB/dec reference, or any slow reference phase excursion beyond "
+        "half an output period (42 ps at 12 GHz), does the same.",
+        _PY + "p=lambda fl: m('ilcm_250m_12g',{'ref_pn_dbchz':fl,"
+        "'ref_pn_fc':'3906250','ref_pn_slope':'30'}).simulate(60000,seed=1); "
+        "print(p('-165').extra['slips'], p('-168').extra['slips'])\"",
+        "An ILCM run whose reference wanders more than half an output period "
+        "over the record reports thousands of cycle slips and a noise floor "
+        "10-17 dB too high, with nothing to say the loop was in fact locked. "
+        " No stock preset or realistic crystal reaches it in a record of "
+        "ordinary length (10 M cycles of a -160 dBc/Hz, 2 kHz, 30 dB/dec "
+        "source wander about 2 mrad, by the integral of its PSD); long drift runs and loud references "
+        "do.  The fix is two lines but moves every ILCM record in the last "
+        "bit (110.81044331324433 -> 110.8104433132443 fs on the stock "
+        "preset), so it is its own change.",
+        ("src/pllsim/arch/ilcm.py",),
+        "test_ilcm_wraps_about_the_grid_not_the_injection"),
 ]
 FINDING_IDS = {f.id for f in FINDINGS}
 

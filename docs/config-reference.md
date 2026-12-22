@@ -31,7 +31,7 @@ loads.
 
 ## CPPLL
 
-charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 53 fields.
+charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 54 fields.
 
 ### Top level
 
@@ -41,6 +41,7 @@ charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 53 f
 | `fout` | Hz | `6.0001e+09` | output frequency / 输出频率 |
 | `ref_pn_dbchz` | dBc/Hz | `-160` | reference PN floor / 参考噪声底 |
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
+| `ref_pn_slope` | dB/dec | `10` | reference close-in slope (below the corner) / 参考近端斜率（拐角以下） |
 | `div_pn_dbchz` | dBc/Hz | `-160` | divider PN floor / 分频器噪声底 |
 | `div_pn_fc` | Hz | `100000` | divider flicker corner / 分频器闪烁拐角 |
 | `ref_doubler_duty_err` | — | `0` | reference-doubler duty error / 参考倍频器占空比误差 |
@@ -131,7 +132,7 @@ charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 53 f
 
 ## SSPLL
 
-sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 49 fields.
+sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 50 fields.
 
 ### Top level
 
@@ -141,6 +142,7 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 49 fields.
 | `fout` | Hz | `4.80481e+09` | output frequency / 输出频率 |
 | `ref_pn_dbchz` | dBc/Hz | `-162` | reference PN floor / 参考噪声底 |
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
+| `ref_pn_slope` | dB/dec | `10` | reference close-in slope (below the corner) / 参考近端斜率（拐角以下） |
 | `fll_i` | A | `3e-07` | FLL current / FLL 电流 |
 | `fll_window` | cyc | `64` | FLL window / FLL 测量窗 |
 | `fll_engage` | Hz | `2e+06` | FLL engage / FLL 接入阈值 |
@@ -226,7 +228,7 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 49 fields.
 
 ## SPLL
 
-reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 51 fields.
+reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 52 fields.
 
 ### Top level
 
@@ -236,6 +238,7 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 51 fields.
 | `fout` | Hz | `6.25302e+09` | output frequency / 输出频率 |
 | `ref_pn_dbchz` | dBc/Hz | `-160` | reference PN floor / 参考噪声底 |
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
+| `ref_pn_slope` | dB/dec | `10` | reference close-in slope (below the corner) / 参考近端斜率（拐角以下） |
 | `div_pn_dbchz` | dBc/Hz | `-160` | divider PN floor / 分频器噪声底 |
 | `div_pn_fc` | Hz | `100000` | divider flicker corner / 分频器闪烁拐角 |
 | `fll_i` | A | `7.5e-07` | FLL current / FLL 电流 |
@@ -323,7 +326,7 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 51 fields.
 
 ## ADPLL (TDC)
 
-all-digital PLL, counter + TDC — `presets.adpll_100m_10p05g()`, 33 fields.
+all-digital PLL, counter + TDC — `presets.adpll_100m_10p05g()`, 34 fields.
 
 ### Top level
 
@@ -335,6 +338,7 @@ all-digital PLL, counter + TDC — `presets.adpll_100m_10p05g()`, 33 fields.
 | `dco_dither_order` | — | `1` | DCO dither order / DCO 抖动阶数 |
 | `ref_pn_dbchz` | dBc/Hz | `-158` | reference PN floor / 参考噪声底 |
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
+| `ref_pn_slope` | dB/dec | `10` | reference close-in slope (below the corner) / 参考近端斜率（拐角以下） |
 | `kdco_est_error` | — | `0` | KDCO estimate error / KDCO 估计误差 |
 | `div_pn_dbchz` | dBc/Hz | `_unset_` | divider PN floor / 分频器噪声底 |
 | `div_pn_fc` | Hz | `_unset_` | divider flicker corner / 分频器闪烁拐角 |
@@ -390,7 +394,7 @@ all-digital PLL, counter + TDC — `presets.adpll_100m_10p05g()`, 33 fields.
 
 ## ADPLL (BBPD)
 
-all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10p05g()`, 39 fields.
+all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10p05g()`, 40 fields.
 
 ### Top level
 
@@ -402,6 +406,7 @@ all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10p05g()`, 39 fields
 | `dco_dither_order` | — | `1` | DCO dither order / DCO 抖动阶数 |
 | `ref_pn_dbchz` | dBc/Hz | `-158` | reference PN floor / 参考噪声底 |
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
+| `ref_pn_slope` | dB/dec | `10` | reference close-in slope (below the corner) / 参考近端斜率（拐角以下） |
 | `kdco_est_error` | — | `0` | KDCO estimate error / KDCO 估计误差 |
 | `bb_jitter_rms_s` | s | `2e-13` | BBPD input jitter / BBPD 输入抖动 |
 | `bb_meta_window_s` | s | `0` | BBPD metastability window / BBPD 亚稳态窗口 |
@@ -473,7 +478,7 @@ all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10p05g()`, 39 fields
 
 ## ILCM
 
-injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 27 fields.
+injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 28 fields.
 
 ### Top level
 
@@ -487,6 +492,7 @@ injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 27 fie
 | `inj_jitter_rms_s` | s | `1.5e-14` | injection edge jitter / 注入沿抖动 |
 | `ref_pn_dbchz` | dBc/Hz | `-155` | reference PN floor / 参考噪声底 |
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
+| `ref_pn_slope` | dB/dec | `10` | reference close-in slope (below the corner) / 参考近端斜率（拐角以下） |
 | `ftl` | — | `True` | FTL enabled / 启用 FTL |
 | `ftl_f_lsb` | Hz | `20000` | FTL frequency LSB / FTL 频率 LSB |
 | `ftl_mu` | — | `1` | FTL step size / FTL 步长 |
@@ -522,7 +528,7 @@ injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 27 fie
 
 ## MDLL
 
-multiplying DLL — `presets.mdll_150m_2p4g()`, 20 fields.
+multiplying DLL — `presets.mdll_150m_2p4g()`, 21 fields.
 
 ### Top level
 
@@ -533,6 +539,7 @@ multiplying DLL — `presets.mdll_150m_2p4g()`, 20 fields.
 | `mux_jitter_rms_s` | s | `4e-14` | mux jitter / MUX 抖动 |
 | `ref_pn_dbchz` | dBc/Hz | `-160` | reference PN floor / 参考噪声底 |
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
+| `ref_pn_slope` | dB/dec | `10` | reference close-in slope (below the corner) / 参考近端斜率（拐角以下） |
 | `tune_ki_lsb` | LSB | `0.02` | MDLL tuning integral gain / MDLL 调谐积分增益 |
 | `int_band` | Hz,Hz | `(1000, 1e+08)` | integration band / 积分带 |
 

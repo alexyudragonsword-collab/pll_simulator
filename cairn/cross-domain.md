@@ -765,3 +765,44 @@ test fixtures (FLL gain ~3) all "worked" because the hold hid two thirds of
 the proportional step.  When an engine gets more physical, re-derive what
 was tuned on it before trusting that the old settings still mean anything.
 
+
+## The reference's close-in slope (issue #97, 2026-12-22)
+
+`ref_pn_slope` [dB/dec], default 10, on all six architectures:
+`S = floor * (1 + (fc/f)^(slope/10))`.  The corner stays where the two
+asymptotes cross (3.01 dB over the floor at any slope), so changing the
+slope pivots the spectrum about `ref_pn_fc`.  Both domains take the source
+from `arch.base.reference_source(c)`; twelve call sites built it by hand
+before.  Slope 10 is the old expression in the old bits: all eighteen
+presets, every analyze() contribution and a 20k-cycle record, identical to
+the commit before, compiled and interpreted.
+
+- **How the two domains were compared.**  Two runs of one seed that differ
+  in the slope alone; the difference of their spectra against the
+  difference of the model's reference rows.  Every other source draws the
+  same numbers and drops out, so the reference path is read alone -- on
+  loops whose *other* sources the two domains read differently (MDLL
+  oscillator, bang-bang gain) a comparison of totals fails for reasons
+  that are not the slope's.  -165 dBc/Hz, corner fref/64, 60k cycles,
+  lowest band: within 0.55 dB at 20 dB/dec, 0.8 dB at 30, all seven loops.
+- **Totals agree too once the record reaches the band:** sspll, 30 dB/dec,
+  1M cycles, 1 kHz..8.64 MHz: 244.7 fs run, 246.2 fs model.
+- **A short run leaves the steep part out.**  analyze() integrates from
+  the band's lower edge, a run from its first resolved offset
+  (`fs / (0.75 n / 8)`).  At 30 dB/dec on sspll: 247.9 fs model, 182.2 fs
+  from 100k cycles (starts at 2 kHz), 252.3 fs from 205k.  postprocess now
+  says so -- only when the slope is over 10, so no existing run's notes
+  changed -- and names the cycle count that reaches the edge.  The
+  high-end twin of this note already existed; the low end had none because
+  with a flicker reference nothing is there.
+- **ILCMWRAP** came out of the first comparison (ILCM at 30 dB/dec, +12 to
+  +17 dB).  Scaling the reference down made it vanish at a threshold (peak
+  phase pi), which ruled out the estimator; wrapping about the injection in
+  a scratch copy removed it.  Registered, not fixed -- see
+  `cairn/dial-audit.md`.
+
+Pitfall (contains: pitfall): **two outputs that both crashed are
+identical.**  The first bit-for-bit comparison against main printed
+IDENTICAL: the script raised the same AttributeError in both trees and
+`diff` compared two tracebacks.  Count the lines before believing a diff
+(18 presets, 18 lines), and make the comparison script fail loudly.

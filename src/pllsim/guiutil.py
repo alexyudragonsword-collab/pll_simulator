@@ -53,6 +53,7 @@ FIELD_INFO = {
     "fout": ("Hz", "输出频率", "output frequency"),
     "ref_pn_dbchz": ("dBc/Hz", "参考噪声底", "reference PN floor"),
     "ref_pn_fc": ("Hz", "参考闪烁拐角", "reference flicker corner"),
+    "ref_pn_slope": ("dB/dec", "参考近端斜率（拐角以下）", "reference close-in slope (below the corner)"),
     "div_pn_dbchz": ("dBc/Hz", "分频器噪声底", "divider PN floor"),
     "div_pn_fc": ("Hz", "分频器闪烁拐角", "divider flicker corner"),
     "int_band": ("Hz,Hz", "积分带", "integration band"),

@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from ..core.jitter import ldbc_from_sphi
+from ..core.noise import FlickerFloorPhase
 from ..core.results import AnalysisResult, SimResult
 
 
@@ -450,6 +451,31 @@ def tuning_sim_notes(sim: SimResult, osc_cfg) -> SimResult:
                          f"+/-{TUNING_SWING_V:g} V no single varactor band "
                          "spans -- a real oscillator would have railed")
     return sim
+
+
+def reference_source(c) -> FlickerFloorPhase:
+    """The reference's phase noise at the reference frequency, from
+    ``ref_pn_dbchz`` (floor), ``ref_pn_fc`` (corner) and ``ref_pn_slope``
+    (rise below the corner, dB/dec).
+
+    One description for both domains and all six architectures: analyze()
+    puts it through the loop's transfer, simulate() synthesizes edge jitter
+    from the same PSD.  Twelve call sites built this source by hand before
+    the slope existed, which is twelve places for a third parameter to be
+    forgotten in.
+    """
+    slope = float(getattr(c, "ref_pn_slope", 10.0))
+    if not slope > 0.0:
+        raise ValueError(
+            f"ref_pn_slope must be positive (dB/dec of rise below ref_pn_fc; "
+            f"10 is flicker, 20-30 a crystal oscillator), got {slope:g}")
+    return FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc, slope)
+
+
+def reference_rise(c) -> tuple[float, float]:
+    """(slope [dB/dec], corner [Hz]) of the reference, for postprocess."""
+    return (float(getattr(c, "ref_pn_slope", 10.0)),
+            float(getattr(c, "ref_pn_fc", 0.0) or 0.0))
 
 
 def flicker_corner_hz(c) -> float:
