@@ -77,8 +77,13 @@ WHY = {
               "the loop gain",
     "recentred": "the ADPLL recentres its word on (fout - f0)/Kdco, so f0 "
                  "only shifts the recorded word",
-    "free-run": "ILCM/MDLL: the free-running error is analyze()'s own "
-                "f_free_error argument; it is not derived from osc.f0",
+    "no-error": "ILCM: analyze() reads the two tracking switches through "
+                "the error each removes -- a free-running error for ftl, a "
+                "detector offset for timing_cal -- and the reference preset "
+                "has neither (osc.f0 = fout, ftl_det_offset_s = 0), so the "
+                "toggle changes nothing there.  With the error present both "
+                "move the spur: test_tracking_switches_are_read_through_"
+                "their_error",
     "band": "picks or places a coarse band; Kvco is the same in every band, "
             "so the linear model does not change",
     "subtractive": "subtractive dither adds no noise term by construction "
@@ -131,6 +136,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("cp.v_ref", "spurs", "run", when={"cp.mismatch_slope_pct_v": "5"}),
         D("cp.dead_zone_s", "spurs", "run"),
         D("cp.pfd_mode", "notes", "run", ctx={"f_start_offset": 1000000000.0}),
+        D("cp.temp_k", "total", "run"),
         D("filt.c1", "total", "run"),
         D("filt.r2", "total", "run"),
         D("filt.c2", "total", "run"),
@@ -388,7 +394,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
     "ILCM": ("ilcm_250m_12g", [
         D("fref", "total", "run"),
         D("fout", "total", "run"),
-        D("osc.f0", None, "run", why="free-run"),
+        D("osc.f0", "notes", "run"),
         D("osc.gain", None, None, finding="INERT"),
         D("osc.pn_dbchz", "total", "run"),
         D("osc.pn_foffset", "total", "run"),
@@ -411,11 +417,11 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("inj_jitter_rms_s", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
-        D("ftl", None, "run", why="acq"),
+        D("ftl", None, "run", why="no-error"),
         D("ftl_f_lsb", None, "run", why="acq"),
         D("ftl_mu", None, "run", why="acq"),
-        D("ftl_det_offset_s", None, "run", why="static"),
-        D("timing_cal", None, "run", why="acq"),
+        D("ftl_det_offset_s", "spurs", "run"),
+        D("timing_cal", None, "run", why="no-error"),
         D("timing_cal_step_s", None, "run",
           when={"timing_cal": "true", "ftl_det_offset_s": "2e-12"},
           why="acq"),
@@ -425,7 +431,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
     "MDLL": ("mdll_150m_2p4g", [
         D("fref", "total", "run"),
         D("fout", "total", "run"),
-        D("osc.f0", None, "run", why="free-run"),
+        D("osc.f0", "notes", "run"),
         D("osc.gain", None, "run", why="acq"),
         D("osc.pn_dbchz", "total", "run"),
         D("osc.pn_foffset", "total", "run"),
@@ -536,8 +542,8 @@ _ALL = {"CPPLL", "SSPLL", "SPLL", "ADPLL:tdc", "ADPLL:dtc_bbpd", "ILCM", "MDLL"}
 # for the rest}).  "n/a" = that architecture has no such component.
 CORNER_AXES: dict[str, tuple[set, dict]] = {
     "kvco": (_ALL - {"ILCM", "MDLL"}, {"ILCM": "INERT", "MDLL": "acq"}),
-    "f0": (_ANALOG, {"ADPLL:tdc": "recentred", "ADPLL:dtc_bbpd": "recentred",
-                     "ILCM": "CORNERF0", "MDLL": "CORNERF0"}),
+    "f0": (_ANALOG | {"ILCM", "MDLL"},
+           {"ADPLL:tdc": "recentred", "ADPLL:dtc_bbpd": "recentred"}),
     "icp": ({"CPPLL"}, dict.fromkeys(_ALL - {"CPPLL"}, "n/a")),
     "res": (_ANALOG, dict.fromkeys(_ALL - _ANALOG, "n/a")),
     "cap": (_ANALOG, dict.fromkeys(_ALL - _ANALOG, "n/a")),
@@ -545,11 +551,17 @@ CORNER_AXES: dict[str, tuple[set, dict]] = {
     "tdelay": (_ALL - {"ILCM", "MDLL"}, {"ILCM": "n/a", "MDLL": "n/a"}),
     "pn_db": (_ALL, {}),
     "ref_pn_db": (_ALL, {}),
-    "temp_c": ({"SSPLL", "SPLL"}, {"CPPLL": "TEMP", "ADPLL:tdc": "n/a",
-                                   "ADPLL:dtc_bbpd": "n/a", "ILCM": "n/a", "MDLL": "n/a"}),
-    "vdd": (set(), dict.fromkeys(_ALL, "VDD")),
-    "vdd_nominal_v": (set(), dict.fromkeys(_ALL, "VDD")),
+    "temp_c": (_ANALOG, {"ADPLL:tdc": "n/a", "ADPLL:dtc_bbpd": "n/a",
+                         "ILCM": "n/a", "MDLL": "n/a"}),
+    # the supply moves no number in a stock report (no preset sets pushing);
+    # what moves is the row's statement of that, corner_notes
+    "vdd": (_ALL, {}),
+    "vdd_nominal_v": (_ALL, {}),
 }
+# An axis that acts only beside another: without the partner the row must
+# stay identical.  A nominal in volts is a deviation in volts only once the
+# relative supply is off 1.
+CORNER_WHEN: dict[str, dict] = {"vdd_nominal_v": {"vdd": 0.9}}
 
 # Dataclass fields a preset's config tree has but no form, JSON file or
 # reference page can reach.  Pinned so a new one shows up as a failure.
@@ -694,54 +706,46 @@ FINDINGS: list[Finding] = [
         ("src/pllsim/arch/ilcm.py", "src/pllsim/arch/adpll.py", "src/pllsim/arch/mdll.py"),
         "SPEC rows with finding INERT"),
     Finding(
-        "VDD", "never-read",
-        "the corner vdd axis still moves no reported number",
-        "Corner.vdd acts by shifting osc.f0 through pushing_hz_v.  All 18 presets "
-        "have pushing_hz_v = 0, so SS_125C_0.9V and FF_-40C_1.1V carry a supply "
-        "that does nothing.  With pushing set (cppll_19p2m_4p8g, 10 MHz/V, vdd 0.9) "
-        "the report row is still identical -- jitter 258.304313 fs, the number the "
-        "original vdd defect was found by -- because a shifted f0 changes no "
-        "analyze() output under a linear tuning law.  It moves only with osc.nl1 "
-        "set as well (283.95 -> 284.39 fs) or when the shift trips the "
-        "tuning-swing note (pushing 2 GHz/V).",
-        "python -c \"from pllsim.corners import Corner, corner_report as r; "
-        "from pllsim.guiutil import make_pll as m; o={'osc.pushing_hz_v':'1e7'}; "
-        "print(r(m('cppll_19p2m_4p8g',o),[Corner('a'),Corner('b',vdd=0.9)]))\"",
-        "The corner names promise a supply corner.  The axis was repaired once "
-        "(it used to touch no equation) and is still unreadable in every stock "
-        "report.",
-        ("src/pllsim/corners.py",), "test_corner_axis"),
+        "LFNOISE", "single-domain",
+        "loop-filter resistor noise is in analyze() and in no engine",
+        "With every declared noise source turned off (oscillator, reference and "
+        "divider at -300 dBc/Hz, pump or gm current noise at 1e-60 A^2/Hz, 1 F "
+        "sampling capacitor) analyze() still reports the resistors' 4kTR -- "
+        "50.9 fs on cppll_19p2m_4p8g, 49.7 fs on sspll_19p2m_4p8g -- and "
+        "simulate() reports 0.0005 fs and 0.00002 fs: no kernel draws it.  In the "
+        "stock budgets the term is 258.30 -> 253.23 fs (CPPLL), 152.39 -> 144.07 fs "
+        "(SSPLL) and 207.61 -> 206.26 fs (SPLL) of the linear total, at most "
+        "0.63 dB in any one bin, which is why the cross-domain sweep's 2-3 dB "
+        "band never saw it.  Found fixing TEMP: raising the temperature moves "
+        "the linear model's resistors and nothing in the run (sampler.temp_k "
+        "x10 on the SSPLL: analyze() 152.4 -> 218.0 fs, simulate() 134.6 -> "
+        "142.2 fs, the latter exactly kT/C and gm alone).",
+        _PY + "o={'osc.pn_dbchz':'-300','osc.pn_floor_dbchz':'-300',"
+        "'ref_pn_dbchz':'-300','div_pn_dbchz':'-300','cp.noise_a2hz':'1e-60'}; "
+        "p=m('cppll_19p2m_4p8g',o); "
+        "print(p.analyze().jitter_fs, p.simulate(20000,seed=1).jitter_fs)\"",
+        "The time domain of the three analog loops is 2-5 % low in rms jitter "
+        "against its own linear model, and a hot corner widens it: the linear "
+        "row now carries the resistors at temperature and a run at that corner "
+        "does not.",
+        ("src/pllsim/arch/cppll.py", "src/pllsim/arch/sspll.py",
+         "src/pllsim/arch/spll.py"),
+        "test_filter_resistor_noise_is_in_no_engine"),
     Finding(
-        "TEMP", "never-read",
-        "the corner temperature does not reach the CPPLL's resistor noise",
-        "cppll_19p2m_4p8g, Corner(temp_c=125): row identical, 258.304313 fs.  The "
-        "loop-filter resistors are built as ResistorNoise(r_ohm=...) with the "
-        "default 300 K; they contribute 47.7 fs (r2) and 17.8 fs (r3) of 258.3 fs "
-        "and should rise 1.23 dB from 27 to 125 C.  The sampling loops have a "
-        "temp_k field and do move (sspll_19p2m_4p8g 152.390 -> 152.585 fs).",
-        "python -c \"from pllsim.corners import Corner, corner_report as r; "
-        "from pllsim.guiutil import make_pll as m; "
-        "print(r(m('cppll_19p2m_4p8g'),[Corner('a'),Corner('b',temp_c=125.0)]))\"",
-        "SS_125C and SF_125C run the CPPLL's thermal noise at room temperature.",
-        ("src/pllsim/corners.py", "src/pllsim/arch/cppll.py"), "test_corner_axis"),
-    Finding(
-        "CORNERF0", "never-read",
-        "the corner f0 axis is invisible for the ILCM and MDLL",
-        "Corner(f0=0.97) on ilcm_250m_12g and mdll_150m_2p4g: report row identical.  "
-        "Their simulate() reads osc.f0 as the free-running error (one notch on "
-        "osc.f0 moves the run), but corner_report calls analyze() with its default "
-        "f_free_error = 0.  3 % of 12 GHz is 360 MHz against a 75 MHz lock range.  "
-        "Related, and to be designed with it: the ILCM's analytic spur for a given "
-        "f_free_error ignores ftl (-16.8 dBc at 36 MHz with the FTL on or off, while "
-        "simulate() with the FTL on nulls the error).  analyze() now notes an error "
-        "past the lock range (it used to return +3.2 dBc at 360 MHz in silence).",
-        "python -c \"from pllsim.corners import Corner, corner_report as r; "
-        "from pllsim.guiutil import make_pll as m; "
-        "print(r(m('ilcm_250m_12g'),[Corner('a'),Corner('b',f0=0.97)]))\"",
-        "For an injection-locked multiplier the free-running error is the "
-        "first-order corner sensitivity, and the corner table shows it immune.",
-        ("src/pllsim/corners.py", "src/pllsim/arch/ilcm.py", "src/pllsim/arch/mdll.py"),
-        "test_corner_axis"),
+        "R3NOISE", "ignored",
+        "the sampling loops' analyze() has no noise path for filt.r3",
+        "sspll_19p2m_4p8g (r3 = 2 kOhm) and spll_100m_8g (r3 = 1.5 kOhm) run a "
+        "third-order filter, and their noise breakdown has lf_r2 and no lf_r3; "
+        "the CPPLL's has both (17.8 fs).  The CPPLL's own path evaluated on "
+        "them gives 17.5 fs (152.39 -> 153.39 fs total) and 9.3 fs (207.61 -> "
+        "207.82 fs).  Found fixing TEMP, and not fixed there: it moves the "
+        "linear headline of the nine sampling-loop presets.",
+        _PY + "print(['lf_r3' in m(n).analyze().pn_breakdown for n in "
+        "('cppll_19p2m_4p8g','sspll_19p2m_4p8g','spll_100m_8g')])\"",
+        "Under 1 % of the linear total on the stock presets; more with a large "
+        "r3, since nothing bounds it.",
+        ("src/pllsim/arch/sspll.py", "src/pllsim/arch/spll.py"),
+        "test_sampling_loops_have_no_r3_noise_path"),
     Finding(
         "INV", "inventory",
         "where the inventory and the code disagree",

@@ -92,6 +92,32 @@ class MDLLConfig:
             raise ValueError("MDLL requires integer fout/fref")
         return int(round(n))
 
+    def word_for(self, e_free: float) -> float:
+        """Tuning word [LSB] that cancels a free-running error ``e_free``."""
+        return -e_free / self.osc.gain
+
+    def residual_error_hz(self, e_free: float) -> float:
+        """Frequency error the LOCKED loop is left with, given the ring's
+        free-running error ``e_free`` [Hz].
+
+        None while the tuning integrator runs: it moves the word until the
+        pre-select error changes sign.  All of it when tune_ki_lsb = 0
+        freezes the word, and what the word cannot reach when it rails at
+        osc.v_min / v_max (the law clamps the word; the integrator winds up
+        behind it).
+        """
+        tuning = self.tune_ki_lsb > 0
+        want = self.word_for(e_free) if tuning else 0.0
+        word = want
+        lo, hi = self.osc.v_min, self.osc.v_max
+        if lo is not None and word < lo:
+            word = lo
+        if hi is not None and word > hi:
+            word = hi
+        if tuning and word == want:
+            return 0.0
+        return e_free + self.osc.gain * word
+
 
 @kernel
 def mdll_kernel(n_cycles: int, tref: float, fout: float, f_free_error: float,
@@ -141,6 +167,12 @@ class MDLL(PLLBase):
     # ------------------------------------------------------------- analyze
     def analyze(self, f: np.ndarray | None = None,
                 f_free_error: float = 0.0) -> AnalysisResult:
+        """f_free_error is added to the ring's own free-running error
+        (osc.f0 - fout), exactly as simulate()'s argument of the same name
+        is; the tuning word takes it out unless tune_ki_lsb = 0
+        (MDLLConfig.residual_error_hz).  It used to be reported as a spur
+        and, in the same breath, as the word that removes it.
+        """
         c = self.cfg
         if f is None:
             f = default_grid(1e2, 1e9)
@@ -165,17 +197,26 @@ class MDLL(PLLBase):
         f_c = c.fref / np.pi
         m = LoopMetrics(f_ugb=f_c, pm_deg=float("nan"), gm_db=float("inf"),
                         f_3db=f_c, peaking_db=0.0, n_crossings=1)
-        dphi = TWOPI * f_free_error / c.fref
+        e_free = (c.osc.f0 - c.fout) + f_free_error
+        resid = c.residual_error_hz(e_free)
+        dphi = TWOPI * resid / c.fref
         # nothing to report without a residual frequency error to make a
         # sawtooth out of; -600 dBc reads as "spurless by design"
         spurs = ({"ref_spur": injection_spur_dbc(dphi, 1.0)}
-                 if f_free_error else {})
+                 if resid else {})
         spurs.update(pull_spur(c.osc, ntf_osc))
         notes = [f"edge replacement: oscillator noise highpassed with corner "
                  f"~fref/pi = {f_c / 1e6:.1f} MHz (beta=1 limit of the ILCM)"] \
-            + pull_notes(c.osc) \
-            + word_range_notes(c.osc, c.osc.v_for(c.fout - f_free_error)) \
-            + free_error_notes(f_free_error, c.fref / 2.0)
+            + pull_notes(c.osc)
+        if c.tune_ki_lsb > 0:
+            # the word the loop needs is the one that cancels the error; if
+            # it rails, that note says so and the spur is what is left over
+            word = c.word_for(e_free)
+            railed = word_range_notes(c.osc, word)
+            notes += railed or free_error_notes(
+                e_free, c.fref / 2.0, f"tuning word ({word:+.4g} LSB)")
+        else:
+            notes += free_error_notes(e_free, c.fref / 2.0)
         return AnalysisResult(f=f, f0=c.fout, pn_breakdown=bd, loop=m,
                               jitter_fs=jit,
                               ipn_dbc=ipn_dbc(f, bd["total"], *c.int_band),

@@ -283,14 +283,18 @@ class SPLL(PLLBase):
                                                   c.div_pn_fc), h * n),
             # sampler/gm noise referred to ref phase -> x N to the output
             NoisePath(SampledKTC(name="sampler_ktc", unit="V^2/Hz",
-                                 c_farad=s.c_samp, fs=c.fref),
+                                 c_farad=s.c_samp, fs=c.fref,
+                                 temp_k=s.temp_k),
                       h * (n / s.amp_v)),
             # one charge packet per reference cycle: sampled, not duty-cycled
             NoisePath(SampledChargeNoise(name="gm", unit="C^2/Hz",
                                          i2=s.gm_i2(), tau=s.pulse_width,
                                          fs=c.fref),
                       h * (n / (s.amp_v * s.gm * s.pulse_width))),
-            NoisePath(ResistorNoise(name="lf_r2", unit="V^2/Hz", r_ohm=c.filt.r2),
+            # the filter resistor is on the same die as the sampler, so it
+            # takes the sampler's temperature rather than a default of its own
+            NoisePath(ResistorNoise(name="lf_r2", unit="V^2/Hz", r_ohm=c.filt.r2,
+                                    temp_k=s.temp_k),
                       FreqResponse(f, self._r2_tf(f)) * vco_int * err),
             NoisePath(c.osc.leeson("vco"), err),
         ]

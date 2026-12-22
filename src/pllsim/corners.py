@@ -18,7 +18,7 @@ to all six without a per-architecture table.
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 
 T0_C = 27.0
 
@@ -44,11 +44,26 @@ class Corner:
     # from 27C to 125C before any mobility degradation.
     pn_db: float = 0.0
     ref_pn_db: float = 0.0     # reference/crystal floor, same convention
+    # Die temperature.  It scales the absolute temperature of every block
+    # that has one (CPConfig.temp_k, SamplerConfig.temp_k) by T/T(27 C), and
+    # those blocks' thermal sources with it: pump or gm current noise, kT/C,
+    # the loop-filter resistors.  Oscillator and reference noise do not
+    # follow it -- pn_db and ref_pn_db are theirs, set per corner.
     temp_c: float = T0_C
     # Supply relative to nominal, acting through OscConfig.pushing_hz_v.  It
     # needs a nominal in volts to become a deviation in volts, and there is no
     # supply voltage anywhere in the configs -- an oscillator only ever
     # declares how many Hz it moves per volt.
+    #
+    # That is ALL this axis does: a static shift of the free-running
+    # frequency, which a locked loop tunes out.  It is not a gain or noise
+    # axis -- what a low supply does to Kvco, pump current, gm, gate delay
+    # and oscillator noise is what kvco, icp, gm, tdelay and pn_db say, set
+    # per corner -- so with pushing_hz_v = 0 (every stock preset) it moves
+    # nothing, and with it set the report row still moves only when the shift
+    # costs tuning range or changes the tuning gain.  The axis stays because
+    # the corner names carry a supply; corner_notes() says, per corner, which
+    # of these cases the row is in, so "0.9V" cannot be read as modelled.
     vdd: float = 1.0
     vdd_nominal_v: float = 1.0
 
@@ -101,7 +116,13 @@ def _scaled(sub, axes: dict, corner: Corner, owner: str = ""):
         if field_name in have and d != 0.0:
             changes[field_name] = getattr(sub, field_name) + d
     if "temp_k" in have and corner.temp_k != TT.temp_k:
-        changes["temp_k"] = corner.temp_k
+        # A deviation from nominal like every other axis, so a ratio: the
+        # block's own temperature is what the design runs at when the corner
+        # says 27 C.  Assigned outright, it stepped from the blocks' 290 K
+        # default to 300.16 K between 27 C and 27.01 C (0.15 dB on every
+        # thermal source, 207.6 -> 210.8 fs on spll_100m_8g) and counted
+        # those ten kelvin into every hot corner.
+        changes["temp_k"] = sub.temp_k * (corner.temp_k / TT.temp_k)
     return replace(sub, **changes) if changes else sub
 
 
@@ -150,6 +171,37 @@ def apply_corner(pll, corner: Corner):
     return type(pll)(replace(cfg, **changes) if changes else cfg)
 
 
+def corner_notes(pll, corner: Corner) -> list[str]:
+    """What the corner's own axes did to `pll` that no column of its row
+    can show; corner_report adds what the corner made analyze() say.
+
+    Today that is the supply.  Its axis moved no reported number in any
+    stock report (dial audit, VDD) and the row gave no sign of it, so
+    ``SS_125C_0.9V`` read as a supply corner that had been run.
+    """
+    notes: list[str] = []
+    if corner.vdd != 1.0:
+        dv = (corner.vdd - 1.0) * corner.vdd_nominal_v
+        head = (f"vdd {corner.vdd:g} x {corner.vdd_nominal_v:g} V nominal "
+                f"({dv:+.3g} V)")
+        osc = getattr(pll.cfg, "osc", None)
+        push = getattr(osc, "pushing_hz_v", 0.0) if osc is not None else 0.0
+        if push == 0.0:
+            notes.append(
+                f"{head}: nothing in this configuration reads the supply -- "
+                "the axis acts only through osc.pushing_hz_v, which is 0.  "
+                "What this corner does to gain, current, delay and noise is "
+                "in its other axes")
+        else:
+            notes.append(
+                f"{head}: osc.f0 moves {push * dv / 1e6:+.4g} MHz through "
+                f"osc.pushing_hz_v = {push:g} Hz/V, and that is all the "
+                "supply does here -- a static shift the loop tunes out, "
+                "which reaches the row only through tuning range or a "
+                "non-linear tuning law")
+    return notes
+
+
 @dataclass
 class CornerRow:
     corner: str
@@ -159,6 +211,9 @@ class CornerRow:
     peaking_db: float
     notes: list[str]
     error: str | None = None
+    #: what the corner did that the columns do not show: corner_notes(), then
+    #: every note analyze() gives at this corner and not for the design as given
+    corner_notes: list[str] = field(default_factory=list)
 
 
 def corner_report(pll, corners=STANDARD_CORNERS) -> list[CornerRow]:
@@ -168,16 +223,31 @@ def corner_report(pll, corners=STANDARD_CORNERS) -> list[CornerRow]:
     that cannot reach the target, a band bank with a gap -- so it is reported
     rather than allowed to abort the sweep.
     """
+    # What analyze() says of the design as given: a note a corner adds to
+    # these is something that corner did -- a varactor past its swing, a TDC
+    # that saturates, an injection-locked oscillator carried out of its lock
+    # range -- and none of it shows in four columns.  An ILCM 3 % off its
+    # multiple re-acquires through its FTL and lands on the nominal figures,
+    # so its row is rightly identical and used to say nothing at all (dial
+    # audit, CORNERF0).
+    try:
+        nominal = set(pll.analyze().notes)
+    except Exception:
+        nominal = set()
     rows = []
     for cn in corners:
+        said = corner_notes(pll, cn)
         try:
             ar = apply_corner(pll, cn).analyze()
         except Exception as exc:
             rows.append(CornerRow(cn.name, float("nan"), float("nan"),
-                                  float("nan"), float("nan"), [], repr(exc)))
+                                  float("nan"), float("nan"), [], repr(exc),
+                                  said))
             continue
+        said += [n for n in ar.notes if n not in nominal]
         rows.append(CornerRow(cn.name, ar.jitter_fs, ar.loop.f_ugb,
-                              ar.loop.pm_deg, ar.loop.peaking_db, list(ar.notes)))
+                              ar.loop.pm_deg, ar.loop.peaking_db, list(ar.notes),
+                              None, said))
     return rows
 
 
@@ -191,6 +261,11 @@ def corner_table(rows) -> str:
             continue
         out.append(f"{r.corner:16s} {r.jitter_fs:11.1f} {r.f_ugb_hz / 1e3:10.1f} "
                    f"{r.pm_deg:8.1f} {r.peaking_db:9.2f}")
+    # what a corner did that no column shows goes under the table, so a
+    # supply named in the first column cannot pass for one that was run
+    said = [f"{r.corner}: {n}" for r in rows for n in r.corner_notes]
+    if said:
+        out += [""] + said
     return "\n".join(out)
 
 

@@ -43,6 +43,7 @@ from tests import field_dial as fd
 from tests.field_dial_spec import (
     CORNER_AXES,
     CORNER_NOTCH,
+    CORNER_WHEN,
     FINDING_IDS,
     FINDINGS,
     NOT_IN_FORMS,
@@ -437,13 +438,14 @@ def _corner_row(preset, **axis):
     from pllsim.corners import Corner, corner_report
     r = corner_report(fd.build(preset), [Corner("x", **axis)])[0]
     return (fd._ns(r.jitter_fs), fd._ns(r.f_ugb_hz), fd._ns(r.pm_deg),
-            fd._ns(r.peaking_db), tuple(r.notes), r.error)
+            fd._ns(r.peaking_db), tuple(r.notes), r.error, tuple(r.corner_notes))
 
 
 def test_every_corner_axis_is_declared():
     from pllsim.corners import Corner
     axes = {f.name for f in dataclasses.fields(Corner)} - {"name"}
     assert axes == set(CORNER_AXES) == set(CORNER_NOTCH)
+    assert set(CORNER_WHEN) <= axes
     for axis, (moving, rest) in CORNER_AXES.items():
         assert moving | set(rest) == set(SPEC) and not moving & set(rest), axis
         for why in rest.values():
@@ -452,35 +454,91 @@ def test_every_corner_axis_is_declared():
 
 def test_corner_axis():
     """Each corner axis on each architecture's report row: it moves where it
-    is declared to, and is identical where it is declared not to (findings
-    VDD, TEMP, CORNERF0 and INERT are the 'not' rows that should)."""
+    is declared to, and is identical where it is declared not to (finding
+    INERT is the 'not' row that should).  The row is everything the report
+    returns, the corner's own statements included -- for the supply those
+    are all that moves, and they are the point."""
     problems = []
     for arch, (preset, _ds) in SPEC.items():
-        ref = _corner_row(preset)
         for axis, (moving, rest) in CORNER_AXES.items():
-            changed = _corner_row(preset, **{axis: CORNER_NOTCH[axis]}) != ref
+            when = CORNER_WHEN.get(axis, {})
+            notched = {axis: CORNER_NOTCH[axis]}
+            changed = _corner_row(preset, **when, **notched) != _corner_row(preset, **when)
             if arch in moving and not changed:
                 problems.append(f"Corner.{axis} no longer moves the {arch} report row")
             if arch not in moving and changed:
                 problems.append(f"Corner.{axis} now moves the {arch} report row: declare "
                                 f"it (it was {rest[arch]!r})")
+            if when and _corner_row(preset, **notched) != _corner_row(preset):
+                problems.append(f"Corner.{axis} moves the {arch} row without {when}")
     _fail(problems)
 
 
-def test_vdd_axis_needs_pushing_and_a_nonlinear_law():
-    """Finding VDD, with its condition spelt out: no preset sets pushing;
-    with pushing alone the row is still identical; with a nonlinear tuning
-    law as well it finally moves."""
+def test_the_supply_axis_says_what_it_did():
+    """The vdd axis is kept, and the row states which case it is in.  It was
+    finding VDD: a supply in every corner name, and a stock report in which
+    it moved nothing and said nothing."""
     assert not [n for n, f in presets.ALL_PRESETS.items() if f().cfg.osc.pushing_hz_v]
-    from pllsim.corners import Corner, corner_report
+    from pllsim.corners import Corner, corner_report, corner_table
 
-    def jit(ov, vdd):
-        return corner_report(fd.build("cppll_19p2m_4p8g", ov), [Corner("x", vdd=vdd)])[0].jitter_fs
+    def row(ov, **axes):
+        return corner_report(fd.build("cppll_19p2m_4p8g", ov), [Corner("x", **axes)])[0]
 
+    assert row({}).corner_notes == [] and row({}, kvco=1.1).corner_notes == []
+    # no pushing: nothing reads the supply, and the row says so
+    bare = row({}, vdd=0.9)
+    assert bare.jitter_fs == row({}).jitter_fs
+    assert len(bare.corner_notes) == 1
+    assert "nothing in this configuration reads the supply" in bare.corner_notes[0]
+    assert "vdd 0.9 x 1 V nominal (-0.1 V)" in bare.corner_notes[0]
+    # pushing, linear law: a static shift the loop tunes out, in so many words
     push = {"osc.pushing_hz_v": "1e7"}
-    assert jit(push, 0.9) == jit(push, 1.0)
+    moved = row(push, vdd=0.9, vdd_nominal_v=1.8)
+    assert moved.jitter_fs == row(push).jitter_fs
+    assert "osc.f0 moves -1.8 MHz through osc.pushing_hz_v = 1e+07 Hz/V" in moved.corner_notes[0]
+    # a nonlinear law is where the shift finally costs something
     both = {**push, "osc.nl1": "0.2"}
-    assert jit(both, 0.9) != jit(both, 1.0)
+    assert row(both, vdd=0.9).jitter_fs != row(both).jitter_fs
+    # and the table a person reads carries it, under the columns
+    text = corner_table([row({}), bare])
+    assert text.splitlines()[-1].startswith("x: vdd 0.9 x 1 V nominal")
+    assert "vdd" not in corner_table([row({})])
+
+
+def test_filter_resistor_noise_is_in_no_engine():
+    """Finding LFNOISE.  Every declared source off: the linear model still
+    has the resistors' 4kTR, the run has nothing at all."""
+    quiet = {"osc.pn_dbchz": "-300", "osc.pn_floor_dbchz": "-300", "ref_pn_dbchz": "-300"}
+    for preset, off, linear in (
+            ("cppll_19p2m_4p8g", {"div_pn_dbchz": "-300", "cp.noise_a2hz": "1e-60"}, 50.9),
+            ("sspll_19p2m_4p8g", {"sampler.gm_noise_a2hz": "1e-60", "sampler.c_samp": "1"}, 49.7)):
+        pll = fd.build(preset, {**quiet, **off})
+        assert pll.analyze().jitter_fs == pytest.approx(linear, abs=0.1), preset
+        assert pll.simulate(20_000, seed=1).jitter_fs < 0.01, preset
+
+
+def test_sampling_loops_have_no_r3_noise_path():
+    """Finding R3NOISE.  All three reference presets run a third-order
+    filter; only the CPPLL's budget has a term for its second resistor."""
+    for preset, has in (("cppll_19p2m_4p8g", True), ("sspll_19p2m_4p8g", False),
+                        ("spll_100m_8g", False)):
+        pll = fd.build(preset)
+        assert pll.cfg.filt.order == 3 and pll.cfg.filt.r3 > 0
+        bd = pll.analyze().pn_breakdown
+        assert "lf_r2" in bd and ("lf_r3" in bd) is has, preset
+
+
+def test_tracking_switches_are_read_through_their_error():
+    """WHY 'no-error': the ILCM rows for ftl and timing_cal are silent in
+    analyze() on the reference preset only because it has no error for them
+    to remove.  Give it one and each switch moves the spur."""
+    def spur(ov):
+        return fd.build("ilcm_250m_12g", ov).analyze().spurs_analytic.get("inj_spur_ref_offset")
+
+    off_by = {"osc.f0": "11.998e9"}                    # 2 MHz low
+    assert spur(off_by) is None and spur({**off_by, "ftl": "false"}) < -30
+    offset = {"ftl_det_offset_s": "1e-12"}
+    assert spur(offset) < -30 and spur({**offset, "timing_cal": "true"}) is None
 
 
 def test_selector_requirement_fields():
@@ -542,10 +600,10 @@ def test_the_register_is_consistent():
 def test_summary_counts():
     """The numbers the roadmap and the PR quote."""
     s = summary()
-    assert s == {"fields": 282, "passes": 178, "conditional": 44, "single-domain": 32,
+    assert s == {"fields": 283, "passes": 182, "conditional": 44, "single-domain": 29,
                  "refused": 19, "finding": 7, "skipped": 2}
     assert s["fields"] == sum(v for k, v in s.items() if k != "fields")
-    assert len(FINDINGS) == 5
+    assert len(FINDINGS) == 4
 
 
 if __name__ == "__main__":      # python -m tests.test_field_dial

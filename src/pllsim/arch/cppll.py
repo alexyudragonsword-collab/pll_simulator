@@ -349,7 +349,10 @@ class CPPLL(PLLBase):
             NoisePath(FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc),
                       h_lp * n),
             NoisePath(cp_blk.noise_source(), h_lp * (TWOPI * n / c.cp.icp)),
-            NoisePath(ResistorNoise(name="lf_r2", unit="V^2/Hz", r_ohm=c.filt.r2),
+            # the resistors sit at the loop's temperature (CPConfig.temp_k):
+            # built without it they stayed at 290 K whatever a corner said
+            NoisePath(ResistorNoise(name="lf_r2", unit="V^2/Hz", r_ohm=c.filt.r2,
+                                    temp_k=c.cp.temp_k),
                       FreqResponse(f, self._r2_vnode_tf(f)) * vco_int * err),
             NoisePath(c.osc.leeson("vco"), err),
         ]
@@ -373,7 +376,8 @@ class CPPLL(PLLBase):
         if c.filt.order == 3:
             h_r3 = 1.0 / (1.0 + 2j * np.pi * f * c.filt.r3 * c.filt.c3)
             paths.append(NoisePath(ResistorNoise(name="lf_r3", unit="V^2/Hz",
-                                                 r_ohm=c.filt.r3),
+                                                 r_ohm=c.filt.r3,
+                                                 temp_k=c.cp.temp_k),
                                    FreqResponse(f, h_r3) * vco_int * err))
         dbl_dbc = None
         if c.ref_doubler_duty_err != 0.0:

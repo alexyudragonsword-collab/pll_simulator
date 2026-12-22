@@ -122,7 +122,27 @@ compatibility for old config files.
   correction, and what stays open in `cairn/cross-domain.md` ("DTC gain
   error: one rule").  Regressions in `tests/test_dtc_gain_error_unified.py`;
   25 reversions each red.
-- E: TEMP, CORNERF0, VDD note.  F: INERT (form hiding), INV items 1-2.
+- **PR E (done, TEMP, CORNERF0, VDD; 181/192 stock fingerprints identical,
+  the 11 that move are the corner rows of the analog presets):**
+  temperature is `cp.temp_k` (new) / `sampler.temp_k` and reaches every
+  thermal term of the linear model; the ILCM and MDLL analyze() read
+  `osc.f0` and the tracking loop; the corner report states what the supply
+  did and lists, under the table, what each corner made analyze() say that
+  the design as given does not.  Measurements in `cairn/cross-domain.md`
+  ("Temperature in the two domains", "Free-running error"); regressions in
+  `tests/test_dial_audit_corners.py`.  4 findings remain -- two of them new.
+  What the three findings had wrong or short, all mine:
+  - TEMP named the CPPLL's resistors only.  Its pump's default noise was at
+    290 K too, and the sampling loops -- recorded as "do move" -- moved by
+    gm alone: their linear kT/C and resistor never read `sampler.temp_k`.
+    And the figure "default 300 K" was 290.
+  - The axis assigned kelvin outright, so 27.00 -> 27.01 C stepped every
+    thermal source 0.15 dB.  It is a ratio from nominal now.
+  - CORNERF0 said analyze() should be given the error.  Given it as a
+    residual it would have reported +3.2 dBc for a loop that re-locks.
+  New findings, not fixed: LFNOISE (no engine draws resistor noise),
+  R3NOISE (SSPLL/SPLL analyze() has no R3 path).
+- F: INERT (form hiding), INV items 1-2.
 - polar_tx needs to re-vendor `core/engine.py`, `core/boundaries.py`,
   `arch/base.py` and `arch/adpll.py` to get PR A, and `core/tdcspurs.py`
   as well (with `adpll.py` and `boundaries.py` again) to get PR B.
@@ -165,6 +185,14 @@ compatibility for old config files.
   ripple as well: pushing was inert in a quiet run, so a quiet-run check
   alone would have confirmed the ILCM's false claim.  Break-checked by
   putting that refusal back: red.
+
+## Pitfall: a row that "moves" can hide the term that should (PR E)
+
+`sampler.temp_k` was `D("total", "run")` and passed: the gm term moved in
+analyze().  kT/C -- 178 of 208 fs on the SPLL -- did not.  A reader named
+"total" says something moved, not that everything that should did.  Found
+by printing each term's ratio against the temperature ratio; the
+regression asserts every thermal term by name.
 
 ## Not done here
 

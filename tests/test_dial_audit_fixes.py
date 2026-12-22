@@ -128,8 +128,13 @@ def test_no_stock_preset_gains_a_range_or_lock_note():
 # ----------------------------------------------------------------- FREERR
 def test_a_free_running_error_past_the_lock_range_is_flagged():
     """The ILCM prints a 75 MHz lock range; at 360 MHz its analytic spur is
-    +3.2 dBc -- the ripple formula of a locked loop, far outside it."""
-    pll = make_pll("ilcm_250m_12g")
+    +3.2 dBc -- the ripple formula of a locked loop, far outside it.
+
+    Since PR E that is the loop with nothing tracking the error (ftl off).
+    With the FTL on the error is taken out and there is no spur to flag; the
+    note then says the loop is out of lock until the FTL gets there
+    (tests/test_dial_audit_corners.py)."""
+    pll = make_pll("ilcm_250m_12g", {"ftl": "false"})
     far = pll.analyze(f_free_error=3.6e8)
     assert far.spurs_analytic["inj_spur_ref_offset"] == pytest.approx(3.17, abs=0.01)
     flagged = [n for n in far.notes if "realignment bound" in n and "cannot hold lock" in n]
@@ -137,10 +142,17 @@ def test_a_free_running_error_past_the_lock_range_is_flagged():
     for inside in (0.0, 2e6, 74e6, -74e6):
         assert not any("cannot hold lock" in n for n in pll.analyze(f_free_error=inside).notes)
     assert any("cannot hold lock" in n for n in pll.analyze(f_free_error=-76e6).notes)
+    tracked = make_pll("ilcm_250m_12g").analyze(f_free_error=3.6e8)
+    assert tracked.spurs_analytic == {}
+    assert not any("cannot hold lock" in n for n in tracked.notes)
+    assert any("out of lock until then" in n and "4.8x" in n for n in tracked.notes)
 
 
 def test_the_mdll_bound_is_half_the_reference():
-    pll = make_pll("mdll_150m_2p4g")                      # fref 150 MHz
+    pll = make_pll("mdll_150m_2p4g", {"tune_ki_lsb": "0"})    # fref 150 MHz, word frozen
     assert not any("cannot hold lock" in n for n in pll.analyze(f_free_error=74e6).notes)
     far = pll.analyze(f_free_error=76e6)
     assert any("cannot hold lock" in n and "75 MHz" in n for n in far.notes)
+    tuned = make_pll("mdll_150m_2p4g").analyze(f_free_error=76e6)
+    assert any("taken out by the tuning word (-760 LSB)" in n and "out of lock until then" in n
+               for n in tuned.notes)

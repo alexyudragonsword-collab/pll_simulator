@@ -309,24 +309,45 @@ def word_range_notes(osc_cfg, word_needed: float, what: str = "fout") -> list[st
             "loop cannot occupy, and a run reads never-locked"]
 
 
-def free_error_notes(f_free_error: float, lock_range_hz: float) -> list[str]:
-    """ILCM/MDLL: a free-running error past the realignment bound.
+def free_error_notes(e_free: float, lock_range_hz: float,
+                     tracker: str | None = None) -> list[str]:
+    """ILCM/MDLL: what the loop does with its oscillator's free-running error.
 
-    Their analytic spur is the sawtooth ripple of a LOCKED loop.  Past the
-    bound the injection cannot hold lock, the formula keeps growing, and
-    analyze() used to return it without a word: +3.2 dBc for the ILCM at
-    five times its lock range (dial audit, FREERR).  The figure is left as
-    computed; this says it does not describe the point.
+    ``e_free`` is the whole of it, ``osc.f0 - fout + f_free_error``, and
+    ``tracker`` names the loop that removes it (None: nothing does).  Both
+    engines have always read ``osc.f0`` this way; analyze() read only its
+    own argument, so an oscillator 3 % off -- the corner f0 axis -- left the
+    report identical while the time domain either re-acquired through the
+    tracking loop or, without one, lost lock (dial audit, CORNERF0).
+
+    Tracked, the error is gone from the locked loop and the note says where
+    it went.  Untracked, it is the reference spur; past the realignment
+    bound that spur is the sawtooth formula of a LOCKED loop, which keeps
+    growing (+3.2 dBc for the ILCM at five times its lock range) and no
+    longer describes the point (dial audit, FREERR).
     """
     from ..core.boundaries import free_error_out_of_lock
-    if not free_error_out_of_lock(f_free_error, lock_range_hz):
+    if e_free == 0.0:
         return []
-    return [f"f_free_error = {f_free_error / 1e6:+.4g} MHz is outside the "
-            f"+/-{lock_range_hz / 1e6:.4g} MHz realignment bound: the loop "
-            "cannot hold lock there, so the spur above (the ripple of a "
-            "locked loop) and the noise budget do not describe this point "
-            "-- simulate() shows what happens, including whether a frequency "
-            "tracking loop pulls it back"]
+    what = (f"free-running error {e_free / 1e6:+.4g} MHz "
+            "(osc.f0 - fout + f_free_error)")
+    bound = f"+/-{lock_range_hz / 1e6:.4g} MHz realignment bound"
+    past = free_error_out_of_lock(e_free, lock_range_hz)
+    if tracker is not None:
+        note = (f"{what} is taken out by the {tracker}: the figures describe "
+                "the loop once it has")
+        if past:
+            note += (f"; at {abs(e_free) / lock_range_hz:.1f}x the {bound} the "
+                     "loop is out of lock until then -- simulate() shows the "
+                     "acquisition")
+        return [note]
+    if past:
+        return [f"{what} is outside the {bound}: the loop cannot hold lock "
+                "there, so the spur above (the ripple of a locked loop) and "
+                "the noise budget do not describe this point -- and nothing "
+                "in this configuration tracks the error out"]
+    return [f"{what} is not tracked out by anything in this configuration: "
+            "it stays, and is the reference spur above"]
 
 
 def operating_kvco(osc_cfg, fout: float) -> tuple[float, float, list[str]]:
@@ -509,7 +530,11 @@ def cal_kernel_args(cal) -> tuple[bool, int, np.ndarray, float, float, float, fl
     from ..calibration.lms import CAL_STATE
     if cal is None:
         return (False, 0, np.zeros(CAL_STATE), 0.0, float("nan"), -1.0, 0.0, False)
-    return (True, int(cal.kind), cal.state(), *cal.params())
+    # named, not *cal.params(): the argument is untyped, and a starred Any
+    # makes the whole tuple variadic to a checker (mypy 2.5 rejects it)
+    mu, mu_final, gear_shift_n, ema, center_err = cal.params()
+    return (True, int(cal.kind), cal.state(), mu, mu_final, gear_shift_n, ema,
+            center_err)
 
 
 def lut_kernel_args(lut_cal, n_cycles: int) -> tuple[bool, np.ndarray, np.ndarray,
@@ -534,7 +559,8 @@ def fll_kernel_args(fll) -> tuple[bool, np.ndarray, float, float, int, float, fl
     hyst) of an FLL state machine."""
     if fll is None:
         return (False, np.zeros(5), 0.0, 1.0, 1, 0.0, 1.0, 0.0, 1)
-    return (True, fll.st, *fll.params())
+    n_target, fref, window, f_engage, f_release, i_fll, hyst = fll.params()
+    return (True, fll.st, n_target, fref, window, f_engage, f_release, i_fll, hyst)
 
 
 def lockdet_kernel_args(det) -> tuple[bool, np.ndarray, float, int, int]:
