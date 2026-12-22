@@ -271,3 +271,30 @@ reversion "bridge passes the name through" stayed green, which is what
 found it.  The test is on `bw_sweep` now.  A test named for a mechanism
 proves nothing until the mechanism is taken away.
 
+
+
+## LFNOISE and R3NOISE closed; SSREC, VHOLD, FINEDIV opened (2026-12-22)
+
+Owner's decision: fix both resistor findings as one change, register what
+blocked their verification as new findings and do not fix it.  Physics and
+numbers: `cairn/cross-domain.md`, "Filter resistors" and "Three engine-level
+gaps".  Register 2 -> 3 findings, none on a form field.
+
+- A third new finding (FINEDIV) was added beyond the two the owner named:
+  it turned up while checking that the resistors reach the fine record.
+- The benchmark table's time-domain column is stored, not computed.  Two
+  rows had drifted before this change with nothing to catch it (Gao 139 for
+  a run that prints 122; Elshazly 415 for 412), and the page's hand-written
+  copy had Gao's model columns swapped and Markulic-frac at 199.  All rows
+  re-run; the page's table is now held to `benchmark_table()`.
+
+## Pitfall: an acceptance test can be blocked by something that is not the change
+
+"Every other source off: run == model" was the obvious check for LFNOISE and
+it fails at 1.12 / 0.74 / 1.05.  The first prototype (noise added to the
+capacitor voltages each cycle) made it worse *and* was wrong (61 fs for 45:
+the hold aliases R3's wideband noise); the second was exact open loop and
+still failed.  What separated "my source is wrong" from "the engine does
+this to every such source" was running the oscillator alone through the
+same engine.  Compare against a source already trusted before concluding
+either way.

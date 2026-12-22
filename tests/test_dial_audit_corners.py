@@ -51,11 +51,12 @@ def _part(pll, name: str) -> float:
 
 # ----------------------------------------------------------------------- TEMP
 def test_the_corner_temperature_reaches_the_cppll():
-    """It was the finding: Corner(temp_c=125) left the row at 258.304313 fs."""
+    """It was the finding: Corner(temp_c=125) left the row at 258.304313 fs
+    (257.1463 since the resistors' paths became exact)."""
     pll = make_pll("cppll_19p2m_4p8g")
     tt, hot = corner_report(pll, [TT, HOT])
-    assert tt.jitter_fs == pytest.approx(258.3043, abs=1e-4)
-    assert hot.jitter_fs == pytest.approx(263.1732, abs=1e-3)
+    assert tt.jitter_fs == pytest.approx(257.1463, abs=1e-4)
+    assert hot.jitter_fs == pytest.approx(261.6646, abs=1e-3)
     at = apply_corner(pll, HOT)
     assert at.cfg.cp.temp_k == pytest.approx(290.0 * K_HOT)
     # every thermal term by the temperature ratio, and nothing else at all
@@ -65,23 +66,31 @@ def test_the_corner_temperature_reaches_the_cppll():
         assert _part(at, name) == _part(pll, name), name
 
 
-def test_a_measured_pump_noise_is_used_as_given():
+def test_a_measured_pump_noise_is_used_as_given(monkeypatch):
     """noise_a2hz given outright is a figure taken at some temperature; the
     corner leaves it alone and still moves the resistors beside it."""
     pll = make_pll("cppll_19p2m_4p8g", {"cp.noise_a2hz": "1e-23"})
     at = apply_corner(pll, HOT)
     assert _part(at, "cp") == _part(pll, "cp")
     assert _part(at, "lf_r2") > _part(pll, "lf_r2")
-    # in the run the pump's thermal charge is the only thing the field
-    # reaches (no engine draws resistor noise: finding LFNOISE), so with the
-    # figure given the record does not move at all
-    a = make_pll("cppll_19p2m_4p8g", {"cp.noise_a2hz": "1e-23"}).simulate(4000, seed=1)
-    b = make_pll("cppll_19p2m_4p8g", {"cp.noise_a2hz": "1e-23",
-                                      "cp.temp_k": "400"}).simulate(4000, seed=1)
-    assert np.array_equal(a.phase_err_out, b.phase_err_out)
-    c = make_pll("cppll_19p2m_4p8g").simulate(4000, seed=1)
-    d = make_pll("cppll_19p2m_4p8g", {"cp.temp_k": "400"}).simulate(4000, seed=1)
-    assert not np.array_equal(c.phase_err_out, d.phase_err_out)
+
+    def records(ov):
+        return [make_pll("cppll_19p2m_4p8g", {**ov, **t}).simulate(4000, seed=1).phase_err_out
+                for t in ({}, {"cp.temp_k": "400"})]
+
+    # in the run the field reaches two things, the pump's thermal charge and
+    # the filter resistors.  With the pump's figure given, the resistors are
+    # all that is left of it ...
+    cold, hot = records({"cp.noise_a2hz": "1e-23"})
+    assert not np.array_equal(cold, hot)
+    # ... and with them silenced the record does not move at all
+    from pllsim.blocks.loopfilter import LoopFilter
+    monkeypatch.setattr(LoopFilter, "resistor_phase", lambda self, n, *a: np.zeros(n))
+    cold, hot = records({"cp.noise_a2hz": "1e-23"})
+    assert np.array_equal(cold, hot)
+    # where a pump left to its default still follows the temperature
+    cold, hot = records({})
+    assert not np.array_equal(cold, hot)
 
 
 def test_pump_temperature_is_validated_and_defaults_to_the_old_constant():

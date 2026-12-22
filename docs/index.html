@@ -470,7 +470,7 @@
 <h2 id="repro"><span class="num">10</span><span class="en">Reproducing everything</span><span class="zh">复现方法</span></h2>
 <pre><code>pip install -e .            # numpy, scipy, matplotlib
 pip install -e .[fast]      # + numba: the time-domain loops compile, 10-50x faster
-pytest tests/               # 1427 tests: closed-form math + architecture regressions
+pytest tests/               # 1497 tests: closed-form math + architecture regressions
 python examples/ex01_cppll_intn_19p2m_4p8g.py     # each ex writes plots to examples/out/
 python examples/ex02_cppll_fracn_dtc_38p4m_6g.py
 python examples/ex03_sspll_19p2m_4p8g.py
@@ -546,8 +546,8 @@ plot_pn_breakdown(ar, sim, save="pn.png")</code></pre>
 
 <h3><span class="en">11.4 Literature benchmarks: four JSSC papers (ex10, ex14)</span><span class="zh">11.4 文献对标：四篇 JSSC（ex10、ex14）</span></h3>
 <p>
-  <span class="en">The credibility check. Published measurements of the landmark 55.25 MHz &rarr; 2.21 GHz sub-sampling PLL (in-band −126 dBc/Hz, 0.15 ps rms over 10 kHz–100 MHz, companion chip BW = f<sub>ref</sub>/20) are used as targets; sampler and filter values are technology-plausible assumptions (not published), and the filter is synthesized by <code>design_sspll_filter</code>. The model lands at −126.8 dBc/Hz and 0.122–0.139 ps. The same reference/VCO in a classic CPPLL at comparable PD-path current: −106.8 dBc/Hz and 0.40 ps — the paper's central claim (no N&sup2; on PD/CP noise) reproduced quantitatively as a ~19 dB in-band gap.</span>
-  <span class="zh">可信度背书。以里程碑式的 55.25 MHz &rarr; 2.21 GHz 亚采样 PLL 的发表实测为目标（带内 −126 dBc/Hz，10 kHz–100 MHz 积分 0.15 ps rms，姊妹芯片 BW = f<sub>ref</sub>/20）；采样器与滤波器取工艺合理假设值（论文未完整公开），滤波器由 <code>design_sspll_filter</code> 综合。模型落在 −126.8 dBc/Hz 与 0.122–0.139 ps。相同参考/VCO 放进同等 PD 路径电流的经典 CPPLL：−106.8 dBc/Hz、0.40 ps——论文的核心论点（PD/CP 噪声无 N&sup2; 惩罚）以约 19 dB 带内差距被定量重现。</span>
+  <span class="en">The credibility check. Published measurements of the landmark 55.25 MHz &rarr; 2.21 GHz sub-sampling PLL (in-band −126 dBc/Hz, 0.15 ps rms over 10 kHz–100 MHz, companion chip BW = f<sub>ref</sub>/20) are used as targets; sampler and filter values are technology-plausible assumptions (not published), and the filter is synthesized by <code>design_sspll_filter</code>. The model lands at −126.8 dBc/Hz and 0.124–0.141 ps. The same reference/VCO in a classic CPPLL at comparable PD-path current: −106.8 dBc/Hz and 0.40 ps — the paper's central claim (no N&sup2; on PD/CP noise) reproduced quantitatively as a ~19 dB in-band gap.</span>
+  <span class="zh">可信度背书。以里程碑式的 55.25 MHz &rarr; 2.21 GHz 亚采样 PLL 的发表实测为目标（带内 −126 dBc/Hz，10 kHz–100 MHz 积分 0.15 ps rms，姊妹芯片 BW = f<sub>ref</sub>/20）；采样器与滤波器取工艺合理假设值（论文未完整公开），滤波器由 <code>design_sspll_filter</code> 综合。模型落在 −126.8 dBc/Hz 与 0.124–0.141 ps。相同参考/VCO 放进同等 PD 路径电流的经典 CPPLL：−106.8 dBc/Hz、0.40 ps——论文的核心论点（PD/CP 噪声无 N&sup2; 惩罚）以约 19 dB 带内差距被定量重现。</span>
 </p>
 <figure>
   <img src="img/ex10_benchmark_gao.png" alt="Gao benchmark">
@@ -565,14 +565,14 @@ plot_pn_breakdown(ar, sim, save="pn.png")</code></pre>
       <th><span class="en">Published [fs]</span><span class="zh">发表值 [fs]</span></th>
       <th><span class="en">Linear model [fs]</span><span class="zh">线性模型 [fs]</span></th>
       <th><span class="en">Time domain [fs]</span><span class="zh">时域 [fs]</span></th></tr>
-  <tr><td><span class="en">Gao'09 SSPLL, 2.21 GHz integer-N (10 k–100 M)</span><span class="zh">Gao'09 SSPLL，2.21 GHz 整数N（10 k–100 M）</span></td><td>150</td><td>122</td><td>139</td></tr>
+  <tr><td><span class="en">Gao'09 SSPLL, 2.21 GHz integer-N (10 k–100 M)</span><span class="zh">Gao'09 SSPLL，2.21 GHz 整数N（10 k–100 M）</span></td><td>150</td><td>141</td><td>124</td></tr>
   <tr><td><span class="en">Dartizio'23 DTC-BB digital PLL, 9.25 GHz frac-N</span><span class="zh">Dartizio'23 DTC-BB 数字 PLL，9.25 GHz 小数N</span></td><td>77</td><td>59</td><td><b>76</b></td></tr>
   <tr><td><span class="en">Markuli&cacute;'16 SSPLL, 10.24 GHz integer-N</span><span class="zh">Markuli&cacute;'16 SSPLL，10.24 GHz 整数N</span></td><td>176</td><td>165</td><td>154</td></tr>
-  <tr><td><span class="en">Markuli&cacute;'16 SSPLL, 10.24 GHz fractional-N</span><span class="zh">Markuli&cacute;'16 SSPLL，10.24 GHz 小数N</span></td><td>198 (worst)</td><td>199</td><td>155</td></tr>
-  <tr><td><span class="en">Wu'19 sampling PLL, 6.25 GHz frac-N (10 k–10 M)</span><span class="zh">Wu'19 采样 PLL，6.25 GHz 小数N（10 k–10 M）</span></td><td>75</td><td>77</td><td>78</td></tr>
-  <tr><td><span class="en">Da Dalt'03 charge-pump PLL, 2.488 GHz integer-N (anchor: L(1 MHz) −115 dBc/Hz, model −115.1; 12 k–20 M)</span><span class="zh">Da Dalt'03 电荷泵 PLL，2.488 GHz 整数N（锚点：L(1 MHz) −115 dBc/Hz，模型 −115.1；12 k–20 M）</span></td><td>860 (band n/a)</td><td>258</td><td>244</td></tr>
+  <tr><td><span class="en">Markuli&cacute;'16 SSPLL, 10.24 GHz fractional-N</span><span class="zh">Markuli&cacute;'16 SSPLL，10.24 GHz 小数N</span></td><td>198 (worst)</td><td>166</td><td>155</td></tr>
+  <tr><td><span class="en">Wu'19 sampling PLL, 6.25 GHz frac-N (10 k–10 M)</span><span class="zh">Wu'19 采样 PLL，6.25 GHz 小数N（10 k–10 M）</span></td><td>75</td><td>79</td><td>82</td></tr>
+  <tr><td><span class="en">Da Dalt'03 charge-pump PLL, 2.488 GHz integer-N (anchor: L(1 MHz) −115 dBc/Hz, model −115.1; 12 k–20 M)</span><span class="zh">Da Dalt'03 电荷泵 PLL，2.488 GHz 整数N（锚点：L(1 MHz) −115 dBc/Hz，模型 −115.1；12 k–20 M）</span></td><td>860 (band n/a)</td><td>256</td><td>254</td></tr>
   <tr><td><span class="en">Helal'09 pulse-injection-locked clock multiplier, 3.2 GHz ×64 (1 k–20 M)</span><span class="zh">Helal'09 脉冲注入锁定时钟倍频器，3.2 GHz ×64（1 k–20 M）</span></td><td>130</td><td>83</td><td><b>130</b></td></tr>
-  <tr><td><span class="en">Elshazly'13 digital MDLL, 1.5 GHz ×4 (1 k–100 M)</span><span class="zh">Elshazly'13 数字 MDLL，1.5 GHz ×4（1 k–100 M）</span></td><td>400</td><td>541</td><td><b>415</b></td></tr>
+  <tr><td><span class="en">Elshazly'13 digital MDLL, 1.5 GHz ×4 (1 k–100 M)</span><span class="zh">Elshazly'13 数字 MDLL，1.5 GHz ×4（1 k–100 M）</span></td><td>400</td><td>541</td><td><b>412</b></td></tr>
 </table>
 <figure>
   <img src="img/ex14_dartizio23.png" alt="Dartizio 2023 benchmark">
@@ -584,8 +584,8 @@ plot_pn_breakdown(ar, sim, save="pn.png")</code></pre>
 <figure>
   <img src="img/ex14_wu19.png" alt="Wu 2019 benchmark">
   <figcaption>
-    <span class="en">Wu'19 class fractional sampling PLL (new <code>spll_frac</code>): reference-referred PD noise &times;N, DTC on the divided edge, background LMS gain cal — 77/78 fs over the paper's 10 kHz–10 MHz band vs 75 fs published.</span>
-    <span class="zh">Wu'19 类小数采样 PLL（新增 <code>spll_frac</code>）：参考基准 PD 噪声 &times;N、DTC 作用于分频沿、后台 LMS 增益校准——论文 10 kHz–10 MHz 积分带上 77/78 fs，发表值 75 fs。</span>
+    <span class="en">Wu'19 class fractional sampling PLL (new <code>spll_frac</code>): reference-referred PD noise &times;N, DTC on the divided edge, background LMS gain cal — 79/82 fs over the paper's 10 kHz–10 MHz band vs 75 fs published.</span>
+    <span class="zh">Wu'19 类小数采样 PLL（新增 <code>spll_frac</code>）：参考基准 PD 噪声 &times;N、DTC 作用于分频沿、后台 LMS 增益校准——论文 10 kHz–10 MHz 积分带上 79/82 fs，发表值 75 fs。</span>
   </figcaption>
 </figure>
 

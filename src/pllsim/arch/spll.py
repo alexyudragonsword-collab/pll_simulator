@@ -16,7 +16,13 @@ from typing import Any
 import numpy as np
 
 from ..blocks.dtc import dtc_code, dtc_inl_s, dtc_time
-from ..blocks.loopfilter import FilterDesign, LoopFilter, lf_drive_fine, lf_pulse
+from ..blocks.loopfilter import (
+    RESISTOR_STREAM,
+    FilterDesign,
+    LoopFilter,
+    lf_drive_fine,
+    lf_pulse,
+)
 from ..blocks.oscillator import OscConfig, Oscillator, osc_freq
 from ..blocks.sampler import (
     SamplerConfig,
@@ -36,7 +42,6 @@ from ..core.jitter import ipn_dbc, rms_jitter_fs
 from ..core.noise import (
     FlickerFloorPhase,
     NoisePath,
-    ResistorNoise,
     SampledChargeNoise,
     SampledKTC,
     output_psd,
@@ -291,13 +296,13 @@ class SPLL(PLLBase):
                                          i2=s.gm_i2(), tau=s.pulse_width,
                                          fs=c.fref),
                       h * (n / (s.amp_v * s.gm * s.pulse_width))),
-            # the filter resistor is on the same die as the sampler, so it
-            # takes the sampler's temperature rather than a default of its own
-            NoisePath(ResistorNoise(name="lf_r2", unit="V^2/Hz", r_ohm=c.filt.r2,
-                                    temp_k=s.temp_k),
-                      FreqResponse(f, self._r2_tf(f)) * vco_int * err),
             NoisePath(c.osc.leeson("vco"), err),
         ]
+        # the filter resistors are on the same die as the sampler, so they
+        # take the sampler's temperature rather than a default of their own.
+        # One description for both domains (LoopFilter.resistor_*); R3 has a
+        # path here because it has one there
+        paths[-1:-1] = lf.resistor_paths(f, s.temp_k, vco_int * err)
         if c.frac is not None:
             # DTC timing error at the sampling instant is a REFERENCE phase
             # error 2π·fref·δt -> xN to output: equivalently q = 2π·fout·δt
@@ -374,13 +379,6 @@ class SPLL(PLLBase):
                               ntfs={"gol": gol, "h": h, "err": err},
                               notes=notes + kvco_notes + tuning_notes(c.osc, v_op))
 
-    def _r2_tf(self, f):
-        d = self.cfg.filt
-        sc = 2j * np.pi * f
-        zc1 = 1.0 / (sc * d.c1)
-        zc2 = 1.0 / (sc * d.c2)
-        return zc2 / (d.r2 + zc1 + zc2)
-
     def simulate(self, n_cycles: int, *, noise: bool = True, calibration: bool = True,
                  seed: int = 0, f_start_offset: float = 0.0,
                  fll_enable: bool = True,
@@ -439,6 +437,12 @@ class SPLL(PLLBase):
             jit_div = np.zeros(n_cycles)
 
         osc_noise = osc.noise_steps(n_cycles) if noise else np.zeros(n_cycles)
+        if noise:
+            # the filter resistors, as the open-loop phase their noise
+            # integrates to: the kernel takes it with the oscillator's own
+            osc_noise = osc_noise + lf.resistor_phase(
+                n_cycles, operating_kvco(c.osc, c.fout)[1], c.sampler.temp_k,
+                np.random.default_rng([int(seed), RESISTOR_STREAM]))
         v_sup = supply_ripple_v(supply_ripple, n_cycles, tref)
         f_pull = pull_hz(c.osc, n_cycles, tref)
 

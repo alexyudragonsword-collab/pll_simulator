@@ -3,14 +3,14 @@
   "architectures": 6,
   "presets": 18,
   "examples": 22,
-  "tests": 1344,
+  "tests": 1497,
   "releases": 18,
   "benchmarks": [
     {
       "paper": "Gao'09 SSPLL 2.21G int-N (10k-100M)",
       "published [fs]": "150",
-      "linear [fs]": 138.8,
-      "time-domain [fs]": "139"
+      "linear [fs]": 140.7,
+      "time-domain [fs]": "124"
     },
     {
       "paper": "Dartizio'23 DTC-BB digital PLL 9.25G frac-N",
@@ -21,26 +21,26 @@
     {
       "paper": "Markulic'16 SSPLL 10.24G int-N",
       "published [fs]": "176",
-      "linear [fs]": 164.7,
+      "linear [fs]": 165.0,
       "time-domain [fs]": "154"
     },
     {
       "paper": "Markulic'16 SSPLL 10.24G frac-N",
       "published [fs]": "198 (worst)",
-      "linear [fs]": 165.9,
+      "linear [fs]": 166.2,
       "time-domain [fs]": "155"
     },
     {
       "paper": "Wu'19 sampling PLL 6.25G frac-N (10k-10M)",
       "published [fs]": "75",
-      "linear [fs]": 78.7,
-      "time-domain [fs]": "78"
+      "linear [fs]": 79.3,
+      "time-domain [fs]": "82"
     },
     {
       "paper": "Da Dalt'03 CPPLL 2.488G int-N (L(1M) -115 dBc/Hz)",
       "published [fs]": "860 (band n/a)",
-      "linear [fs]": 257.5,
-      "time-domain [fs]": "244"
+      "linear [fs]": 256.2,
+      "time-domain [fs]": "254"
     },
     {
       "paper": "Helal'09 PILO/ILCM 3.2G x64",
@@ -52,7 +52,7 @@
       "paper": "Elshazly'13 digital MDLL 1.5G x4",
       "published [fs]": "400",
       "linear [fs]": 541.4,
-      "time-domain [fs]": "415"
+      "time-domain [fs]": "412"
     }
   ]
 }

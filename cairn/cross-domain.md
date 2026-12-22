@@ -33,6 +33,8 @@ validation pass); supersedes the scattered per-test knowledge before it.
   loop the synthesizer will build.  ct-approx boundary fires at fref/10
   (same threshold as the long-standing note); the knee below it is pinned as
   gaps.
+  **Note (2026-12-22):** part of this is the engine, not the model -- see
+  VHOLD in "Three engine-level gaps" below.  Not re-measured here.
 - **dsm-tonal**: the model budgets DSM/DTC residual as white
   (ShapedQuantization); the truth is deterministic and tonal.  For
   near-rational fractions the tones sit at frac-related offsets outside the
@@ -528,6 +530,97 @@ now moves the linear row's resistors and a run at that corner does not.
 **Open, finding R3NOISE:** SSPLL/SPLL analyze() has `lf_r2` and no `lf_r3`
 (17.5 fs and 9.3 fs by the CPPLL's own path).  Neither fixed in PR E: the
 first changes every analog run, the second nine linear headlines.
+**Both closed 2026-12-22** -- next section.  The table above is the
+pre-fix one; its rows are re-measured there.  R3's "17.5 fs and 9.3 fs" was
+right for R3 and wrong as a forecast of the totals: evaluated exactly, R2's
+own term falls by almost what R3 adds.
+
+## Filter resistors: one description for both domains (2026-12-22)
+
+`LoopFilter` owns the source.  `resistor_inputs()` says how each resistor's
+EMF (4kTR one-sided, in series with it) enters the state equations;
+`resistor_tf()` is the exact EMF -> vctrl transfer analyze() uses on all
+three analog loops; `resistor_phase()` is the open-loop VCO phase the same
+EMFs integrate to, cumulative per cycle, which simulate() adds to the
+oscillator's (`osc_noise`).  No kernel changed.  **Convention: a continuous
+source**, two-sided intensity 2kTR in the time domain -- nothing samples it,
+so the factor-of-2 question of AGENTS.md does not arise.
+
+| stock | analyze() before -> now | `lf_r2` | `lf_r3` | simulate(), 200k, seed 1 |
+|---|---|---|---|---|
+| cppll_19p2m_4p8g | 258.30 -> 257.15 fs | 47.73 -> 42.09 | 17.80 -> 15.08 | 235.35 -> 240.33 |
+| sspll_19p2m_4p8g | 152.39 -> 152.43 | 49.68 -> 47.09 | none -> 16.16 | 134.60 -> 140.02 |
+| spll_100m_8g | 207.61 -> 207.65 | 23.68 -> 22.43 | none -> 8.61 | 196.17 -> 198.27 |
+
+The old linear paths took R2's noise at node 1 of a filter with no R3-C3
+(13 % high on the CPPLL) and R3's as if node 1 were a short.  Other analog
+presets: analyze() -1.3 .. +1.9 fs (Gao +1.9: large R3), simulate() +0.2 ..
++4.7 %.  SSPLL at 10x temperature: 152.43 -> 218.28 and 140.02 -> 185.16
+(the run was 134.60 -> 142.19).  Benchmark table re-run (ex10/ex14).
+
+What was checked, and what "agree" means here:
+
+- No loop: one-step covariance against a brute-force augmented matrix
+  exponential (1e-15), equilibrium = kT(1/C - 1/Ctot) (fluctuation-
+  dissipation: checks 2kTR and the input matrix at once), spectrum of the
+  generated phase against `resistor_tf` with every image folded (2 %).
+- Through the loop, **against the oscillator's own noise in the same
+  engine**: resistors only, run/model 1.12 / 0.74 / 1.05 (CPPLL / SSPLL /
+  SPLL); oscillator only 1.10 / 0.75 / 1.05.  Not "run == model": that fails
+  for reasons older than the fix, registered as SSREC and VHOLD below.
+- Draws: the resistors have their own generator (`[seed, RESISTOR_STREAM]`);
+  with the source silenced 22 of 22 runs are bit-identical to the tree
+  before.
+
+## Three engine-level gaps the resistor work exposed (2026-12-22, open)
+
+Found by asking why "resistors only" did not agree; all three are older
+than the fix and none is fixed.  Register: `docs/roadmap.md`.
+
+- **SSREC: the SSPLL kernel records a phase one period ahead of its own
+  noise.**  It samples, updates the frequency, then advances the *record*
+  with the new frequency and the oscillator increment already used:
+  record[n] = sampled[n] + 2 pi (f[n] - fout) Tref.  Free for sources at the
+  detector; for VCO-phase sources it removes 2 pi f_ugb/fref of them in band
+  (-2.90 dB predicted, -2.95 measured; a noise-free tone: -3.04 dB record,
+  0.00 dB for the phase rebuilt at the sampling instant).  Stock, five
+  SSPLL presets: record 0.910-0.941 of the model, rebuilt 1.004-1.010.
+  **This is most of the SSPLL's long-standing 0.89 ratio; the model is
+  right.**  Tried in a scratch copy, not applied: advancing the record on
+  the frequency the cycle ran at (two lines) gives 0.993-1.009 on the five
+  presets, worst band 0.35-0.41 dB (0.73-1.14 now).
+- **VHOLD: at fine_oversample = 1 the engines hold the end-of-cycle control
+  voltage.**  Loop gain against a VCO integrating the ripple: 0.807 CPPLL,
+  0.908 SPLL, 0.67 SSPLL, set by filter time constants vs Tref.  The CT
+  model equals the integrating gain to 2e-4, so on CPPLL/SPLL the *run* is
+  short of loop gain (+1.93 / +0.91 dB on in-band VCO noise; the hold
+  predicts +1.87 / +0.88).  The SSPLL's model holds too: its domains agree
+  and both are 0.67.  Invisible in stock comparisons (in band, ref and pump
+  dominate and their closed-loop gain is N).
+  **Bears on "CT peaking" above:** that conclusion put the CPPLL knee gaps
+  on the continuous-time model.  At the stock point, below 3.2 MHz, the CT
+  model is the one that matches an integrating VCO and the run follows the
+  hold.  The knee points themselves (x1.6, x1.9, pm45) have not been
+  re-examined.  Their pins moved toward the model with this change -- 5.26
+  -> 4.33, 6.54 -> 5.58, 3.90 -> 2.57 dB, worst band still above the
+  bandwidth with the run below the model.  Both sides moved (the model's
+  resistor terms became exact, the run gained the source); which accounts
+  for the dB was not separated.
+- **FINEDIV: fine-record jitter with noise on is several times the
+  cycle-rate record's** (oscillator only, CPPLL 81.6 -> 487.3 fs at 4x,
+  SSPLL 56.1 -> 856.6), all of it below 100 kHz and none of it ripple (0.24
+  fs with noise off).  Cause: the record integrates all M sub-samples, the
+  divider edge / sampled phase still advance on the last one.  Tried in a
+  scratch copy, not applied: advanced on the mean (three lines a kernel),
+  the CPPLL reads 73.2 fs oscillator-only and 256.4 stock at 4x -- the
+  model's 74.5 and 257.2, so the fine record would also be the way out of
+  VHOLD -- and the SSPLL 41.2 / 149.6, still carrying SSREC.  SPLL not
+  tried.  The note on that number says "ripple".
+
+Pitfall (contains: pitfall): **a single-source comparison finds what the
+stock one cannot.**  The stock presets are reference- and pump-dominated in
+band, so the sweep's 2-3 dB band never saw a 20 % loop-gain error or a
+record 3 dB low on VCO noise.  Turn sources off one at a time.
 
 ## Free-running error on the ILCM and MDLL (measured 2026-12-21, PR E)
 

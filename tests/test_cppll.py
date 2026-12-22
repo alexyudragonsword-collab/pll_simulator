@@ -24,7 +24,8 @@ def pll():
 
 def test_loop_metrics_sane(pll):
     ar = pll.analyze()
-    # measured 2026-09-10: UGB 0.948 MHz, PM 54.9 deg, 258.3 fs.  The windows
+    # measured 2026-09-10: UGB 0.948 MHz, PM 54.9 deg, 258.3 fs (257.1 since
+    # the filter resistors' paths became exact, 2026-12-22).  The windows
     # are a factor of ~2 wide on purpose: they are "the synthesized loop is
     # the loop this preset documents", not a re-derivation of it
     assert 0.5e6 < ar.loop.f_ugb < 2e6

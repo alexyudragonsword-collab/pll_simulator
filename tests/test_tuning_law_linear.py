@@ -71,12 +71,13 @@ def test_no_nonlinearity_no_note_and_the_nominal_gain(name):
 
 
 @pytest.mark.parametrize("name,stock_ratio", [
-    ("sspll_19p2m_4p8g", 0.883), ("spll_100m_8g", 0.945)])
+    ("sspll_19p2m_4p8g", 0.919), ("spll_100m_8g", 0.955)])
 def test_run_follows_the_model_as_the_stock_loop_does(name, stock_ratio):
     """simulate()/analyze() jitter at nl1 = 0.5 against the same ratio with a
-    linear law (200k cycles, seed 1: SSPLL 0.893 vs 0.883, SPLL 0.940 vs
-    0.945).  With the nominal gain in analyze() the ratios were 1.054 and --
-    for a loop that never locked -- 165."""
+    linear law (200k cycles, seed 1: SSPLL 0.924 vs 0.919, SPLL 0.951 vs
+    0.955; 0.893 vs 0.883 and 0.940 vs 0.945 before the filter resistors'
+    noise was in the run).  With the nominal gain in analyze() the ratios
+    were 1.054 and -- for a loop that never locked -- 165."""
     p = make_pll(name, {"osc.nl1": "0.5"})
     s = p.simulate(120_000, seed=1)
     assert s.lock_time_s is not None
