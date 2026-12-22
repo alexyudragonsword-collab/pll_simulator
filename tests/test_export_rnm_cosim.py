@@ -167,8 +167,11 @@ def test_a_variant_top_reproduces_its_golden_table(case, tmp_path):
 
 #: rows that run per architecture (the rest are refused by the config or
 #: structural); pinned so a row that silently stops running is seen
-ROWS_RUN = {"CPPLL": 53, "SSPLL": 48, "SPLL": 50, "ADPLL:tdc": 31,
-            "ADPLL:dtc_bbpd": 36, "ILCM": 25, "MDLL": 19}
+#: (the fields an architecture declares unused are no longer rows: 3, 1, 2
+#: and 1 fewer since 2026-12; tests/test_dial_audit_forms.py holds the
+#: export bit-identical with each of them set)
+ROWS_RUN = {"CPPLL": 53, "SSPLL": 48, "SPLL": 50, "ADPLL:tdc": 28,
+            "ADPLL:dtc_bbpd": 35, "ILCM": 23, "MDLL": 18}
 
 
 @pytest.mark.parametrize("arch", sorted(SPEC))

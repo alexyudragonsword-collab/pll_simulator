@@ -124,13 +124,6 @@ INERT_OK = {
                              "so f0 only shifts the word; no word range is "
                              "modelled",
     ("ADPLL:dtc_bbpd", "osc.f0"): "same recentring as the TDC path",
-    ("ILCM", "osc.gain"): "never read: the ILCM evaluates no tuning law (its "
-                          "config refuses nl1, nl2, pushing and the range for "
-                          "that reason) but gain is a required OscConfig "
-                          "field.  Hidden behind this gate's NaN hole until "
-                          "2026-12; docs/roadmap.md finding INERT",
-    ("ADPLL:tdc", "bb_jitter_rms_s"): "dtc_bbpd-only field on a TDC preset",
-    ("ADPLL:tdc", "bb_meta_window_s"): "dtc_bbpd-only field on a TDC preset",
 }
 
 

@@ -92,6 +92,14 @@ class MDLLConfig:
             raise ValueError("MDLL requires integer fout/fref")
         return int(round(n))
 
+    def unused_fields(self) -> dict[str, str]:
+        """Form paths this architecture can never use, and why (see
+        ILCMConfig.unused_fields)."""
+        bank = ("the MDLL models no coarse-band search: the ring is tuned by "
+                "the digital word alone, one band is the only bank it "
+                "accepts, so no band step can act")
+        return {"osc.n_bands": bank, "osc.band_step_hz": bank}
+
     def word_for(self, e_free: float) -> float:
         """Tuning word [LSB] that cancels a free-running error ``e_free``."""
         return -e_free / self.osc.gain

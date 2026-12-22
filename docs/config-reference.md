@@ -4,8 +4,9 @@
 `guiutil.FIELD_INFO`, not this file.  `tests/test_docs_consistency.py`
 fails when the two disagree.
 
-Every field below is editable from both GUIs (the forms are built from
-the same table) and settable in code:
+Every field in the tables below is editable from all three front ends
+(the forms are built from the same list), saved in a config file, and
+settable in code:
 
 ```python
 from pllsim import presets
@@ -19,6 +20,14 @@ Values shown are that preset's, as a sense of scale — not defaults.
 `_unset_` means the field is `None`, which is a legal value the GUIs
 show as an empty box (an unlimited control-voltage range, a noise
 figure to be derived rather than declared).
+
+Each architecture ends with **Not on the form**: the fields its config
+has that no form, config file or `--set` can reach, and why — either the
+engine never reads the field (the dataclasses are shared between
+architectures; a box that does nothing is not shown, and an explicit
+`--set` of one is refused with the reason), or it is an object that only
+code can build.  A config file written before a field was hidden still
+loads.
 
 ## CPPLL
 
@@ -112,6 +121,14 @@ charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 53 f
 | `frac.dtc_cal.gear_shift_n` | cyc | `100000` | gear-shift cycle / 换挡时刻 |
 | `frac.dtc_cal.mu_final` | — | `5e-07` | post-gear-shift mu / 换挡后步长 |
 
+### Not on the form
+
+| field | why |
+|---|---|
+| `frac.frac` | derived: re-computed from fout/fref after every edit, so the divider always locks at fout |
+| `frac.dtc_lut_cal` | the DTC INL calibrator, an object: on a CPPLL, set in code -- cfg.frac.dtc_lut_cal = calibration.lms.LUTCal(k, lo, hi, mu); every other architecture refuses one |
+| `lock_detect` | an object, set in code: cfg.lock_detect = blocks.lockdetect.LockDetectConfig(window_s, count=64, down_weight=4); simulate() then returns extra['lock_detect'] and extra['lock_detect_time_s'] (CPPLL only) |
+
 ## SSPLL
 
 sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 49 fields.
@@ -199,6 +216,13 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 49 fields.
 | `frac.dtc_cal.mu` | — | `5e-06` | LMS mu / LMS 步长 |
 | `frac.dtc_cal.gear_shift_n` | cyc | `60000` | gear-shift cycle / 换挡时刻 |
 | `frac.dtc_cal.mu_final` | — | `5e-07` | post-gear-shift mu / 换挡后步长 |
+
+### Not on the form
+
+| field | why |
+|---|---|
+| `frac.frac` | derived: re-computed from fout/fref after every edit, so the divider always locks at fout |
+| `frac.dtc_lut_cal` | the DTC INL calibrator, an object: on a CPPLL, set in code -- cfg.frac.dtc_lut_cal = calibration.lms.LUTCal(k, lo, hi, mu); every other architecture refuses one |
 
 ## SPLL
 
@@ -290,9 +314,16 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 51 fields.
 | `frac.dtc_cal.gear_shift_n` | cyc | `60000` | gear-shift cycle / 换挡时刻 |
 | `frac.dtc_cal.mu_final` | — | `5e-07` | post-gear-shift mu / 换挡后步长 |
 
+### Not on the form
+
+| field | why |
+|---|---|
+| `frac.frac` | derived: re-computed from fout/fref after every edit, so the divider always locks at fout |
+| `frac.dtc_lut_cal` | the DTC INL calibrator, an object: on a CPPLL, set in code -- cfg.frac.dtc_lut_cal = calibration.lms.LUTCal(k, lo, hi, mu); every other architecture refuses one |
+
 ## ADPLL (TDC)
 
-all-digital PLL, counter + TDC — `presets.adpll_100m_10g()`, 37 fields.
+all-digital PLL, counter + TDC — `presets.adpll_100m_10g()`, 33 fields.
 
 ### Top level
 
@@ -305,8 +336,6 @@ all-digital PLL, counter + TDC — `presets.adpll_100m_10g()`, 37 fields.
 | `ref_pn_dbchz` | dBc/Hz | `-158` | reference PN floor / 参考噪声底 |
 | `ref_pn_fc` | Hz | `20000` | reference flicker corner / 参考闪烁拐角 |
 | `kdco_est_error` | — | `0` | KDCO estimate error / KDCO 估计误差 |
-| `bb_jitter_rms_s` | s | `1e-13` | BBPD input jitter / BBPD 输入抖动 |
-| `bb_meta_window_s` | s | `0` | BBPD metastability window / BBPD 亚稳态窗口 |
 | `div_pn_dbchz` | dBc/Hz | `_unset_` | divider PN floor / 分频器噪声底 |
 | `div_pn_fc` | Hz | `_unset_` | divider flicker corner / 分频器闪烁拐角 |
 | `int_band` | Hz,Hz | `(1000, 1e+08)` | integration band / 积分带 |
@@ -324,8 +353,6 @@ all-digital PLL, counter + TDC — `presets.adpll_100m_10g()`, 37 fields.
 | `osc.nl1` | 1/V | `0` | Kvco 1st-order nonlinearity / Kvco 一阶非线性 |
 | `osc.nl2` | 1/V^2 | `0` | Kvco 2nd-order nonlinearity / Kvco 二阶非线性 |
 | `osc.pushing_hz_v` | Hz/V | `0` | supply pushing / 电源推频 |
-| `osc.band_step_hz` | Hz | `0` | band step / 频段间距 |
-| `osc.n_bands` | — | `1` | coarse bands / 粗调频段数 |
 | `osc.v_min` | V | `_unset_` | control-voltage min (blank = none) / 控制电压下限（空=不限） |
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
@@ -351,9 +378,19 @@ all-digital PLL, counter + TDC — `presets.adpll_100m_10g()`, 37 fields.
 | `tdc.dither_lsb` | LSB | `0` | subtractive dither width (0 = off) / 扣除式 dither 宽度（0=关） |
 | `tdc.dither_gain_error` | — | `0` | dither DTC gain error / dither DTC 增益误差 |
 
+### Not on the form
+
+| field | why |
+|---|---|
+| `osc.band_step_hz` | unused here: the ADPLL engine has no coarse-band search: the DCO word is the only tuning control, one band is the only bank it accepts, so no band step can act |
+| `osc.n_bands` | unused here: the ADPLL engine has no coarse-band search: the DCO word is the only tuning control, one band is the only bank it accepts, so no band step can act |
+| `frac` | a whole sub-config, absent (None) on an integer-N preset: a form edits fields and cannot build one -- start from a fractional preset |
+| `bb_jitter_rms_s` | unused here: the counter/TDC loop has no bang-bang detector: this field describes the dtc_bbpd mode's BBPD |
+| `bb_meta_window_s` | unused here: the counter/TDC loop has no bang-bang detector: this field describes the dtc_bbpd mode's BBPD |
+
 ## ADPLL (BBPD)
 
-all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10g()`, 41 fields.
+all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10g()`, 39 fields.
 
 ### Top level
 
@@ -385,8 +422,6 @@ all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10g()`, 41 fields.
 | `osc.nl1` | 1/V | `0` | Kvco 1st-order nonlinearity / Kvco 一阶非线性 |
 | `osc.nl2` | 1/V^2 | `0` | Kvco 2nd-order nonlinearity / Kvco 二阶非线性 |
 | `osc.pushing_hz_v` | Hz/V | `0` | supply pushing / 电源推频 |
-| `osc.band_step_hz` | Hz | `0` | band step / 频段间距 |
-| `osc.n_bands` | — | `1` | coarse bands / 粗调频段数 |
 | `osc.v_min` | V | `_unset_` | control-voltage min (blank = none) / 控制电压下限（空=不限） |
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
@@ -426,9 +461,19 @@ all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10g()`, 41 fields.
 | `frac.dtc_cal.gear_shift_n` | cyc | `100000` | gear-shift cycle / 换挡时刻 |
 | `frac.dtc_cal.mu_final` | — | `1e-06` | post-gear-shift mu / 换挡后步长 |
 
+### Not on the form
+
+| field | why |
+|---|---|
+| `osc.band_step_hz` | unused here: the ADPLL engine has no coarse-band search: the DCO word is the only tuning control, one band is the only bank it accepts, so no band step can act |
+| `osc.n_bands` | unused here: the ADPLL engine has no coarse-band search: the DCO word is the only tuning control, one band is the only bank it accepts, so no band step can act |
+| `tdc` | a whole sub-config, absent (None) in dtc_bbpd mode, which has no TDC -- start from a TDC preset |
+| `frac.frac` | derived: re-computed from fout/fref after every edit, so the divider always locks at fout |
+| `frac.dtc_lut_cal` | the DTC INL calibrator, an object: on a CPPLL, set in code -- cfg.frac.dtc_lut_cal = calibration.lms.LUTCal(k, lo, hi, mu); every other architecture refuses one |
+
 ## ILCM
 
-injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 30 fields.
+injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 27 fields.
 
 ### Top level
 
@@ -455,7 +500,6 @@ injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 30 fie
 | field | unit | value | meaning |
 |---|---|---|---|
 | `osc.f0` | Hz | `1.2e+10` | free-running frequency / 自由振荡频率 |
-| `osc.gain` | Hz/V | Hz/LSB | `1` | tuning gain / 调谐增益 |
 | `osc.pn_dbchz` | dBc/Hz | `-105` | PN at spot offset / 相噪@偏移 |
 | `osc.pn_foffset` | Hz | `1e+06` | PN spot offset / 相噪偏移点 |
 | `osc.pn_f1f3` | Hz | `500000` | 1/f^3 corner / 1/f^3 拐角 |
@@ -463,16 +507,22 @@ injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 30 fie
 | `osc.nl1` | 1/V | `0` | Kvco 1st-order nonlinearity / Kvco 一阶非线性 |
 | `osc.nl2` | 1/V^2 | `0` | Kvco 2nd-order nonlinearity / Kvco 二阶非线性 |
 | `osc.pushing_hz_v` | Hz/V | `0` | supply pushing / 电源推频 |
-| `osc.band_step_hz` | Hz | `0` | band step / 频段间距 |
-| `osc.n_bands` | — | `1` | coarse bands / 粗调频段数 |
 | `osc.v_min` | V | `_unset_` | control-voltage min (blank = none) / 控制电压下限（空=不限） |
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
 | `osc.pull_offset_hz` | Hz | `0` | aggressor offset / 干扰源频偏 |
 
+### Not on the form
+
+| field | why |
+|---|---|
+| `osc.gain` | unused here: the ILCM evaluates no tuning law: its FTL corrects the free-running frequency directly in Hz (ftl_f_lsb), so a tuning gain has nothing to scale |
+| `osc.band_step_hz` | unused here: the ILCM models no coarse-band search: one band is the only bank it accepts, so no band step can act |
+| `osc.n_bands` | unused here: the ILCM models no coarse-band search: one band is the only bank it accepts, so no band step can act |
+
 ## MDLL
 
-multiplying DLL — `presets.mdll_150m_2p4g()`, 22 fields.
+multiplying DLL — `presets.mdll_150m_2p4g()`, 20 fields.
 
 ### Top level
 
@@ -499,9 +549,14 @@ multiplying DLL — `presets.mdll_150m_2p4g()`, 22 fields.
 | `osc.nl1` | 1/V | `0` | Kvco 1st-order nonlinearity / Kvco 一阶非线性 |
 | `osc.nl2` | 1/V^2 | `0` | Kvco 2nd-order nonlinearity / Kvco 二阶非线性 |
 | `osc.pushing_hz_v` | Hz/V | `0` | supply pushing / 电源推频 |
-| `osc.band_step_hz` | Hz | `0` | band step / 频段间距 |
-| `osc.n_bands` | — | `1` | coarse bands / 粗调频段数 |
 | `osc.v_min` | V | `_unset_` | control-voltage min (blank = none) / 控制电压下限（空=不限） |
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
 | `osc.pull_offset_hz` | Hz | `0` | aggressor offset / 干扰源频偏 |
+
+### Not on the form
+
+| field | why |
+|---|---|
+| `osc.band_step_hz` | unused here: the MDLL models no coarse-band search: the ring is tuned by the digital word alone, one band is the only bank it accepts, so no band step can act |
+| `osc.n_bands` | unused here: the MDLL models no coarse-band search: the ring is tuned by the digital word alone, one band is the only bank it accepts, so no band step can act |

@@ -23,7 +23,8 @@ every field:
   so two of six architectures had never been examined.
 
 Runs on the seven reference presets of docs/config-reference.md (the
-inventory), 282 fields.  Measured, 4 workers: 22 s with compiled kernels,
+inventory): 272 form fields, and the 11 their architectures declare unused
+and no form shows.  Measured, 4 workers: 22 s with compiled kernels,
 39 s interpreted (PLLSIM_JIT=0, which is how CI's sweep job runs it).
 """
 from __future__ import annotations
@@ -38,7 +39,14 @@ import numpy as np
 import pytest
 
 from pllsim import presets
-from pllsim.guiutil import config_from_dict, config_to_dict, enumerate_fields
+from pllsim.guiutil import (
+    apply_overrides,
+    config_from_dict,
+    config_to_dict,
+    enumerate_fields,
+    off_form_fields,
+    unused_fields,
+)
 from tests import field_dial as fd
 from tests.field_dial_spec import (
     CORNER_AXES,
@@ -53,6 +61,7 @@ from tests.field_dial_spec import (
     REFUSAL_CLAIMS,
     RUN_OPTIONS,
     SPEC,
+    UNUSED,
     VENDORED_BY,
     WHY,
     rows,
@@ -71,7 +80,7 @@ def _fail(problems: list[str]) -> None:
 
 
 # ------------------------------------------------------------ the main audit
-# One test per architecture, not per field: 282 parametrized cases would put
+# One test per architecture, not per field: 272 parametrized cases would put
 # the suite's collected count outside the band README.md and the report deck
 # state it in (tests/test_docs_consistency.py), and this audit changes no
 # shipped number.  Every failing row of the architecture is listed at once.
@@ -165,9 +174,28 @@ def _reference_doc_fields() -> dict[str, list[str]]:
         if m:
             cur = m.group(1)
             out[cur] = []
+        if line.startswith("### Not on the form"):
+            cur = None                      # that table is _off_form_doc's
         m = re.match(r"\| `([\w.]+)` \|", line)
         if m and cur:
             out[cur].append(m.group(1))
+    return out
+
+
+def _off_form_doc() -> dict[str, dict[str, str]]:
+    """section preset -> {path: why}, from the page's "Not on the form"."""
+    out: dict[str, dict[str, str]] = {}
+    cur, inside = None, False
+    for line in (ROOT / "docs" / "config-reference.md").read_text().splitlines():
+        m = re.search(r"`presets\.(\w+)\(\)`", line)
+        if m:
+            cur, inside = m.group(1), False
+            out[cur] = {}
+        elif line.startswith("### "):
+            inside = line.startswith("### Not on the form")
+        m = re.match(r"\| `([\w.]+)` \| (.+) \|$", line)
+        if m and cur and inside:
+            out[cur][m.group(1)] = m.group(2)
     return out
 
 
@@ -205,24 +233,94 @@ def _raw_fields(cfg, prefix=""):
 
 
 def test_fields_no_form_can_reach():
-    """Config-tree fields that are neither a form field nor a populated
-    sub-config (finding INV for the two that are real knobs)."""
+    """Every config-tree field that is neither a form field nor a populated
+    sub-config is accounted for: declared unused by its architecture, or one
+    of the five in NOT_IN_FORMS.  guiutil.off_form_fields gives each a
+    reason (it raises on one without), and the reference page prints them.
+
+    Until 2026-12 this was finding INV: lock_detect and frac.dtc_lut_cal
+    were documented nowhere, and the page's generator carried a lock_detect
+    heading that could not render."""
     seen = set()
     for name in presets.ALL_PRESETS:
         cfg = fd.build(name).cfg
         forms = {s.path for s in enumerate_fields(cfg)}
+        mine = set()
         for path, v in _raw_fields(cfg):
             container = dataclasses.is_dataclass(v) or hasattr(v, "step")
             if path not in forms and not container and not any(
                     p.startswith(path + ".") for p in forms):
-                seen.add(path)
+                mine.add(path)
+        off = off_form_fields(cfg)
+        assert mine == set(off), f"{name}: {sorted(mine ^ set(off))}"
+        assert all(len(why) > 20 for why in off.values()), name
+        unused = set(UNUSED[fd.label(fd.build(name))])
+        assert unused <= mine, f"{name}: {sorted(unused - mine)}"
+        seen |= mine - unused
     assert seen == set(NOT_IN_FORMS), (
         f"unreachable fields changed: new {sorted(seen - set(NOT_IN_FORMS))}, "
         f"gone {sorted(set(NOT_IN_FORMS) - seen)}")
-    # the reference generator names a lock_detect group that never renders
+    # the page says it, per architecture, in the words the code holds
+    doc = _off_form_doc()
+    for _arch, (preset, _ds) in SPEC.items():
+        assert doc[preset] == off_form_fields(fd.build(preset).cfg), preset
+    assert "lock_detect" in doc["cppll_frac_38p4m_6g"]
     gen = (ROOT / "docs" / "gen_config_reference.py").read_text()
-    assert '"lock_detect"' in gen
-    assert "lock_detect" not in (ROOT / "docs" / "config-reference.md").read_text()
+    assert '"lock_detect":' not in gen         # the heading that never rendered
+
+
+def test_a_field_with_no_reason_cannot_hide():
+    """off_form_fields refuses a config field that no form shows and that
+    nothing explains -- which is how lock_detect sat undocumented."""
+    from pllsim import guiutil
+    cfg = fd.build("cppll_19p2m_4p8g").cfg
+    saved = guiutil._OFF_FORM.pop("lock_detect")
+    try:
+        with pytest.raises(KeyError, match="lock_detect is in no form"):
+            off_form_fields(cfg)
+    finally:
+        guiutil._OFF_FORM["lock_detect"] = saved
+    assert "lock_detect" in off_form_fields(cfg)
+
+
+@pytest.mark.parametrize("arch", ARCHS)
+def test_unused_fields_are_read_by_nothing(arch):
+    """What an architecture declares unused, dialled past the form the way
+    an old config file sets it: both domains bit-identical, or the config's
+    own refusal.  And the declaration is the code's, not this file's."""
+    preset, ds = SPEC[arch]
+    want = UNUSED[arch]
+    cfg = fd.build(preset).cfg
+    assert set(unused_fields(cfg)) == set(want), arch
+    assert not set(want) & {d.path for d in ds}
+    full = {s.path: s for s in enumerate_fields(cfg, unused=True)}
+    assert set(want) <= set(full) and not set(want) & {
+        s.path for s in enumerate_fields(cfg)}
+    problems = []
+    for path, refusal in want.items():
+        value = fd.step(full[path], fd.build(preset))
+        assert value is not None, path
+
+        def dial(path=path, value=value):
+            pll = fd.build(preset)
+            apply_overrides(pll.cfg, {path: value}, from_file=True)
+            return pll
+        if refusal:
+            with pytest.raises(ValueError, match=re.escape(refusal)):
+                dial()
+            continue
+        a0, s0 = fd.baseline(preset)
+        a1 = fd.analyze_parts(dial().analyze())
+        s1 = fd.simulate_parts(fd.run_simulate(dial()))
+        x = fd.changed_at_all(a0, a1) + fd.changed_at_all(s0, s1)
+        if x:
+            problems.append(f"{arch} {path} -> {value}: declared unused, but "
+                            f"{x} changed -- give it a row and drop it from "
+                            "the config's unused_fields()")
+        # and typed by hand it is refused, with the config's reason
+        with pytest.raises(ValueError, match=re.escape(f"{path} is not used by")):
+            fd.build(preset, {path: value})
+    _fail(problems)
 
 
 def test_the_lock_detector_no_form_can_reach_does_work():
@@ -455,7 +553,7 @@ def test_every_corner_axis_is_declared():
 def test_corner_axis():
     """Each corner axis on each architecture's report row: it moves where it
     is declared to, and is identical where it is declared not to (finding
-    INERT is the 'not' row that should).  The row is everything the report
+    INERT was the 'not' row that should).  The row is everything the report
     returns, the corner's own statements included -- for the supply those
     are all that moves, and they are the point."""
     problems = []
@@ -583,7 +681,6 @@ def test_the_register_is_consistent():
         used |= set(rest.values()) & FINDING_IDS
     for opts in RUN_OPTIONS.values():
         used |= {v[1] for v in opts.values() if v[0] == "same"} & FINDING_IDS
-    used |= set(NOT_IN_FORMS.values()) & FINDING_IDS
     here = Path(__file__).read_text()
     for f in FINDINGS:
         names = re.findall(r"test_\w+", f.pinned_by)
@@ -600,10 +697,10 @@ def test_the_register_is_consistent():
 def test_summary_counts():
     """The numbers the roadmap and the PR quote."""
     s = summary()
-    assert s == {"fields": 283, "passes": 182, "conditional": 44, "single-domain": 29,
-                 "refused": 19, "finding": 7, "skipped": 2}
-    assert s["fields"] == sum(v for k, v in s.items() if k != "fields")
-    assert len(FINDINGS) == 4
+    assert s == {"fields": 272, "passes": 182, "conditional": 44, "single-domain": 29,
+                 "refused": 15, "finding": 0, "skipped": 2, "unused": 11}
+    assert s["fields"] == sum(v for k, v in s.items() if k not in ("fields", "unused"))
+    assert len(FINDINGS) == 3
 
 
 if __name__ == "__main__":      # python -m tests.test_field_dial

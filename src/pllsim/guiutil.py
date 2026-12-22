@@ -198,8 +198,101 @@ def _kind_from_annotation(ann) -> str | None:
     return kinds.pop() if len(kinds) == 1 else None
 
 
-def enumerate_fields(cfg, prefix: str = "") -> list[FieldSpec]:
-    """Flatten a config dataclass tree into editable field specs."""
+def unused_fields(cfg) -> dict[str, str]:
+    """{form path: reason} for the fields this configuration's engine can
+    never use -- what its config class declares in ``unused_fields()``.
+
+    An oscillator gain on a loop that evaluates no tuning law, a bang-bang
+    detector's jitter on a TDC loop: the dataclasses are shared between
+    architectures, so the fields exist, and one notch on any of them left
+    analyze(), simulate() and the export bit-identical (dial audit, INERT).
+    A box that reads correctly and does nothing is this project's oldest
+    defect, so the forms do not show them.
+    """
+    declared = getattr(cfg, "unused_fields", None)
+    return dict(declared()) if declared is not None else {}
+
+
+def enumerate_fields(cfg, prefix: str = "", *,
+                     unused: bool = False) -> list[FieldSpec]:
+    """Flatten a config dataclass tree into editable field specs.
+
+    Fields the engine can never use (``unused_fields``) are left out: this
+    list is the three forms, the config file and the reference page.
+    ``unused=True`` keeps them, for the two callers that must still
+    recognise one -- a config file written before they were hidden, and the
+    refusal of an explicit edit.
+    """
+    out = _enumerate(cfg, prefix)
+    if unused or prefix:
+        return out
+    skip = unused_fields(cfg)
+    return [s for s in out if s.path not in skip]
+
+
+#: Config fields a form cannot set, other than the ones an architecture
+#: declares unused -- by path, with what to do instead.  off_form_fields()
+#: refuses a field that is in neither, so a new one cannot be added to a
+#: config and be reachable from nowhere without this table saying so.
+_OFF_FORM = {
+    "frac.frac": "derived: re-computed from fout/fref after every edit, so "
+                 "the divider always locks at fout",
+    "frac": "a whole sub-config, absent (None) on an integer-N preset: a "
+            "form edits fields and cannot build one -- start from a "
+            "fractional preset",
+    "tdc": "a whole sub-config, absent (None) in dtc_bbpd mode, which has no "
+           "TDC -- start from a TDC preset",
+    "lock_detect": "an object, set in code: cfg.lock_detect = "
+                   "blocks.lockdetect.LockDetectConfig(window_s, count=64, "
+                   "down_weight=4); simulate() then returns "
+                   "extra['lock_detect'] and extra['lock_detect_time_s'] "
+                   "(CPPLL only)",
+    "frac.dtc_lut_cal": "the DTC INL calibrator, an object: on a CPPLL, set "
+                        "in code -- cfg.frac.dtc_lut_cal = "
+                        "calibration.lms.LUTCal(k, lo, hi, mu); every other "
+                        "architecture refuses one",
+}
+
+
+def off_form_fields(cfg) -> dict[str, str]:
+    """{path: reason} for every field of this config tree that no form,
+    config file or ``--set`` can reach: the ones the architecture declares
+    unused, and the ones in ``_OFF_FORM``.
+
+    The reference page is generated from enumerate_fields, so before this a
+    field outside it was documented nowhere -- and the page's generator
+    carried a ``lock_detect`` heading that could never render (dial audit,
+    INV).  A field found here with no recorded reason raises: the page and
+    the code may not disagree silently again.
+    """
+    forms = {s.path for s in enumerate_fields(cfg)}
+    unused = unused_fields(cfg)
+    out: dict[str, str] = {}
+
+    def walk(c, prefix):
+        for f in dataclasses.fields(c):
+            v = getattr(c, f.name)
+            path = f"{prefix}{f.name}"
+            sub = dataclasses.is_dataclass(v) and not isinstance(v, type)
+            if sub:
+                walk(v, f"{path}.")
+            if path in forms or sub or _is_calibrator(v) or \
+                    any(q.startswith(path + ".") for q in forms):
+                continue
+            if path in unused:
+                out[path] = "unused here: " + unused[path]
+            elif path in _OFF_FORM:
+                out[path] = _OFF_FORM[path]
+            else:
+                raise KeyError(
+                    f"{type(cfg).__name__} field {path} is in no form and "
+                    "has no reason in guiutil._OFF_FORM or the config's "
+                    "unused_fields()")
+    walk(cfg, "")
+    return out
+
+
+def _enumerate(cfg, prefix: str = "") -> list[FieldSpec]:
     out: list[FieldSpec] = []
     for f in dataclasses.fields(cfg):
         if f.name in _SKIP:
@@ -217,7 +310,7 @@ def enumerate_fields(cfg, prefix: str = "") -> list[FieldSpec]:
                                  optional=True))
             continue
         if dataclasses.is_dataclass(v):
-            out += enumerate_fields(v, prefix=f"{path}.")
+            out += _enumerate(v, prefix=f"{path}.")
             continue
         if _is_calibrator(v):
             for p in ("mu", "gear_shift_n", "mu_final"):
@@ -315,12 +408,25 @@ def parse_value(text: str, kind: str):
     return text
 
 
-def apply_overrides(cfg, overrides: dict[str, str]):
-    """Apply {dot.path: string} overrides in place; calibrators rebuilt."""
-    specs = {s.path: s for s in enumerate_fields(cfg)}
+def apply_overrides(cfg, overrides: dict[str, str], *,
+                    from_file: bool = False):
+    """Apply {dot.path: string} overrides in place; calibrators rebuilt.
+
+    An edit to a field this configuration's engine never reads
+    (``unused_fields``) is refused with the reason: typed by hand it is a
+    request that cannot act.  ``from_file=True`` is the config-file loader:
+    a file is a dump of a whole form, and one written before those fields
+    were hidden carries them without anyone having asked for anything, so
+    there they are applied as they always were.
+    """
+    specs = {s.path: s for s in enumerate_fields(cfg, unused=True)}
+    skip = {} if from_file else unused_fields(cfg)
     for path, text in overrides.items():
         if path not in specs:
             raise KeyError(f"unknown field {path}")
+        if path in skip:
+            raise ValueError(f"{path} is not used by this "
+                             f"{type(cfg).__name__}: {skip[path]}")
         val = parse_value(text, specs[path].kind)
         if val is None and not specs[path].optional:
             raise ValueError(f"{path} cannot be blank")
@@ -561,14 +667,19 @@ def config_from_dict(d: dict):
     if "arch" in d and d["arch"] != arch_kind(pll):
         raise ValueError(f"config says arch {d['arch']!r} but preset {preset!r} "
                          f"is {arch_kind(pll)!r}")
-    known = {s.path for s in enumerate_fields(pll.cfg)}
+    # unused=True: a file written before the forms hid the fields this
+    # architecture never reads still carries them (every ILCM file has an
+    # osc.gain).  They load as they always did -- into the config, where
+    # nothing reads them -- and the next save leaves them out.
+    known = {s.path for s in enumerate_fields(pll.cfg, unused=True)}
     fields = d.get("fields") or {}
     unknown = sorted(set(fields) - known)
     if unknown:
         raise ValueError(f"config carries fields {unknown} that preset "
                          f"{preset!r} has no form field for (written by "
                          f"pllsim {d.get('pllsim')!r}, this is {_version()})")
-    apply_overrides(pll.cfg, {k: _as_text(v) for k, v in fields.items()})
+    apply_overrides(pll.cfg, {k: _as_text(v) for k, v in fields.items()},
+                    from_file=True)
     return pll, preset
 
 

@@ -283,8 +283,12 @@ def test_cli_corner_report_carries_the_notes(capsys):
     rows = {r["corner"]: r for r in json.loads(capsys.readouterr().out)["rows"]}
     assert rows["TT_27C"]["corner_notes"] == []
     ss = rows["SS_125C_0.9V"]["corner_notes"]
-    assert len(ss) == 2 and ss[0].startswith("vdd 0.9 x 1 V nominal")
-    assert "free-running error -360 MHz" in ss[1]
+    # the kvco statement came with the form-hiding change
+    # (tests/test_dial_audit_forms.py): the axis scales an osc.gain no
+    # equation of the ILCM contains
+    assert len(ss) == 3 and ss[0].startswith("kvco x0.75: scales osc.gain")
+    assert ss[1].startswith("vdd 0.9 x 1 V nominal")
+    assert "free-running error -360 MHz" in ss[2]
     assert main(["corners", ILCM]) == 0
     assert "SS_125C_0.9V: vdd 0.9" in capsys.readouterr().out
 

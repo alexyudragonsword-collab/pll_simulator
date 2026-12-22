@@ -194,24 +194,29 @@ def main() -> int:
     L += [
         "## Dial audit — what one notch on every field found",
         "",
-        "Every configuration field of the seven reference presets is dialled",
-        "one notch and has to move the output it declares "
-        "(`tests/field_dial_spec.py`,",
-        "checked by `tests/test_field_dial.py` in the sweep job).  An audit, not",
-        "a repair: nothing below is fixed, each entry is the evidence and the",
-        "impact, and the check named in it fails the day the behaviour changes.",
+        "Every form field of the seven reference presets is dialled one notch",
+        "and has to move the output it declares (`tests/field_dial_spec.py`,",
+        "checked by `tests/test_field_dial.py` in the sweep job).  The entries",
+        "below are what is still open: each is the evidence and the impact, and",
+        "the check named in it fails the day the behaviour changes.",
         "",
-        "| fields | read in both domains | conditional | one domain by design "
-        "| refused by the config | findings | no notch |",
-        "|---|---|---|---|---|---|---|",
+        "| form fields | read in both domains | conditional | one domain by design "
+        "| refused by the config | findings | no notch | declared unused |",
+        "|---|---|---|---|---|---|---|---|",
         f"| {n['fields']} | {n['passes']} | {n['conditional']} | {n['single-domain']} "
-        f"| {n['refused']} | {n['finding']} | {n['skipped']} |",
+        f"| {n['refused']} | {n['finding']} | {n['skipped']} | {n['unused']} |",
         "",
         "*Conditional* fields act only with a partner field or a run option;",
         "without it the same notch is checked to change nothing, bit for bit.",
-        f"The {n['finding']} finding rows fall under the first {len(in_rows)} entries below;",
-        "the rest come from the other inventories the audit dialled (simulate()",
-        "options, corner axes, the preset table, config files).",
+        "*Declared unused* fields are on no form: their architecture's config",
+        "says it can never use them (`unused_fields()`), and they are dialled",
+        "past the form to hold that -- both domains bit-identical, or the",
+        "config's refusal (`docs/config-reference.md`, \"Not on the form\").",
+        (f"The {n['finding']} finding rows fall under the first {len(in_rows)} "
+         "entries below; the rest come" if in_rows else
+         "No form field is a finding any more; the entries below come"),
+        "from the other inventories the audit dialled (simulate() options,",
+        "corner axes, the preset table, config files).",
         "",
         "*Vendored* says which downstream repositories carry a copy of the",
         "affected file, read from their trees on 2026-12-05.  Nothing was",

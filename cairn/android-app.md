@@ -374,6 +374,15 @@ storage permission the app does not ask for (zero permissions is a
 standing rule); the text box needs neither, and a config is a few hundred
 bytes.  The harness round-trips one through the box (`_workbench`).
 
+**Parity, identical (2026-12-22):** a field the architecture declares
+unused (`Config.unused_fields()`: ILCM `osc.gain`, the TDC loop's BBPD
+fields, the band bank on ADPLL / ILCM / MDLL) has no box on any of the
+three forms -- they share `guiutil.enumerate_fields`, and each was opened
+to check (web and Qt: 27 / 33 / 39 / 20 boxes for the four affected
+presets, the phone the same).  A config file from before still loads
+everywhere.  The harness reads the boxes off the page and pastes a 0.9.6
+ILCM file into the box (`_hidden_fields`); on the old code it fails.
+
 ### Correction to the earlier "not portable" judgment
 
 The first assessment (2026-08-22, earlier the same day) said Fit needs

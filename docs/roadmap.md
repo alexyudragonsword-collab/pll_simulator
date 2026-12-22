@@ -71,35 +71,29 @@ means this register no longer describes the tool.
 
 ## Dial audit — what one notch on every field found
 
-Every configuration field of the seven reference presets is dialled
-one notch and has to move the output it declares (`tests/field_dial_spec.py`,
-checked by `tests/test_field_dial.py` in the sweep job).  An audit, not
-a repair: nothing below is fixed, each entry is the evidence and the
-impact, and the check named in it fails the day the behaviour changes.
+Every form field of the seven reference presets is dialled one notch
+and has to move the output it declares (`tests/field_dial_spec.py`,
+checked by `tests/test_field_dial.py` in the sweep job).  The entries
+below are what is still open: each is the evidence and the impact, and
+the check named in it fails the day the behaviour changes.
 
-| fields | read in both domains | conditional | one domain by design | refused by the config | findings | no notch |
-|---|---|---|---|---|---|---|
-| 283 | 182 | 44 | 29 | 19 | 7 | 2 |
+| form fields | read in both domains | conditional | one domain by design | refused by the config | findings | no notch | declared unused |
+|---|---|---|---|---|---|---|---|
+| 272 | 182 | 44 | 29 | 15 | 0 | 2 | 11 |
 
 *Conditional* fields act only with a partner field or a run option;
 without it the same notch is checked to change nothing, bit for bit.
-The 7 finding rows fall under the first 1 entries below;
-the rest come from the other inventories the audit dialled (simulate()
-options, corner axes, the preset table, config files).
+*Declared unused* fields are on no form: their architecture's config
+says it can never use them (`unused_fields()`), and they are dialled
+past the form to hold that -- both domains bit-identical, or the
+config's refusal (`docs/config-reference.md`, "Not on the form").
+No form field is a finding any more; the entries below come
+from the other inventories the audit dialled (simulate() options,
+corner axes, the preset table, config files).
 
 *Vendored* says which downstream repositories carry a copy of the
 affected file, read from their trees on 2026-12-05.  Nothing was
 raised or changed downstream.
-
-### `INERT` — fields accepted by an engine that can never use them
-
-- **Kind:** never-read
-- **Evidence:** One notch leaves analyze() and simulate() bit-identical for: ILCM osc.gain (ilcm.py never references it, while its config refuses nl1, nl2, pushing_hz_v, v_min and v_max as 'would have no effect'); ADPLL mode='tdc' bb_jitter_rms_s and bb_meta_window_s (BBPD-only; the same mode refuses div_pn_* for exactly this reason); osc.band_step_hz on the ADPLL, ILCM and MDLL (all three refuse n_bands > 1, so no band step can ever act).
-- **Reproduce:** `python -c "from pllsim.guiutil import make_pll as m; a=m('ilcm_250m_12g'); b=m('ilcm_250m_12g',{'osc.gain':'5'}); print(a.simulate(4000,seed=1).jitter_fs == b.simulate(4000,seed=1).jitter_fs)"`
-- **Impact:** Low on its own, but it is the 'reads correctly and does nothing' class: an ILCM corner sweep of Kvco is silently a no-op (see CORNER_AXES), and the three forms show a BBPD jitter box on a TDC loop.
-- **Files:** `src/pllsim/arch/ilcm.py`, `src/pllsim/arch/adpll.py`, `src/pllsim/arch/mdll.py`
-- **Vendored:** polar_tx (and fmcw_radar through it)
-- **Held by:** SPEC rows with finding INERT
 
 ### `LFNOISE` — loop-filter resistor noise is in analyze() and in no engine
 
@@ -121,15 +115,15 @@ raised or changed downstream.
 - **Vendored:** not vendored
 - **Held by:** test_sampling_loops_have_no_r3_noise_path
 
-### `INV` — where the inventory and the code disagree
+### `INV` — two preset names are not their configs
 
 - **Kind:** inventory
-- **Evidence:** (1) CPPLLConfig.lock_detect (blocks.lockdetect.LockDetectConfig: window_s, count, down_weight) and FracConfig.dtc_lut_cal are None in all 18 presets, so no form, config file or reference page can set them -- while docs/gen_config_reference.py carries a 'lock_detect' group heading that never renders.  The detector itself works (all three fields are readable at window_s = 10 ps).  (2) adpll_100m_10g and adpll_bb_100m_10g are 10.0503 GHz presets (FCW 100.503); the other 16 names match their configs within 0.2 %.  Issue #76 traced a blind spot to exactly this: every TDC-ADPLL test point derived from a preset that is fractional under an integer-looking name.
-- **Reproduce:** `python -c "from pllsim import presets as p; print(p.adpll_100m_10g().cfg.fout, [n for n,f in p.ALL_PRESETS.items() if f().cfg.__dict__.get('lock_detect')])"`
-- **Impact:** None changes a number.  Recorded because the reference page is the inventory this audit trusts, and these are the places it is not the code.
-- **Files:** `docs/gen_config_reference.py`, `src/pllsim/presets.py`
+- **Evidence:** adpll_100m_10g and adpll_bb_100m_10g are 10.0503 GHz presets (FCW 100.503); the other 16 names match their configs within 0.2 %.  Issue #76 traced a blind spot to exactly this: every TDC-ADPLL test point derived from a preset that is fractional under an integer-looking name.  (The finding's other half -- lock_detect and frac.dtc_lut_cal documented nowhere, and a reference-page heading that never rendered -- is closed: docs/config-reference.md ends each architecture with what no form reaches.)
+- **Reproduce:** `python -c "from pllsim import presets as p; print(p.adpll_100m_10g().cfg.fout, p.adpll_bb_100m_10g().cfg.fout)"`
+- **Impact:** Changes no number.  A name is the first thing a reader or a test author takes a preset's frequency plan from.
+- **Files:** `src/pllsim/presets.py`
 - **Vendored:** not vendored
-- **Held by:** test_fields_no_form_can_reach, test_preset_names_match_their_configs
+- **Held by:** test_preset_names_match_their_configs
 
 ## Limits that are scope, not backlog
 

@@ -175,11 +175,35 @@ def corner_notes(pll, corner: Corner) -> list[str]:
     """What the corner's own axes did to `pll` that no column of its row
     can show; corner_report adds what the corner made analyze() say.
 
-    Today that is the supply.  Its axis moved no reported number in any
-    stock report (dial audit, VDD) and the row gave no sign of it, so
-    ``SS_125C_0.9V`` read as a supply corner that had been run.
+    Two things today.  The supply: its axis moved no reported number in
+    any stock report (dial audit, VDD) and the row gave no sign of it, so
+    ``SS_125C_0.9V`` read as a supply corner that had been run.  And an axis
+    that scales only fields the architecture never reads.
     """
     notes: list[str] = []
+    # An axis whose every field here is one the architecture never reads.
+    # The corner scales the field, so the config looks cornered, and no
+    # number can follow: kvco on the ILCM, whose only kvco field is an
+    # osc.gain no equation of that loop contains (dial audit, INERT).  An
+    # axis with no field at all in this architecture (icp on an ADPLL) is
+    # not listed: nothing was scaled, so nothing looks applied.
+    declared = getattr(pll.cfg, "unused_fields", None)
+    unused = declared() if declared is not None else {}
+    by_axis: dict[str, list[str]] = {}
+    for owner, axes in _MAP.items():
+        sub = getattr(pll.cfg, owner, None)
+        if sub is None or not hasattr(sub, "__dataclass_fields__"):
+            continue
+        have = {f.name for f in fields(sub)}
+        for field_name, axis in axes.items():
+            if field_name in have:
+                by_axis.setdefault(axis, []).append(f"{owner}.{field_name}")
+    for axis, paths in by_axis.items():
+        k = getattr(corner, axis)
+        if k != 1.0 and all(q in unused for q in paths):
+            notes.append(
+                f"{axis} x{k:g}: scales {', '.join(paths)}, which this "
+                f"architecture never reads -- {unused[paths[0]]}")
     if corner.vdd != 1.0:
         dv = (corner.vdd - 1.0) * corner.vdd_nominal_v
         head = (f"vdd {corner.vdd:g} x {corner.vdd_nominal_v:g} V nominal "

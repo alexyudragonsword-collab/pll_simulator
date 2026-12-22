@@ -2,6 +2,25 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-22 · Dial audit, fix PR F: what a form shows (INERT, INV's reference-page half)
+
+- Each architecture's config declares the fields its engine can never use
+  (`unused_fields()`): ILCM `osc.gain`, the TDC loop's two BBPD fields, the
+  band bank on ADPLL / ILCM / MDLL.  11 boxes gone from the three forms,
+  the config file and the reference page (283 -> 272 form fields).
+- A config file written before still loads, bit-identical (real 0.9.6
+  files from main, also pasted into the phone page); a hand-typed edit of
+  one is refused with the architecture's reason.
+- `osc.n_bands` went with the step: left alone, 2 bands typed into the form
+  was refused for a `band_step_hz` the form no longer showed.
+- Corner report: an axis that scales only an unread field says so (kvco on
+  the ILCM -- the config moved, no figure could).
+- Reference page: "Not on the form" per architecture, generated; the
+  `lock_detect` heading that never rendered is gone.
+- 192/192 stock fingerprints, 438/438 exported files identical.  Open:
+  the two ADPLL preset names (10.0503 GHz under "10g"), LFNOISE, R3NOISE.
+- `cairn/dial-audit.md` (PR F entry, a correction to PR E's count, pitfall).
+
 ## 2026-12-21 · Dial audit, fix PR E: what the corner axes reach (TEMP, CORNERF0, VDD)
 
 - TEMP: one temperature per analog loop (`cp.temp_k` new, `sampler.temp_k`)
