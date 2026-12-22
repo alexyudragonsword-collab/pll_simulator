@@ -277,7 +277,12 @@ def test_no_spur_reported_when_there_is_nothing_to_report():
     """-600 dBc from log10(1e-30) reads as 'spurless by design'."""
     for nm in ("ilcm_250m_12g", "mdll_150m_2p4g"):
         assert presets.ALL_PRESETS[nm]().analyze().spurs_analytic == {}
-    ar = presets.ilcm_250m_12g().analyze(f_free_error=2e6)
+    # an error the FTL takes out is nothing to report either (it was: the
+    # argument used to be a residual whatever the FTL did)
+    assert presets.ilcm_250m_12g().analyze(f_free_error=2e6).spurs_analytic == {}
+    frozen = presets.ilcm_250m_12g()
+    frozen.cfg.ftl = False
+    ar = frozen.analyze(f_free_error=2e6)
     # -41.9 dBc measured 2026-09-10; the window says "a real sideband", not
     # a -600 dBc placeholder and not a positive number
     assert -60 < ar.spurs_analytic["inj_spur_ref_offset"] < 0

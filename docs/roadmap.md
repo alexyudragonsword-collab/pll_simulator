@@ -79,7 +79,7 @@ impact, and the check named in it fails the day the behaviour changes.
 
 | fields | read in both domains | conditional | one domain by design | refused by the config | findings | no notch |
 |---|---|---|---|---|---|---|
-| 282 | 178 | 44 | 32 | 19 | 7 | 2 |
+| 283 | 182 | 44 | 29 | 19 | 7 | 2 |
 
 *Conditional* fields act only with a partner field or a run option;
 without it the same notch is checked to change nothing, bit for bit.
@@ -101,35 +101,25 @@ raised or changed downstream.
 - **Vendored:** polar_tx (and fmcw_radar through it)
 - **Held by:** SPEC rows with finding INERT
 
-### `VDD` — the corner vdd axis still moves no reported number
+### `LFNOISE` — loop-filter resistor noise is in analyze() and in no engine
 
-- **Kind:** never-read
-- **Evidence:** Corner.vdd acts by shifting osc.f0 through pushing_hz_v.  All 18 presets have pushing_hz_v = 0, so SS_125C_0.9V and FF_-40C_1.1V carry a supply that does nothing.  With pushing set (cppll_19p2m_4p8g, 10 MHz/V, vdd 0.9) the report row is still identical -- jitter 258.304313 fs, the number the original vdd defect was found by -- because a shifted f0 changes no analyze() output under a linear tuning law.  It moves only with osc.nl1 set as well (283.95 -> 284.39 fs) or when the shift trips the tuning-swing note (pushing 2 GHz/V).
-- **Reproduce:** `python -c "from pllsim.corners import Corner, corner_report as r; from pllsim.guiutil import make_pll as m; o={'osc.pushing_hz_v':'1e7'}; print(r(m('cppll_19p2m_4p8g',o),[Corner('a'),Corner('b',vdd=0.9)]))"`
-- **Impact:** The corner names promise a supply corner.  The axis was repaired once (it used to touch no equation) and is still unreadable in every stock report.
-- **Files:** `src/pllsim/corners.py`
+- **Kind:** single-domain
+- **Evidence:** With every declared noise source turned off (oscillator, reference and divider at -300 dBc/Hz, pump or gm current noise at 1e-60 A^2/Hz, 1 F sampling capacitor) analyze() still reports the resistors' 4kTR -- 50.9 fs on cppll_19p2m_4p8g, 49.7 fs on sspll_19p2m_4p8g -- and simulate() reports 0.0005 fs and 0.00002 fs: no kernel draws it.  In the stock budgets the term is 258.30 -> 253.23 fs (CPPLL), 152.39 -> 144.07 fs (SSPLL) and 207.61 -> 206.26 fs (SPLL) of the linear total, at most 0.63 dB in any one bin, which is why the cross-domain sweep's 2-3 dB band never saw it.  Found fixing TEMP: raising the temperature moves the linear model's resistors and nothing in the run (sampler.temp_k x10 on the SSPLL: analyze() 152.4 -> 218.0 fs, simulate() 134.6 -> 142.2 fs, the latter exactly kT/C and gm alone).
+- **Reproduce:** `python -c "from pllsim.guiutil import make_pll as m; o={'osc.pn_dbchz':'-300','osc.pn_floor_dbchz':'-300','ref_pn_dbchz':'-300','div_pn_dbchz':'-300','cp.noise_a2hz':'1e-60'}; p=m('cppll_19p2m_4p8g',o); print(p.analyze().jitter_fs, p.simulate(20000,seed=1).jitter_fs)"`
+- **Impact:** The time domain of the three analog loops is 2-5 % low in rms jitter against its own linear model, and a hot corner widens it: the linear row now carries the resistors at temperature and a run at that corner does not.
+- **Files:** `src/pllsim/arch/cppll.py`, `src/pllsim/arch/sspll.py`, `src/pllsim/arch/spll.py`
 - **Vendored:** not vendored
-- **Held by:** test_corner_axis
+- **Held by:** test_filter_resistor_noise_is_in_no_engine
 
-### `TEMP` — the corner temperature does not reach the CPPLL's resistor noise
+### `R3NOISE` — the sampling loops' analyze() has no noise path for filt.r3
 
-- **Kind:** never-read
-- **Evidence:** cppll_19p2m_4p8g, Corner(temp_c=125): row identical, 258.304313 fs.  The loop-filter resistors are built as ResistorNoise(r_ohm=...) with the default 300 K; they contribute 47.7 fs (r2) and 17.8 fs (r3) of 258.3 fs and should rise 1.23 dB from 27 to 125 C.  The sampling loops have a temp_k field and do move (sspll_19p2m_4p8g 152.390 -> 152.585 fs).
-- **Reproduce:** `python -c "from pllsim.corners import Corner, corner_report as r; from pllsim.guiutil import make_pll as m; print(r(m('cppll_19p2m_4p8g'),[Corner('a'),Corner('b',temp_c=125.0)]))"`
-- **Impact:** SS_125C and SF_125C run the CPPLL's thermal noise at room temperature.
-- **Files:** `src/pllsim/corners.py`, `src/pllsim/arch/cppll.py`
+- **Kind:** ignored
+- **Evidence:** sspll_19p2m_4p8g (r3 = 2 kOhm) and spll_100m_8g (r3 = 1.5 kOhm) run a third-order filter, and their noise breakdown has lf_r2 and no lf_r3; the CPPLL's has both (17.8 fs).  The CPPLL's own path evaluated on them gives 17.5 fs (152.39 -> 153.39 fs total) and 9.3 fs (207.61 -> 207.82 fs).  Found fixing TEMP, and not fixed there: it moves the linear headline of the nine sampling-loop presets.
+- **Reproduce:** `python -c "from pllsim.guiutil import make_pll as m; print(['lf_r3' in m(n).analyze().pn_breakdown for n in ('cppll_19p2m_4p8g','sspll_19p2m_4p8g','spll_100m_8g')])"`
+- **Impact:** Under 1 % of the linear total on the stock presets; more with a large r3, since nothing bounds it.
+- **Files:** `src/pllsim/arch/sspll.py`, `src/pllsim/arch/spll.py`
 - **Vendored:** not vendored
-- **Held by:** test_corner_axis
-
-### `CORNERF0` — the corner f0 axis is invisible for the ILCM and MDLL
-
-- **Kind:** never-read
-- **Evidence:** Corner(f0=0.97) on ilcm_250m_12g and mdll_150m_2p4g: report row identical.  Their simulate() reads osc.f0 as the free-running error (one notch on osc.f0 moves the run), but corner_report calls analyze() with its default f_free_error = 0.  3 % of 12 GHz is 360 MHz against a 75 MHz lock range.  Related, and to be designed with it: the ILCM's analytic spur for a given f_free_error ignores ftl (-16.8 dBc at 36 MHz with the FTL on or off, while simulate() with the FTL on nulls the error).  analyze() now notes an error past the lock range (it used to return +3.2 dBc at 360 MHz in silence).
-- **Reproduce:** `python -c "from pllsim.corners import Corner, corner_report as r; from pllsim.guiutil import make_pll as m; print(r(m('ilcm_250m_12g'),[Corner('a'),Corner('b',f0=0.97)]))"`
-- **Impact:** For an injection-locked multiplier the free-running error is the first-order corner sensitivity, and the corner table shows it immune.
-- **Files:** `src/pllsim/corners.py`, `src/pllsim/arch/ilcm.py`, `src/pllsim/arch/mdll.py`
-- **Vendored:** not vendored
-- **Held by:** test_corner_axis
+- **Held by:** test_sampling_loops_have_no_r3_noise_path
 
 ### `INV` — where the inventory and the code disagree
 

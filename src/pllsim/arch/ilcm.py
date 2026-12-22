@@ -123,6 +123,23 @@ class ILCMConfig:
         """
         return self.beta * self.fref / 2.0
 
+    def residual_error_hz(self, e_free: float) -> float:
+        """Frequency error the LOCKED loop is left with, given the
+        oscillator's free-running error ``e_free`` [Hz].
+
+        Without the FTL nothing moves the oscillator, so it is all of it.
+        With the FTL the error is nulled -- as the FTL *measures* it: the
+        loop parks where drift/beta + 2 pi fout t_off = 0, so a detector
+        offset t_off leaves -beta * fout * fref * t_off behind (-1.8 MHz for
+        1 ps here; simulate() parks at -1.799 MHz), and timing_cal removes
+        that too.  The bang-bang step itself (ftl_f_lsb) is not in here.
+        """
+        if not self.ftl:
+            return e_free
+        if self.timing_cal:
+            return 0.0
+        return -self.beta * self.fout * self.fref * self.ftl_det_offset_s
+
     def adler_lock_range_hz(self) -> float | None:
         if self.q_tank and self.i_ratio:
             return self.fout * self.i_ratio / (2.0 * self.q_tank)
@@ -201,6 +218,13 @@ class ILCM(PLLBase):
     # ------------------------------------------------------------- analyze
     def analyze(self, f: np.ndarray | None = None,
                 f_free_error: float = 0.0) -> AnalysisResult:
+        """f_free_error is added to the oscillator's own free-running error
+        (osc.f0 - fout), exactly as simulate()'s argument of the same name
+        is.  What the locked loop keeps of it is the configuration's doing
+        (ILCMConfig.residual_error_hz): nothing with the FTL on, all of it
+        with the FTL off.  It used to be taken as a residual whatever the
+        FTL did, and osc.f0 was not read at all.
+        """
         c = self.cfg
         if f is None:
             f = default_grid(1e2, 1e9)
@@ -232,11 +256,13 @@ class ILCM(PLLBase):
         f_bw = -c.fref * np.log(1.0 - b) / TWOPI
         m = LoopMetrics(f_ugb=f_bw, pm_deg=float("nan"), gm_db=float("inf"),
                         f_3db=f_bw, peaking_db=0.0, n_crossings=1)
-        dphi = TWOPI * f_free_error / c.fref
-        # the spur IS the residual frequency error; with none given there is
+        e_free = (c.osc.f0 - c.fout) + f_free_error
+        resid = c.residual_error_hz(e_free)
+        dphi = TWOPI * resid / c.fref
+        # the spur IS the residual frequency error; with none left there is
         # nothing to report, and -600 dBc reads as "spurless by design"
         spurs = ({"inj_spur_ref_offset": injection_spur_dbc(dphi, b)}
-                 if f_free_error else {})
+                 if resid else {})
         spurs.update(pull_spur(c.osc, h_osc_eff))
         notes = [f"lock range |f_free-N·fref| < {c.lock_range_hz() / 1e6:.1f} MHz "
                  f"(realignment bound)"] + pull_notes(c.osc)
@@ -244,7 +270,15 @@ class ILCM(PLLBase):
         if alr is not None:
             notes.append(f"Adler LC cross-check lock range: {alr / 1e6:.1f} MHz")
         notes.append(f"injection bandwidth ~ {f_bw / 1e6:.2f} MHz (beta={b})")
-        notes.extend(free_error_notes(f_free_error, c.lock_range_hz()))
+        notes.extend(free_error_notes(
+            e_free, c.lock_range_hz(),
+            "frequency-tracking loop (ftl)" if c.ftl else None))
+        if c.ftl and resid:
+            notes.append(
+                f"FTL detector offset {c.ftl_det_offset_s * 1e12:+.4g} ps parks "
+                f"the loop {resid / 1e6:+.4g} MHz off (-beta*fout*fref*offset): "
+                "that residual is the injection spur above, and timing_cal "
+                "is what removes it")
         return AnalysisResult(f=f, f0=c.fout, pn_breakdown=bd, loop=m,
                               jitter_fs=jit,
                               ipn_dbc=ipn_dbc(f, bd["total"], *c.int_band),
@@ -256,7 +290,8 @@ class ILCM(PLLBase):
                  seed: int = 0, f_free_error: float = 0.0,
                  supply_ripple: tuple[float, float] | None = None,
                  fine_oversample: int = 4) -> SimResult:
-        """f_free_error: initial free-running frequency error [Hz].
+        """f_free_error: initial free-running frequency error [Hz], on top
+        of the oscillator's own (osc.f0 - fout).
 
         fine_oversample=M > 1 additionally records the intra-period phase ramp
         at M points per Tref (analytic within a cycle — no time stepping), so

@@ -41,6 +41,13 @@ class CPConfig:
     # cycle slipping (the error signal periodically REVERSES during a large
     # frequency error, so acquisition is far slower and can stall).
     pfd_mode: str = "clamp"
+    # Temperature of the loop's thermal sources: the pump's default current
+    # noise below and the loop-filter resistors (the CPPLL reads it for
+    # both, as the sampling loops read SamplerConfig.temp_k).  One figure per
+    # loop, held by the phase detector's block, so a corner has one place to
+    # set.  A noise_a2hz given outright is a measured figure and is used as
+    # given, at whatever temperature it was taken.
+    temp_k: float = 290.0
 
     def __post_init__(self):
         if self.pfd_mode not in ("clamp", "wrap"):
@@ -49,13 +56,15 @@ class CPConfig:
             raise ValueError(f"CPConfig icp must be positive, got {self.icp}")
         if self.t_reset < 0 or self.dead_zone_s < 0:
             raise ValueError("CPConfig t_reset / dead_zone_s cannot be negative")
+        if not self.temp_k > 0:
+            raise ValueError(f"CPConfig temp_k must be positive, got {self.temp_k}")
 
     def default_noise(self) -> float:
         """4kT*gamma*2*gm rough default: scale with Icp (gm ~ Icp/(V*)) ."""
         if self.noise_a2hz is not None:
             return self.noise_a2hz
         gm = self.icp / 0.15      # V* = 150 mV overdrive-ish
-        return 4 * 1.380649e-23 * 290.0 * (2.0 / 3.0) * 2.0 * gm
+        return 4 * 1.380649e-23 * self.temp_k * (2.0 / 3.0) * 2.0 * gm
 
     def mismatch_at(self, vctrl: float) -> float:
         """(Iup-Idn)/Icp * 100 at a control voltage."""

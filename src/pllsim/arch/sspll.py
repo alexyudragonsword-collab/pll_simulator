@@ -311,7 +311,8 @@ class SSPLL(PLLBase):
             NoisePath(FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc),
                       h_loop * n),
             NoisePath(SampledKTC(name="sampler_ktc", unit="V^2/Hz",
-                                 c_farad=s.c_samp, fs=c.fref),
+                                 c_farad=s.c_samp, fs=c.fref,
+                                 temp_k=s.temp_k),
                       h_loop * (1.0 / s.amp_v)),
             # the gm stage dumps ONE charge packet per reference cycle, so it
             # is a sampled source (2x alias factor), not a duty-cycled current
@@ -319,7 +320,10 @@ class SSPLL(PLLBase):
                                          i2=s.gm_i2(), tau=s.pulse_width,
                                          fs=c.fref),
                       h_loop * (1.0 / (s.amp_v * s.gm * s.pulse_width))),
-            NoisePath(ResistorNoise(name="lf_r2", unit="V^2/Hz", r_ohm=c.filt.r2),
+            # the filter resistor is on the same die as the sampler, so it
+            # takes the sampler's temperature rather than a default of its own
+            NoisePath(ResistorNoise(name="lf_r2", unit="V^2/Hz", r_ohm=c.filt.r2,
+                                    temp_k=s.temp_k),
                       FreqResponse(f, self._r2_tf(f)) * vco_int * err_vco),
             NoisePath(c.osc.leeson("vco"), err_vco),
         ]

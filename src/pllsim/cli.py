@@ -199,6 +199,7 @@ def cmd_corners(args) -> int:
     d = {"preset": name, "rows": [{"corner": r.corner, "jitter_fs": _finite(r.jitter_fs),
                                     "f_ugb_hz": _finite(r.f_ugb_hz), "pm_deg": _finite(r.pm_deg),
                                     "peaking_db": _finite(r.peaking_db), "notes": r.notes,
+                                    "corner_notes": r.corner_notes,
                                     "error": r.error} for r in rows],
          "worst": None if worst is None else worst.corner}
     text = corner_table(rows) + ("" if worst is None else f"\nworst: {worst.corner}")

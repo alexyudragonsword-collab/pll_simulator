@@ -142,7 +142,9 @@ FIELD_INFO = {
     "kick_q_c": ("C", "采样时钟馈通电荷", "sampling-clock kickback charge"),
     "kick_delay_s": ("s", "馈通相对采样时刻的延迟",
                      "kickback delay from the sampling instant"),
-    "temp_k": ("K", "温度（kT/C 噪声用）", "temperature (for kT/C noise)"),
+    "temp_k": ("K", "温度（环路各热噪声源：鉴相器与滤波电阻）",
+               "temperature (the loop's thermal sources: detector and "
+               "filter resistors)"),
     "bb_meta_window_s": ("s", "BBPD 亚稳态窗口", "BBPD metastability window"),
     "ref_doubler_duty_err": ("", "参考倍频器占空比误差",
                              "reference-doubler duty error"),

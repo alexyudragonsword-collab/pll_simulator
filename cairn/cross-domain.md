@@ -499,6 +499,63 @@ did `frac.dtc.gain_error_residual` on five of seven once it went inert
 under the LMS.  The baseline is built fresh now, and
 `test_a_second_run_on_one_object_is_not_the_first` records the behaviour.
 
+## Temperature in the two domains (measured 2026-12-21, PR E)
+
+One temperature per analog loop, held by the detector's block
+(`cp.temp_k`, new; `sampler.temp_k`), default 290 K.  It scales the pump's
+default current noise, gm noise, kT/C and the filter resistors.  Before:
+the CPPLL had none; on the sampling loops the linear kT/C source and the
+resistor were built at the default while the engine's kT/C draw followed
+the field.
+
+| spll_100m_8g, sampler.temp_k | 290 K | 398 K | 1160 K | 2900 K |
+|---|---|---|---|---|
+| analyze(), before | 207.61 | 212.79 | 246.24 | 309.35 fs |
+| analyze(), now | 207.61 | 238.96 | 394.62 | 617.24 |
+| simulate(), 200k, seed 1 | 196.17 | 225.30 | 370.34 | 578.18 |
+
+Ratio now 1.058 .. 1.068 across a decade; kT/C is 178 of 208 fs there, so
+this was the dominant term of the loop at the wrong temperature.
+
+**Open, finding LFNOISE: no engine draws filter-resistor noise.**  Every
+declared source off, analyze() keeps 50.9 fs (CPPLL) / 49.7 fs (SSPLL) of
+4kTR and simulate() reads 0.0005 / 0.00002 fs.  Same thing seen through
+temperature, SSPLL x10: analyze() 152.39 -> 218.02, simulate() 134.60 ->
+142.19 -- which is kT/C and gm alone, to the digit.  Stock: 2-5 % of rms
+jitter, 0.63 dB in the worst bin, under the sweep's band.  So a hot corner
+now moves the linear row's resistors and a run at that corner does not.
+**Open, finding R3NOISE:** SSPLL/SPLL analyze() has `lf_r2` and no `lf_r3`
+(17.5 fs and 9.3 fs by the CPPLL's own path).  Neither fixed in PR E: the
+first changes every analog run, the second nine linear headlines.
+
+## Free-running error on the ILCM and MDLL (measured 2026-12-21, PR E)
+
+Rule, both domains: the error is `osc.f0 - fout + f_free_error`, and what
+the locked loop keeps is read from the configuration
+(`ILCMConfig.residual_error_hz`, `MDLLConfig.residual_error_hz`).  Before,
+analyze() ignored `osc.f0` and took its argument as a residual whatever
+the tracking loop did -- same name, other meaning than simulate()'s.
+
+| case (60k cycles, seed 1) | analyze() spur | simulate() |
+|---|---|---|
+| ILCM, FTL on, f0 -3 % (-360 MHz, 4.8x lock range) | none + note | 11744 slips, parks +1 kHz, -89.5 dBc |
+| ILCM, FTL off, f0 -36 MHz | -16.83 dBc (was none) | -15.9 dBc, 0 slips |
+| ILCM, FTL off, f0 -3 % | +3.17, "cannot hold lock" | 60000 slips |
+| ILCM, FTL on, detector offset 1 ps | -42.85 (was none) | parks -1.799 MHz, -41.9 |
+| same + timing_cal | none | parks +4 kHz, -97.9 |
+| MDLL, tuning on, f0 -2 MHz | none + note (+20 LSB) | word +19.7 |
+| MDLL, tune_ki_lsb = 0, f0 -2 MHz | -37.50 (was none) | -36.6 |
+| MDLL, word railed at +10 of +20 LSB | -43.52 | parks -1 MHz, -42.6 |
+
+- The FTL residual is `-beta * fout * fref * t_offset` (-1.8 MHz for 1 ps).
+- Analytic sits 0.9 dB under the measured line in every row: the known
+  offset of `injection_spur_dbc` (seed 2, M = 4: +0.93 dB).
+- Both models' detectors keep their sign past the realignment bound, so
+  the tracking loop always gets there; a real mux or FD may not.  The note
+  says "out of lock until then", nothing about silicon.
+- Not modelled in analyze(): the FTL's own bang-bang step (112.4 vs
+  108.9 fs with it off) and timing_cal's (120.6 fs).
+
 ## Where the numbers live
 
 Boundary table + pinned gaps: docs/roadmap.md (generated).  Per-preset

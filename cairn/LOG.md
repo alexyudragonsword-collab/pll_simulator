@@ -2,6 +2,25 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-21 · Dial audit, fix PR E: what the corner axes reach (TEMP, CORNERF0, VDD)
+
+- TEMP: one temperature per analog loop (`cp.temp_k` new, `sampler.temp_k`)
+  reaching pump/gm noise, kT/C and the filter resistors in analyze().  The
+  sampling loops' kT/C and resistor never read it: SPLL at 4x T was
+  246 fs linear against 370 fs in the run, now 395.  The axis is a ratio
+  from nominal (it stepped 0.15 dB between 27.00 and 27.01 C).
+- CORNERF0: ILCM/MDLL analyze() read `osc.f0 - fout + f_free_error` and
+  what the tracking loop leaves of it; `f_free_error` now means in
+  analyze() what it means in simulate().  An FTL detector offset is a
+  spur: 1 ps gives -42.9 dBc, the run -41.9.
+- VDD: kept; the report says what the supply did, and lists under the
+  table what each corner made analyze() say.
+- No stock analyze()/simulate() figure moves (177/192 fingerprints; the 15
+  are corner rows).  Found, open: LFNOISE (no engine draws filter-resistor
+  noise: 50.9 fs linear, 0.0005 fs in the run), R3NOISE (SSPLL/SPLL have
+  no R3 term).  35 reversions red.
+- `cairn/cross-domain.md` (two new sections), `cairn/dial-audit.md`.
+
 ## 2026-12-12 · DTC gain error: one rule for analyze() and simulate()
 
 - `frac.dtc.gain_error_residual` is what the DTC keeps when no gain LMS

@@ -22,7 +22,7 @@ figure to be derived rather than declared).
 
 ## CPPLL
 
-charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 52 fields.
+charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 53 fields.
 
 ### Top level
 
@@ -74,6 +74,7 @@ charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 52 f
 | `cp.v_ref` | V | `0` | control voltage where mismatch/leakage are quoted / 失配/泄漏的参考控制电压 |
 | `cp.dead_zone_s` | s | `0` | PFD dead zone / PFD 死区 |
 | `cp.pfd_mode` | — | `clamp` | PFD out-of-range behaviour (clamp/wrap) / PFD 越界行为（clamp/wrap） |
+| `cp.temp_k` | K | `290` | temperature (the loop's thermal sources: detector and filter resistors) / 温度（环路各热噪声源：鉴相器与滤波电阻） |
 
 ### filt — loop filter (`blocks.loopfilter.FilterDesign`)
 
@@ -159,7 +160,7 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 49 fields.
 | `sampler.pulse_width` | s | `1.5e-10` | pulse width / 采样脉宽 |
 | `sampler.pedestal_v` | V | `0.001` | pedestal error / 基座误差 |
 | `sampler.gm_noise_a2hz` | A^2/Hz | `_unset_` | gm current noise (blank = default) / gm 电流噪声（空=默认） |
-| `sampler.temp_k` | K | `290` | temperature (for kT/C noise) / 温度（kT/C 噪声用） |
+| `sampler.temp_k` | K | `290` | temperature (the loop's thermal sources: detector and filter resistors) / 温度（环路各热噪声源：鉴相器与滤波电阻） |
 | `sampler.kick_q_c` | C | `0` | sampling-clock kickback charge / 采样时钟馈通电荷 |
 | `sampler.kick_delay_s` | s | `0` | kickback delay from the sampling instant / 馈通相对采样时刻的延迟 |
 
@@ -249,7 +250,7 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 51 fields.
 | `sampler.pulse_width` | s | `6e-10` | pulse width / 采样脉宽 |
 | `sampler.pedestal_v` | V | `0.001` | pedestal error / 基座误差 |
 | `sampler.gm_noise_a2hz` | A^2/Hz | `_unset_` | gm current noise (blank = default) / gm 电流噪声（空=默认） |
-| `sampler.temp_k` | K | `290` | temperature (for kT/C noise) / 温度（kT/C 噪声用） |
+| `sampler.temp_k` | K | `290` | temperature (the loop's thermal sources: detector and filter resistors) / 温度（环路各热噪声源：鉴相器与滤波电阻） |
 | `sampler.kick_q_c` | C | `0` | sampling-clock kickback charge / 采样时钟馈通电荷 |
 | `sampler.kick_delay_s` | s | `0` | kickback delay from the sampling instant / 馈通相对采样时刻的延迟 |
 
