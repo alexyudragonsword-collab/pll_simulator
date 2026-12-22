@@ -51,7 +51,7 @@ def test_code_span_is_the_period_over_the_range():
     from pllsim.core.tdcspurs import code_span
     assert code_span(_tdc(()), 10e9) == pytest.approx(1.0)
     # the preset's TDC deliberately overshoots one period
-    span = code_span(presets.adpll_100m_10g().cfg.tdc, 10e9)
+    span = code_span(presets.adpll_100m_10p05g().cfg.tdc, 10e9)
     assert 0.7 < span < 0.85      # 0.784 for the preset's 0.5 ps x 255 range
 
 
@@ -82,7 +82,7 @@ def test_predicted_inl_spur_matches_the_time_domain(amp_ps):
     600 kHz, well inside the loop, and the preset's own quantization sits at
     -104 dBc there -- so what is left is the INL alone.
     """
-    p = presets.adpll_100m_10g()
+    p = presets.adpll_100m_10p05g()
     p.cfg.tdc.inl_sin = (amp_ps * 1e-12, 2, 0.0)
     want = p.analyze().spurs_analytic["frac_spur@600000Hz"]
     got = p.simulate(120000, noise=False, calibration=False, seed=1).spurs_fft
@@ -94,7 +94,7 @@ def test_predicted_inl_spur_matches_the_time_domain(amp_ps):
 
 def test_tdc_adpll_now_predicts_its_fractional_spurs():
     """It used to hand back an empty table and point at simulate()."""
-    p = presets.adpll_100m_10g()
+    p = presets.adpll_100m_10p05g()
     p.cfg.fout = 100.503 * p.cfg.fref
     bare = p.analyze()
     assert not any(k.startswith("frac_spur") for k in bare.spurs_analytic)
@@ -110,7 +110,7 @@ def test_tdc_adpll_now_predicts_its_fractional_spurs():
 
 def test_inl_spur_scales_with_the_inl_amplitude():
     def spur(amp):
-        p = presets.adpll_100m_10g()
+        p = presets.adpll_100m_10p05g()
         p.cfg.fout = 100.503 * p.cfg.fref
         p.cfg.tdc = replace(p.cfg.tdc, inl_sin=(amp, 2, 0.0))
         return max(v for k, v in p.analyze().spurs_analytic.items()
@@ -141,7 +141,7 @@ def test_metastability_matches_a_measured_characteristic():
 
 
 def test_metastability_widens_the_bbpd_loop_noise():
-    p = presets.adpll_bb_100m_10g()
+    p = presets.adpll_bb_100m_10p05g()
     clean = p.analyze()
     p.cfg.bb_meta_window_s = 1.5 * p.cfg.bb_jitter_rms_s
     meta = p.analyze()
@@ -150,7 +150,7 @@ def test_metastability_widens_the_bbpd_loop_noise():
 
 
 def test_metastability_is_reported_from_the_time_domain():
-    p = presets.adpll_bb_100m_10g()
+    p = presets.adpll_bb_100m_10p05g()
     p.cfg.bb_meta_window_s = 2e-12
     sim = p.simulate(20000)
     # a 2 ps window on a 100 fs-jitter detector: 34 % of decisions measured
@@ -180,8 +180,8 @@ def test_no_aggressor_means_no_key():
 
 @pytest.mark.parametrize("name,m_os", [
     ("cppll_19p2m_4p8g", 1), ("sspll_19p2m_4p8g", 1),
-    ("spll_100m_8g", 1), ("adpll_100m_10g", None),
-    ("adpll_bb_100m_10g", None), ("ilcm_250m_12g", 1),
+    ("spll_100m_8g", 1), ("adpll_100m_10p05g", None),
+    ("adpll_bb_100m_10p05g", None), ("ilcm_250m_12g", 1),
     ("mdll_150m_2p4g", 16)])
 def test_pulling_agrees_across_domains(name, m_os):
     """Pulling is coupling into the tank, so all six engines must carry it.
@@ -320,8 +320,8 @@ def test_typical_corner_is_a_no_op():
 
 
 @pytest.mark.parametrize("name", ["cppll_19p2m_4p8g", "sspll_19p2m_4p8g",
-                                  "spll_100m_8g", "adpll_100m_10g",
-                                  "adpll_bb_100m_10g", "ilcm_250m_12g",
+                                  "spll_100m_8g", "adpll_100m_10p05g",
+                                  "adpll_bb_100m_10p05g", "ilcm_250m_12g",
                                   "mdll_150m_2p4g"])
 def test_every_architecture_responds_to_a_corner(name):
     """A corner that changes nothing reads as immunity, not as a gap.

@@ -341,17 +341,22 @@ def test_the_lock_detector_no_form_can_reach_does_work():
 
 
 def test_preset_names_match_their_configs():
-    """A preset's name states fref and fout.  Two do not (finding INV): the
-    'adpll_..._100m_10g' pair is 10.0503 GHz, FCW 100.503."""
-    off = {}
-    for name, factory in presets.ALL_PRESETS.items():
-        c = factory().cfg
+    """A preset's name states fref and fout, and its config has them (to
+    0.2 %).  Until 2026-12 two did not (finding INV): the ADPLL pair was
+    '..._100m_10g' at 10.0503 GHz, FCW 100.503.  They are '..._100m_10p05g'
+    now, and the old names are aliases -- which, being the names that were
+    wrong, are the two this check must still find wrong."""
+    def off(name, cfg):
         toks = re.findall(r"(\d+(?:p\d+)?)([mg])(?:_|$)", name)
         vals = [float(a.replace("p", ".")) * (1e6 if u == "m" else 1e9) for a, u in toks]
         assert len(vals) == 2, name
-        if abs(vals[0] - c.fref) / c.fref > 2e-3 or abs(vals[1] - c.fout) / c.fout > 2e-3:
-            off[name] = c.fout
-    assert off == {"adpll_100m_10g": 10.0503e9, "adpll_bb_100m_10g": 10.0503e9}
+        return (abs(vals[0] - cfg.fref) / cfg.fref > 2e-3
+                or abs(vals[1] - cfg.fout) / cfg.fout > 2e-3)
+
+    assert not [n for n, f in presets.ALL_PRESETS.items() if off(n, f().cfg)]
+    assert sorted(n for n in presets.PRESET_ALIASES
+                  if off(n, presets.ALL_PRESETS[n]().cfg)) == [
+        "adpll_100m_10g", "adpll_bb_100m_10g"]
 
 
 def test_config_file_keys():
@@ -377,7 +382,7 @@ def test_an_empty_form_edit_leaves_a_fractional_preset_alone():
     -> 9695999.999999912 on an edit to an unrelated field."""
     from pllsim.guiutil import apply_overrides
     for name in ("cppll_frac_38p4m_6g", "sspll_frac_19p2m_4p806g",
-                 "spll_frac_52m_6p253g", "adpll_bb_100m_10g"):
+                 "spll_frac_52m_6p253g", "adpll_bb_100m_10p05g"):
         stock, edited = (presets.ALL_PRESETS[name]() for _ in range(2))
         apply_overrides(edited.cfg, {})
         assert stock.cfg.frac.frac == edited.cfg.frac.frac, name
@@ -700,7 +705,7 @@ def test_summary_counts():
     assert s == {"fields": 272, "passes": 182, "conditional": 44, "single-domain": 29,
                  "refused": 15, "finding": 0, "skipped": 2, "unused": 11}
     assert s["fields"] == sum(v for k, v in s.items() if k not in ("fields", "unused"))
-    assert len(FINDINGS) == 3
+    assert len(FINDINGS) == 2
 
 
 if __name__ == "__main__":      # python -m tests.test_field_dial

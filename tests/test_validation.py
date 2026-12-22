@@ -103,7 +103,7 @@ def _integer_n(name):
 
 
 def _tdc_gain_error(ge):
-    p = presets.ALL_PRESETS["adpll_100m_10g"]()
+    p = presets.ALL_PRESETS["adpll_100m_10p05g"]()
     p.cfg.tdc.gain_error = ge
     return p
 
@@ -154,7 +154,7 @@ def test_every_boundary_code_can_fire(code, quick):
         "flicker-floor": ctx(band=(1.0, 4.8e6)),
         "conditional-stability": ctx(n_crossings=2),
         "bbpd-linearization": BoundaryContext(
-            pll=presets.ALL_PRESETS["adpll_bb_100m_10g"](), ar=None, sim=None,
+            pll=presets.ALL_PRESETS["adpll_bb_100m_10p05g"](), ar=None, sim=None,
             band=(1e5, 1e6), n_cycles=1),
         "dsm-tonal": BoundaryContext(
             pll=presets.ALL_PRESETS["cppll_frac_38p4m_6g"](), ar=None,
@@ -164,7 +164,7 @@ def test_every_boundary_code_can_fire(code, quick):
             band=(1e5, 1e6), n_cycles=1),
         # the stock TDC ADPLL moved to integer N: 0.20 bin of dither
         "tdc-dead-zone": BoundaryContext(
-            pll=_integer_n("adpll_100m_10g"), ar=None, sim=None,
+            pll=_integer_n("adpll_100m_10p05g"), ar=None, sim=None,
             band=(1e5, 1e6), n_cycles=1),
         "tdc-gain-error": BoundaryContext(
             pll=_tdc_gain_error(0.05), ar=None, sim=None,

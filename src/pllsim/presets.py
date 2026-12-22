@@ -6,6 +6,9 @@ baseline).  Calibrator objects are created per call — they carry state.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from .arch.adpll import ADPLL, ADPLLConfig, DLFConfig
 from .arch.cppll import CPPLL, CPPLLConfig, FracConfig
 from .arch.ilcm import ILCM, ILCMConfig
@@ -77,7 +80,7 @@ def spll_100m_8g() -> SPLL:
         fll_i=1e-6, fll_engage=3e6, fll_release=600e3))
 
 
-def adpll_100m_10g() -> ADPLL:
+def adpll_100m_10p05g() -> ADPLL:
     """Counter-assisted fractional ADPLL (ex05 part 1), ~110 fs."""
     return ADPLL(ADPLLConfig(
         fref=100e6, fout=100.503 * 100e6,
@@ -98,7 +101,7 @@ def ilcm_250m_12g() -> ILCM:
         ref_pn_dbchz=-155.0, ftl_f_lsb=20e3))
 
 
-def adpll_bb_100m_10g() -> ADPLL:
+def adpll_bb_100m_10p05g() -> ADPLL:
     """DTC + bang-bang fractional ADPLL (ex05 part 2), ~140 fs (time
     domain; 114 fs before the -160 dBc/Hz divider term existed)."""
     from .blocks.dtc import DTCConfig
@@ -353,15 +356,54 @@ def bench_elshazly13_mdll_375m_1p5g() -> MDLL:
         int_band=(1e3, 100e6)))
 
 
-ALL_PRESETS = {
+#: Names a preset used to have -> the name it has now.  An old name keeps
+#: working wherever a name is taken -- ALL_PRESETS[...], a config file's
+#: "preset", the command line, `presets.<old name>()` -- and is listed
+#: nowhere: the preset list, a saved file and every report carry the current
+#: one.
+#:
+#: The two ADPLL presets were "..._100m_10g" until the dial audit (finding
+#: INV): they are 10.0503 GHz, FCW 100.503, and a name is where a reader --
+#: or a test author -- takes the frequency plan from.  Every TDC-ADPLL test
+#: point derived from a preset that was fractional under an integer-looking
+#: name, which is how issue #76's blind spot stayed unseen.
+PRESET_ALIASES: dict[str, str] = {
+    "adpll_100m_10g": "adpll_100m_10p05g",
+    "adpll_bb_100m_10g": "adpll_bb_100m_10p05g",
+}
+
+
+def canonical_name(name: str) -> str:
+    """The current name of a preset given its current or an older name
+    (anything else comes back unchanged, for the caller to refuse)."""
+    return PRESET_ALIASES.get(name, name) if isinstance(name, str) else name
+
+
+class _Presets(dict):
+    """name -> factory.  Iterating, len() and keys() give the current names
+    only; looking one up also accepts a name in PRESET_ALIASES."""
+
+    def __missing__(self, name):
+        if name in PRESET_ALIASES:
+            return self[PRESET_ALIASES[name]]
+        raise KeyError(name)
+
+    def __contains__(self, name) -> bool:
+        return dict.__contains__(self, canonical_name(name))
+
+    def get(self, name, default=None):
+        return dict.get(self, canonical_name(name), default)
+
+
+ALL_PRESETS: dict[str, Callable[[], Any]] = _Presets({
     "cppll_19p2m_4p8g": cppll_19p2m_4p8g,
     "cppll_frac_38p4m_6g": cppll_frac_38p4m_6g,
     "sspll_19p2m_4p8g": sspll_19p2m_4p8g,
     "sspll_frac_19p2m_4p806g": sspll_frac_19p2m_4p806g,
     "spll_100m_8g": spll_100m_8g,
     "spll_frac_52m_6p253g": spll_frac_52m_6p253g,
-    "adpll_100m_10g": adpll_100m_10g,
-    "adpll_bb_100m_10g": adpll_bb_100m_10g,
+    "adpll_100m_10p05g": adpll_100m_10p05g,
+    "adpll_bb_100m_10p05g": adpll_bb_100m_10p05g,
     "ilcm_250m_12g": ilcm_250m_12g,
     "mdll_150m_2p4g": mdll_150m_2p4g,
     "bench_gao09_sspll_55p25m_2p21g": bench_gao09_sspll_55p25m_2p21g,
@@ -374,7 +416,11 @@ ALL_PRESETS = {
     "bench_dadalt03_cppll_311m_2p488g": bench_dadalt03_cppll_311m_2p488g,
     "bench_helal09_ilcm_50m_3p2g": bench_helal09_ilcm_50m_3p2g,
     "bench_elshazly13_mdll_375m_1p5g": bench_elshazly13_mdll_375m_1p5g,
-}
+})
+
+# `presets.adpll_100m_10g()` in a script written before the rename
+adpll_100m_10g = adpll_100m_10p05g
+adpll_bb_100m_10g = adpll_bb_100m_10p05g
 
 
 # Published measurements and the time-domain numbers ex10/ex14 produce.  The

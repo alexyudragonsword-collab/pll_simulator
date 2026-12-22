@@ -38,7 +38,7 @@ def test_sspll_and_spll_goldens_lock():
 
 
 def test_adpll_goldens_lock():
-    pll = presets.adpll_100m_10g()
+    pll = presets.adpll_100m_10p05g()
     cols = rg.golden_adpll_tdc(pll.cfg, 30_000)
     assert abs(np.mean(cols["fv"][-2000:]) - pll.cfg.fout) < 5e4
     sim = pll.simulate(30_000, noise=False)

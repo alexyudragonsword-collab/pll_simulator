@@ -29,8 +29,8 @@ REPRESENTATIVE = [
     ("CPPLL", "cppll_frac_38p4m_6g", "charge-pump PLL, fractional-N with DTC"),
     ("SSPLL", "sspll_frac_19p2m_4p806g", "sub-sampling PLL with FLL"),
     ("SPLL", "spll_frac_52m_6p253g", "reference-sampling PLL"),
-    ("ADPLL (TDC)", "adpll_100m_10g", "all-digital PLL, counter + TDC"),
-    ("ADPLL (BBPD)", "adpll_bb_100m_10g", "all-digital PLL, DTC + bang-bang"),
+    ("ADPLL (TDC)", "adpll_100m_10p05g", "all-digital PLL, counter + TDC"),
+    ("ADPLL (BBPD)", "adpll_bb_100m_10p05g", "all-digital PLL, DTC + bang-bang"),
     ("ILCM", "ilcm_250m_12g", "injection-locked clock multiplier with FTL"),
     ("MDLL", "mdll_150m_2p4g", "multiplying DLL"),
 ]

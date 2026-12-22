@@ -22,7 +22,7 @@ from pllsim.export import export
 from pllsim.export import rnm_golden as rg
 from pllsim.guiutil import make_pll
 
-PRESET = "adpll_bb_100m_10g"
+PRESET = "adpll_bb_100m_10p05g"
 
 
 def _pll(lam: str):

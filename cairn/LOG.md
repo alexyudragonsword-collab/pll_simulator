@@ -2,6 +2,21 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-22 · Preset names: the two ADPLLs say 10p05g; old names are aliases (closes INV)
+
+- Owner's decision: rename, keep the old names working.
+  `adpll_100m_10g` -> `adpll_100m_10p05g`, `adpll_bb_100m_10g` ->
+  `adpll_bb_100m_10p05g` (both are 10.0503 GHz, FCW 100.503).
+- `presets.PRESET_ALIASES`; an old name is accepted by `ALL_PRESETS`, a
+  config file's "preset", the CLI, the bridge and `presets.<old>()`, and
+  is listed nowhere.  Files, CLI output and export directories carry the
+  current name.
+- No number moves: 192/192 fingerprints, 438/438 exported files.
+- Audit findings 3 -> 2 (LFNOISE, R3NOISE; both await the owner).
+- Not renamed: release notes, older LOG entries, the ex05 file name.
+- `cairn/dial-audit.md` (entry + pitfall: a name is checked in more places
+  than it is looked up).
+
 ## 2026-12-22 · Dial audit, fix PR F: what a form shows (INERT, INV's reference-page half)
 
 - Each architecture's config declares the fields its engine can never use

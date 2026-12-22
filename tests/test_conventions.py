@@ -157,7 +157,7 @@ def test_reference_spur_matches_the_time_domain(mismatch, leakage):
     assert abs(got - want) < 1.0, f"time domain {got:.1f} vs analytic {want:.1f}"
 
 
-@pytest.mark.parametrize("preset", ["cppll_frac_38p4m_6g", "adpll_bb_100m_10g",
+@pytest.mark.parametrize("preset", ["cppll_frac_38p4m_6g", "adpll_bb_100m_10p05g",
                                     "sspll_frac_19p2m_4p806g",
                                     "spll_frac_52m_6p253g"])
 def test_dtc_jitter_reaches_the_linear_budget(preset):
@@ -180,9 +180,9 @@ def test_dtc_jitter_reaches_the_linear_budget(preset):
 def test_bbpd_sigma_includes_dtc_jitter():
     """The BBPD's linearized gain is set by the jitter at its input, so DTC
     jitter must move the predicted loop bandwidth, not just the noise."""
-    lo = presets.adpll_bb_100m_10g()
+    lo = presets.adpll_bb_100m_10p05g()
     lo.cfg.frac.dtc = replace(lo.cfg.frac.dtc, jitter_rms_s=0.0)
-    hi = presets.adpll_bb_100m_10g()
+    hi = presets.adpll_bb_100m_10p05g()
     hi.cfg.frac.dtc = replace(hi.cfg.frac.dtc, jitter_rms_s=500e-15)
     # measured 2026-09-10: 500 fs of DTC jitter on a 100 fs BBPD puts the UGB
     # at 0.403 of the clean one; 0.97 asks only that it moved
@@ -195,22 +195,22 @@ def test_adpll_rejects_kwargs_its_mode_cannot_honour():
     modulation in it, and the EVM then reads as noise-limited."""
     mod = np.zeros(5_000)
     mod[1000:] = 1e6
-    bb = presets.adpll_bb_100m_10g()
+    bb = presets.adpll_bb_100m_10p05g()
     with pytest.raises(TypeError, match="mod_freq"):
         bb.simulate(5_000, mod_freq=mod)
     with pytest.raises(TypeError, match="tdc_cal"):
-        presets.adpll_bb_100m_10g().simulate(5_000, tdc_cal=object())
+        presets.adpll_bb_100m_10p05g().simulate(5_000, tdc_cal=object())
     with pytest.raises(TypeError, match="dtc_gain_init_error"):
-        presets.adpll_100m_10g().simulate(5_000, dtc_gain_init_error=0.05)
+        presets.adpll_100m_10p05g().simulate(5_000, dtc_gain_init_error=0.05)
     # the supported combinations still run
-    presets.adpll_100m_10g().simulate(3_000, mod_freq=np.zeros(3_000))
-    presets.adpll_bb_100m_10g().simulate(3_000, dtc_gain_init_error=0.02)
+    presets.adpll_100m_10p05g().simulate(3_000, mod_freq=np.zeros(3_000))
+    presets.adpll_bb_100m_10p05g().simulate(3_000, dtc_gain_init_error=0.02)
 
 
 def test_fll_stability_says_which_architectures_have_an_fll():
     from pllsim.settling import fll_stability
     assert fll_stability(presets.sspll_19p2m_4p8g())["margin"] > 0   # 1.36 measured
-    for nm in ("cppll_19p2m_4p8g", "adpll_100m_10g", "ilcm_250m_12g",
+    for nm in ("cppll_19p2m_4p8g", "adpll_100m_10p05g", "ilcm_250m_12g",
                "mdll_150m_2p4g"):
         with pytest.raises(TypeError, match="no FLL hand-off"):
             fll_stability(presets.ALL_PRESETS[nm]())
@@ -229,7 +229,7 @@ def test_unconverged_calibration_is_flagged_not_silently_reported():
 
 # ------------------------------------------- knobs that only some engines read
 @pytest.mark.parametrize("preset", ["cppll_19p2m_4p8g", "sspll_19p2m_4p8g",
-                                    "spll_100m_8g", "adpll_100m_10g",
+                                    "spll_100m_8g", "adpll_100m_10p05g",
                                     "mdll_150m_2p4g"])
 def test_tuning_nonlinearity_reaches_every_engine_that_has_a_tuning_law(preset):
     """nl1/nl2 live on the shared OscConfig, so an engine that computes
@@ -290,7 +290,7 @@ def test_no_spur_reported_when_there_is_nothing_to_report():
 
 def test_adpll_tdc_tabulates_its_fractional_spur():
     """TDC mode takes a fractional FCW natively, so the beat is really there."""
-    p = presets.adpll_100m_10g()
+    p = presets.adpll_100m_10p05g()
     assert p.cfg.fcw % 1.0 > 0
     assert any("fractional FCW" in n for n in p.analyze().notes)
     spurs = [v for v in p.simulate(200_000, seed=1).spurs_fft.values()
@@ -308,14 +308,14 @@ def test_selector_will_not_recommend_an_engine_that_cannot_modulate():
             assert supports_two_point(c.pll)
     assert rep.best is not None and supports_two_point(rep.best.pll)
     # and the GUIs read the same predicate rather than their own name list
-    assert "adpll_bb_100m_10g" not in two_point_presets()
-    assert "adpll_100m_10g" in two_point_presets()
+    assert "adpll_bb_100m_10p05g" not in two_point_presets()
+    assert "adpll_100m_10p05g" in two_point_presets()
 
 
 # ------------------------------- shared knobs: implemented, or refused loudly
 @pytest.mark.parametrize("preset", ["cppll_19p2m_4p8g", "sspll_19p2m_4p8g",
-                                    "spll_100m_8g", "adpll_100m_10g",
-                                    "adpll_bb_100m_10g", "ilcm_250m_12g",
+                                    "spll_100m_8g", "adpll_100m_10p05g",
+                                    "adpll_bb_100m_10p05g", "ilcm_250m_12g",
                                     "mdll_150m_2p4g"])
 def test_supply_pushing_reaches_every_engine(preset):
     """pushing_hz_v is on the shared OscConfig; for a long time only the CPPLL
@@ -340,7 +340,7 @@ def test_band_search_runs_in_every_architecture_that_accepts_bands(preset):
     assert abs(sim.freq_out[-1] - p.cfg.fout) < 1e-4 * p.cfg.fout
 
 
-@pytest.mark.parametrize("preset", ["adpll_100m_10g", "ilcm_250m_12g",
+@pytest.mark.parametrize("preset", ["adpll_100m_10p05g", "ilcm_250m_12g",
                                     "mdll_150m_2p4g"])
 def test_architectures_without_a_band_search_refuse_bands(preset):
     """export emits a band-search FSM for any osc.n_bands > 1, so an engine
@@ -354,7 +354,7 @@ def test_architectures_without_a_band_search_refuse_bands(preset):
 
 @pytest.mark.parametrize("preset", ["sspll_frac_19p2m_4p806g",
                                     "spll_frac_52m_6p253g",
-                                    "adpll_bb_100m_10g"])
+                                    "adpll_bb_100m_10p05g"])
 def test_lut_cal_is_refused_where_it_is_not_wired(preset):
     """It lives on the shared FracConfig but only the CPPLL consumes it.
     Wiring it naively into the others measurably made the INL spur worse with

@@ -30,7 +30,7 @@ SEED = 1
 N_CYCLES = 4_000
 # A bang-bang detector passes a noise change on only when it flips a
 # decision, which a +10 % or +1 dB step first does after 1 700-12 900 cycles
-# on adpll_bb_100m_10g (measured: ref, divider, DTC and BBPD noise fields all
+# on adpll_bb_100m_10p05g (measured: ref, divider, DTC and BBPD noise fields all
 # bit-identical at 4 000).  20 000 reads every one of them.
 N_CYCLES_BY_ARCH = {"ADPLL:dtc_bbpd": 20_000}
 

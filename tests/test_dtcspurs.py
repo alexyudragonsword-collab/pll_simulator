@@ -65,7 +65,7 @@ def test_prediction_matches_noise_free_sim():
 
 def test_all_frac_archs_carry_spur_table():
     for nm in ("cppll_frac_38p4m_6g", "sspll_frac_19p2m_4p806g",
-               "spll_frac_52m_6p253g", "adpll_bb_100m_10g"):
+               "spll_frac_52m_6p253g", "adpll_bb_100m_10p05g"):
         ar = presets.ALL_PRESETS[nm]().analyze()
         tab = [k for k in ar.spurs_analytic if k.startswith("frac_spur")]
         assert tab, f"{nm}: no frac_spur entries in spurs_analytic"

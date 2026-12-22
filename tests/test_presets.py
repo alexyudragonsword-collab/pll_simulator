@@ -14,8 +14,8 @@ BOUNDS = {
     # SPLL fractional: reference-referred PD puts DTC noise x N at the
     # output; analyze() carries the conservative 1% post-cal DSM residual
     "spll_frac_52m_6p253g": (120, 400),
-    "adpll_100m_10g": (60, 200),
-    "adpll_bb_100m_10g": (60, 260),
+    "adpll_100m_10p05g": (60, 200),
+    "adpll_bb_100m_10p05g": (60, 260),
     "ilcm_250m_12g": (60, 200),
     "mdll_150m_2p4g": (150, 600),
     # JSSC benchmark presets: linear-model jitter vs published class

@@ -113,7 +113,7 @@ INERT_OK = {
     ("cppll_frac_38p4m_6g", "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
     ("sspll_frac_19p2m_4p806g", "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
     ("spll_frac_52m_6p253g", "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
-    ("adpll_bb_100m_10g", "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
+    ("adpll_bb_100m_10p05g", "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
     ("bench_dartizio23_adpllbb_500m_9p2515g",
      "frac.dtc.gain_error_residual"): _GAIN_UNDER_LMS,
     ("bench_markulic16_sspll_frac_40m_10p25g",

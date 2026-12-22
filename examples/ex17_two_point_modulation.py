@@ -61,7 +61,7 @@ print("=== Part 1: ADPLL (TDC) digital two-point, 10 Mb/s GMSK @ 10.05 GHz ===")
 print(f"{'direct-path gain error':>26s}{'EVM [%]':>10s}{'EVM [dB]':>10s}")
 evm_adpll = []
 for eps in ERRS:
-    e, _ = run(presets.adpll_100m_10g(), 100e6, 10e6, 1.0 + eps, seed=1)
+    e, _ = run(presets.adpll_100m_10p05g(), 100e6, 10e6, 1.0 + eps, seed=1)
     evm_adpll.append(e)
     print(f"{100 * eps:25.0f}%{e['evm_pct']:10.2f}{e['evm_db']:10.1f}")
 print("matched two-point is noise-limited; the loop BW (~1 MHz) plays no "

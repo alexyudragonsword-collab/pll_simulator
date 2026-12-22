@@ -17,7 +17,7 @@ from pllsim.arch.base import dtc_gain_error, dtc_start_gain_error, gain_lms_adap
 from pllsim.guiutil import frac_presets, make_pll, simulate_kwargs, spur_page_pll
 
 DTC = ["cppll_frac_38p4m_6g", "sspll_frac_19p2m_4p806g", "spll_frac_52m_6p253g",
-       "adpll_bb_100m_10g"]
+       "adpll_bb_100m_10p05g"]
 LMS_OFF = {"frac.dtc_cal.mu": "0", "frac.dtc_cal.mu_final": "0"}
 
 
@@ -123,7 +123,7 @@ def test_uncorrected_error_gives_the_same_lines(name, pair):
     ("bench_markulic16_sspll_frac_40m_10p25g", 198.96, 165.92),
     ("cppll_frac_38p4m_6g", 188.20, 180.15),
     ("spll_frac_52m_6p253g", 257.97, 247.72),
-    ("adpll_bb_100m_10g", 153.88, 141.83),
+    ("adpll_bb_100m_10p05g", 153.88, 141.83),
     ("bench_dartizio23_adpllbb_500m_9p2515g", 59.33, 58.60),
     ("bench_wu19_spll_frac_52m_6p253g", 80.85, 78.69)])
 def test_stock_linear_model_no_longer_budgets_a_residual(name, before, after):

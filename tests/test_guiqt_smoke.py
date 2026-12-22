@@ -101,7 +101,7 @@ def test_workbench_says_what_a_coarse_m_costs_and_hides_what_it_misses(app):
     assert "MB" in page.fine_note.text()
     assert "under-resolved" in page.fine_note.text()
     # and an architecture with no analog control node says so instead
-    page.preset.setCurrentText("adpll_100m_10g")
+    page.preset.setCurrentText("adpll_100m_10p05g")
     page.fine_os.setValue(64)
     assert "no intra-period record" in page.fine_note.text()
     page.deleteLater()

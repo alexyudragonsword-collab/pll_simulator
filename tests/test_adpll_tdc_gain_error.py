@@ -33,7 +33,7 @@ from pllsim.core import boundaries
 from pllsim.synth import design_adpll_dlf
 from pllsim.validation import BOUNDARIES, BoundaryContext
 
-PRESET = "adpll_100m_10g"
+PRESET = "adpll_100m_10p05g"
 #: offsets between the 100 kHz-spaced lines of the stock channel (frac 0.503)
 F_BETWEEN = np.array([3.5e5, 9.5e5, 2.15e6, 5.15e6, 9.95e6])
 
@@ -342,4 +342,4 @@ def test_boundary_fires_only_with_a_gain_error():
     assert entry.applies(ctx(_pll(-0.01)))
     assert not entry.applies(ctx(_pll(0.0)))
     # the BBPD loop has a TDCConfig too and never uses it
-    assert not entry.applies(ctx(presets.ALL_PRESETS["adpll_bb_100m_10g"]()))
+    assert not entry.applies(ctx(presets.ALL_PRESETS["adpll_bb_100m_10p05g"]()))

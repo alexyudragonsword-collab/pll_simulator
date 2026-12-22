@@ -73,9 +73,9 @@ HIDDEN = {
     "cppll_19p2m_4p8g": set(),
     "sspll_19p2m_4p8g": set(),
     "spll_100m_8g": set(),
-    "adpll_100m_10g": {"osc.n_bands", "osc.band_step_hz", "bb_jitter_rms_s",
+    "adpll_100m_10p05g": {"osc.n_bands", "osc.band_step_hz", "bb_jitter_rms_s",
                        "bb_meta_window_s"},
-    "adpll_bb_100m_10g": {"osc.n_bands", "osc.band_step_hz"},
+    "adpll_bb_100m_10p05g": {"osc.n_bands", "osc.band_step_hz"},
     "ilcm_250m_12g": {"osc.gain", "osc.n_bands", "osc.band_step_hz"},
     "mdll_150m_2p4g": {"osc.n_bands", "osc.band_step_hz"},
 }
@@ -114,12 +114,12 @@ def test_every_preset_declares_only_fields_it_has():
 
 def test_the_bang_bang_fields_follow_the_mode():
     """Hidden on the TDC loop, shown -- and read -- on the bang-bang one."""
-    tdc = {s.path for s in enumerate_fields(make_pll("adpll_100m_10g").cfg)}
-    bb = {s.path for s in enumerate_fields(make_pll("adpll_bb_100m_10g").cfg)}
+    tdc = {s.path for s in enumerate_fields(make_pll("adpll_100m_10p05g").cfg)}
+    bb = {s.path for s in enumerate_fields(make_pll("adpll_bb_100m_10p05g").cfg)}
     assert not {"bb_jitter_rms_s", "bb_meta_window_s"} & tdc
     assert {"bb_jitter_rms_s", "bb_meta_window_s"} <= bb
-    a = make_pll("adpll_bb_100m_10g").analyze().jitter_fs
-    b = make_pll("adpll_bb_100m_10g", {"bb_jitter_rms_s": "300f"}).analyze().jitter_fs
+    a = make_pll("adpll_bb_100m_10p05g").analyze().jitter_fs
+    b = make_pll("adpll_bb_100m_10p05g", {"bb_jitter_rms_s": "300f"}).analyze().jitter_fs
     assert (round(a, 2), round(b, 2)) == (141.83, 143.65)
 
 
@@ -136,7 +136,10 @@ def test_a_field_the_engine_reads_is_not_hidden_elsewhere():
 @pytest.mark.parametrize("old", [OLD_ILCM, OLD_ADPLL_TDC],
                          ids=["ilcm", "adpll_tdc"])
 def test_a_config_file_written_before_still_loads(old):
-    name = old["preset"]
+    # the ADPLL file names its preset as it was called then (adpll_100m_10g);
+    # what loading returns is the name it has now
+    name = presets.canonical_name(old["preset"])
+    assert (name == old["preset"]) == (old is OLD_ILCM)
     pll, got = config_from_dict(old)
     assert got == name
     stock = make_pll(name)
@@ -180,12 +183,12 @@ def test_a_field_no_config_has_is_still_an_unknown_field():
 @pytest.mark.parametrize("name, path, value, why", [
     ("ilcm_250m_12g", "osc.gain", "5", "evaluates no tuning law"),
     ("ilcm_250m_12g", "osc.band_step_hz", "200M", "no coarse-band search"),
-    ("adpll_100m_10g", "bb_jitter_rms_s", "200f", "no bang-bang detector"),
-    ("adpll_100m_10g", "bb_meta_window_s", "50f", "no bang-bang detector"),
-    ("adpll_bb_100m_10g", "osc.band_step_hz", "200M", "no coarse-band search"),
+    ("adpll_100m_10p05g", "bb_jitter_rms_s", "200f", "no bang-bang detector"),
+    ("adpll_100m_10p05g", "bb_meta_window_s", "50f", "no bang-bang detector"),
+    ("adpll_bb_100m_10p05g", "osc.band_step_hz", "200M", "no coarse-band search"),
     ("mdll_150m_2p4g", "osc.band_step_hz", "200M", "no coarse-band search"),
     # the count is refused for the bank, not for a step the form cannot show
-    ("adpll_100m_10g", "osc.n_bands", "2", "no coarse-band search"),
+    ("adpll_100m_10p05g", "osc.n_bands", "2", "no coarse-band search"),
     ("mdll_150m_2p4g", "osc.n_bands", "2", "no coarse-band search"),
 ])
 def test_an_edit_that_cannot_act_is_refused_with_the_reason(name, path, value, why):
@@ -229,10 +232,10 @@ def _export_hash(pll, tmp_path, tag):
 @pytest.mark.parametrize("name, path, value", [
     ("ilcm_250m_12g", "osc.gain", "1.1"),
     ("ilcm_250m_12g", "osc.band_step_hz", "200M"),
-    ("adpll_100m_10g", "bb_jitter_rms_s", "110f"),
-    ("adpll_100m_10g", "bb_meta_window_s", "50f"),
-    ("adpll_100m_10g", "osc.band_step_hz", "200M"),
-    ("adpll_bb_100m_10g", "osc.band_step_hz", "200M"),
+    ("adpll_100m_10p05g", "bb_jitter_rms_s", "110f"),
+    ("adpll_100m_10p05g", "bb_meta_window_s", "50f"),
+    ("adpll_100m_10p05g", "osc.band_step_hz", "200M"),
+    ("adpll_bb_100m_10p05g", "osc.band_step_hz", "200M"),
     ("mdll_150m_2p4g", "osc.band_step_hz", "200M"),
 ])
 def test_the_export_does_not_read_them_either(name, path, value, tmp_path):
@@ -269,7 +272,7 @@ def test_the_corner_statement_is_only_for_that_case():
         assert corner_notes(make(), TT) == [], name
     # f0 also scales the band step, which the ADPLL does not read -- but it
     # scales osc.f0 too, which it does: not an axis that reached nothing
-    assert not [n for n in corner_notes(make_pll("adpll_100m_10g"),
+    assert not [n for n in corner_notes(make_pll("adpll_100m_10p05g"),
                                         Corner("f", f0=0.97))]
     # the MDLL reads osc.gain (its tuning DAC): the axis is real there
     assert not corner_notes(make_pll("mdll_150m_2p4g"), kv)

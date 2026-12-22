@@ -109,8 +109,8 @@ def test_fine_oversample_is_only_offered_where_it_exists():
     """ADPLL has no analog control node to sample inside the period."""
     assert supports_fine(presets.cppll_19p2m_4p8g())
     assert supports_fine(presets.mdll_150m_2p4g())
-    assert not supports_fine(presets.adpll_100m_10g())
-    kw = simulate_kwargs(presets.adpll_100m_10g(), fine_oversample=64)
+    assert not supports_fine(presets.adpll_100m_10p05g())
+    kw = simulate_kwargs(presets.adpll_100m_10p05g(), fine_oversample=64)
     assert "fine_oversample" not in kw
 
 
@@ -162,7 +162,7 @@ def test_a_sub_sampling_loop_reports_no_ripple_and_says_why():
 
 
 def test_a_digital_loop_says_it_has_no_intra_period_record():
-    rows, notes = ref_spur_comparison(presets.adpll_bb_100m_10g())
+    rows, notes = ref_spur_comparison(presets.adpll_bb_100m_10p05g())
     assert rows == []
     assert any("no analog control node" in n for n in notes), notes
 
@@ -197,7 +197,7 @@ def test_unknown_field_rejected():
     "cppll_frac_38p4m_6g",
     "sspll_frac_19p2m_4p806g",
     "spll_frac_52m_6p253g",
-    "adpll_bb_100m_10g",
+    "adpll_bb_100m_10p05g",
 ])
 def test_fref_edit_rederives_the_fraction(name):
     cfg0 = presets.ALL_PRESETS[name]().cfg

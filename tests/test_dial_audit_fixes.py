@@ -76,7 +76,7 @@ def test_the_ilcm_takes_supply_pushing_through_its_config():
             make_pll("ilcm_250m_12g", {field: value})
 
 
-@pytest.mark.parametrize("preset", ["sspll_19p2m_4p8g", "adpll_100m_10g"])
+@pytest.mark.parametrize("preset", ["sspll_19p2m_4p8g", "adpll_100m_10p05g"])
 def test_mod_dp_gain_needs_mod_freq(preset):
     with pytest.raises(TypeError, match="mod_dp_gain scales the direct point"):
         make_pll(preset).simulate(2000, seed=1, mod_dp_gain=0.9)
@@ -98,13 +98,13 @@ def test_the_mdll_refuses_a_per_volt_nonlinearity(field):
 
 # ------------------------------------------------------------------- RAIL
 def test_analyze_says_when_the_adpll_word_cannot_reach_fout():
-    """adpll_100m_10g needs word 2515.  With the word limited below that,
+    """adpll_100m_10p05g needs word 2515.  With the word limited below that,
     simulate() never locks; analyze() used to read 118 fs and say nothing."""
-    pll = make_pll("adpll_100m_10g", {"osc.v_max": "2489.85"})
+    pll = make_pll("adpll_100m_10p05g", {"osc.v_max": "2489.85"})
     notes = [n for n in pll.analyze().notes if "tuning word" in n]
     assert len(notes) == 1 and "+2515 LSB" in notes[0] and "v_max=2489.85" in notes[0]
     assert any("never reached" in n for n in pll.simulate(40_000, seed=1).notes)
-    low = make_pll("adpll_bb_100m_10g", {"osc.v_min": "2540"})
+    low = make_pll("adpll_bb_100m_10p05g", {"osc.v_min": "2540"})
     assert any("v_min=2540" in n for n in low.analyze().notes)
 
 
