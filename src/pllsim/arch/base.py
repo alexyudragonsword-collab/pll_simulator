@@ -530,7 +530,11 @@ def cal_kernel_args(cal) -> tuple[bool, int, np.ndarray, float, float, float, fl
     from ..calibration.lms import CAL_STATE
     if cal is None:
         return (False, 0, np.zeros(CAL_STATE), 0.0, float("nan"), -1.0, 0.0, False)
-    return (True, int(cal.kind), cal.state(), *cal.params())
+    # named, not *cal.params(): the argument is untyped, and a starred Any
+    # makes the whole tuple variadic to a checker (mypy 2.5 rejects it)
+    mu, mu_final, gear_shift_n, ema, center_err = cal.params()
+    return (True, int(cal.kind), cal.state(), mu, mu_final, gear_shift_n, ema,
+            center_err)
 
 
 def lut_kernel_args(lut_cal, n_cycles: int) -> tuple[bool, np.ndarray, np.ndarray,
@@ -555,7 +559,8 @@ def fll_kernel_args(fll) -> tuple[bool, np.ndarray, float, float, int, float, fl
     hyst) of an FLL state machine."""
     if fll is None:
         return (False, np.zeros(5), 0.0, 1.0, 1, 0.0, 1.0, 0.0, 1)
-    return (True, fll.st, *fll.params())
+    n_target, fref, window, f_engage, f_release, i_fll, hyst = fll.params()
+    return (True, fll.st, n_target, fref, window, f_engage, f_release, i_fll, hyst)
 
 
 def lockdet_kernel_args(det) -> tuple[bool, np.ndarray, float, int, int]:
