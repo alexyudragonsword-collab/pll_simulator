@@ -32,22 +32,37 @@ class NoiseSource:
 
 @dataclass
 class FlickerFloorPhase(NoiseSource):
-    """Phase noise with flat floor and 1/f flicker corner.
+    """Phase noise with a flat floor and a close-in rise below a corner.
 
-    S_phi(f) = floor * (1 + fc/f)   [rad^2/Hz, DSB]
+    S_phi(f) = floor * (1 + (fc/f)^(slope/10))   [rad^2/Hz, DSB]
+
+    ``slope`` is the rise below the corner in dB/decade: 10 is flicker
+    (1/f) and the default; a crystal oscillator inside its resonator
+    bandwidth is 20 to 30.  Whatever the slope, the source reads 3.01 dB
+    over its floor at ``fc`` -- the corner is where the two asymptotes
+    cross, so changing the slope pivots the spectrum about that point.
 
     Construct from a spot L(f) in dBc/Hz via from_spot().
     """
 
-    fc: float = 0.0  # flicker corner [Hz]
+    fc: float = 0.0      # corner [Hz]
+    slope: float = 10.0  # rise below the corner [dB/dec]
 
     @classmethod
-    def from_spot(cls, name: str, l_floor_dbchz: float, fc: float = 0.0) -> FlickerFloorPhase:
-        return cls(name=name, unit="rad^2/Hz", level=float(sphi_from_ldbc(l_floor_dbchz)), fc=fc)
+    def from_spot(cls, name: str, l_floor_dbchz: float, fc: float = 0.0,
+                  slope: float = 10.0) -> FlickerFloorPhase:
+        return cls(name=name, unit="rad^2/Hz", level=float(sphi_from_ldbc(l_floor_dbchz)),
+                   fc=fc, slope=slope)
 
     def psd(self, f: np.ndarray) -> np.ndarray:
         f = np.asarray(f, dtype=float)
-        return self.level * (1.0 + self.fc / f)
+        if self.slope == 10.0:
+            # the expression every published number came from, kept as it
+            # was.  (fc/f) ** 1.0 gave the same bits here (numpy 2, glibc,
+            # 200k offsets); the branch is so that this does not rest on
+            # the libm of the Android and Windows builds doing the same
+            return self.level * (1.0 + self.fc / f)
+        return self.level * (1.0 + (self.fc / f) ** (self.slope / 10.0))
 
 
 @dataclass

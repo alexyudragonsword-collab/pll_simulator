@@ -60,6 +60,8 @@ from .base import (
     pull_hz,
     pull_notes,
     pull_spur,
+    reference_rise,
+    reference_source,
     supply_ripple_v,
     word_range_notes,
 )
@@ -102,6 +104,7 @@ class ADPLLConfig:
     dco_dither_order: int = 1          # 0 = none, 1 = EFM1 at fref
     ref_pn_dbchz: float = -155.0
     ref_pn_fc: float = 20e3
+    ref_pn_slope: float = 10.0        # rise below the corner [dB/dec]; XO: 20-30
     kdco_est_error: float = 0.0        # initial Kdco estimate error (fraction)
     frac: FracConfig | None = None     # dtc_bbpd mode: MASH + DTC config
     bb_jitter_rms_s: float = 100e-15   # BBPD input-referred jitter (dtc_bbpd)
@@ -550,7 +553,7 @@ class ADPLL(PLLBase):
         err = 1.0 - h
 
         paths = [
-            NoisePath(FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc),
+            NoisePath(reference_source(c),
                       h * c.fcw),
             NoisePath(c.osc.leeson("dco"), err),
             NoisePath(DcoQuantPhase(name="dco_quant", kdco=c.osc.gain, fs=c.fref,
@@ -862,7 +865,7 @@ class ADPLL(PLLBase):
         c = self.cfg
         if not noise:
             return np.zeros(n_cycles)
-        src = FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc)
+        src = reference_source(c)
         return synth_from_psd(src.psd, c.fref, n_cycles, rng) / (TWOPI * c.fref)
 
     def _div_jitter(self, n_cycles, rng, noise):
@@ -978,6 +981,7 @@ class ADPLL(PLLBase):
                     "jitter does too, at the cost of in-band noise.")
         return postprocess(sim, int_band=c.int_band, spur_offsets=offs,
                            flicker_corner_hz=flicker_corner_hz(c),
+                           ref_rise=reference_rise(c),
                            mod_freq=mod_freq)
 
     def _sim_bbpd(self, n_cycles, noise, calibration, seed, f_start_offset,
@@ -1062,6 +1066,7 @@ class ADPLL(PLLBase):
             frac_spur_offsets(c.frac.frac, c.fref, fmin=8.0 * c.fref / n_cycles),
             c.osc, c.fref)
         sim = postprocess(sim, int_band=c.int_band, spur_offsets=offs,
-                          flicker_corner_hz=flicker_corner_hz(c))
+                          flicker_corner_hz=flicker_corner_hz(c),
+                          ref_rise=reference_rise(c))
         sim.notes.extend(dtc_gain_notes)
         return sim

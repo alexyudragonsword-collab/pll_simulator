@@ -748,6 +748,26 @@ def test_fine_record_interpolates_the_oscillator_between_edges():
     assert fine.jitter_fs / coarse.jitter_fs == pytest.approx(0.95, abs=0.02)
 
 
+def test_ilcm_wraps_about_the_grid_not_the_injection():
+    """Finding ILCMWRAP.  A reference that wanders past pi at the output:
+    the oscillator follows it, and the kernel counts every cycle a slip
+    because it measures the half-turn from the ideal grid."""
+    def run(floor):
+        ov = {"ref_pn_dbchz": floor, "ref_pn_fc": repr(250e6 / 64), "ref_pn_slope": "30"}
+        ar = fd.build("ilcm_250m_12g", ov).analyze()
+        sim = fd.build("ilcm_250m_12g", ov).simulate(60_000, seed=1)
+        f = sim.f_psd
+        m = (f >= 4 * f[0]) & (f < 250e6 / 64)
+        model = np.interp(np.log10(f[m]), np.log10(ar.f), ar.pn_breakdown["total"])
+        over = float(10 * np.log10(np.mean(sim.s_phi_psd[m]) / np.mean(model)))
+        return sim.extra["slips"], float(np.abs(sim.phase_err_out).max()), over
+
+    slips, peak, over = run("-165")
+    assert peak > np.pi and slips > 1000 and over > 8.0, (slips, peak, over)
+    slips, peak, over = run("-168")
+    assert peak < np.pi and slips == 0 and abs(over) < 1.5, (slips, peak, over)
+
+
 def test_tracking_switches_are_read_through_their_error():
     """WHY 'no-error': the ILCM rows for ftl and timing_cal are silent in
     analyze() on the reference preset only because it has no error for them
@@ -819,10 +839,10 @@ def test_the_register_is_consistent():
 def test_summary_counts():
     """The numbers the roadmap and the PR quote."""
     s = summary()
-    assert s == {"fields": 272, "passes": 182, "conditional": 44, "single-domain": 29,
+    assert s == {"fields": 279, "passes": 189, "conditional": 44, "single-domain": 29,
                  "refused": 15, "finding": 0, "skipped": 2, "unused": 11}
     assert s["fields"] == sum(v for k, v in s.items() if k not in ("fields", "unused"))
-    assert len(FINDINGS) == 1
+    assert len(FINDINGS) == 2
 
 
 if __name__ == "__main__":      # python -m tests.test_field_dial

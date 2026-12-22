@@ -2,6 +2,25 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-22 · Reference close-in slope `ref_pn_slope` (issue #97); ILCMWRAP registered
+
+- Owner: #97 after #96, its own small change.
+- `FlickerFloorPhase.slope` [dB/dec], default 10; `arch.base.
+  reference_source(c)` replaces twelve hand-built call sites; the field is
+  on all seven forms (279 audited fields).  Slope 10 is bit-identical to
+  the commit before (18 presets, both domains, both kernel paths).
+- Both domains carry it: analyze() exactly (ratio of sources, 1e-12);
+  simulate() within 0.55 dB at 20 dB/dec and 0.8 dB at 30 on all seven
+  loops, by differencing two runs of one seed.
+- New run note: a steep reference and a record too short to reach the
+  band's lower edge (sspll, 30 dB/dec: 247.9 model, 182.2 at 100k cycles,
+  252.3 at 205k).  Flicker runs say nothing new.
+- New finding ILCMWRAP: the ILCM wraps about the ideal grid, not the
+  injection; a reference wandering past pi reads as 3038 slips, +12 dB.
+  Fix known (two lines), not applied.  Findings 1 -> 2.
+- 33 break-checks red, 0 survivors.
+- `cairn/cross-domain.md` (last section + pitfall), `cairn/dial-audit.md`.
+
 ## 2026-12-22 · The oscillator integrates the control voltage (issue #96; closes SSREC, VHOLD, FINEDIV)
 
 - Owner: #96 first, one change for all three.  Kernels advance phase on

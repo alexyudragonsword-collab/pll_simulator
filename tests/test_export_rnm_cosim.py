@@ -170,8 +170,9 @@ def test_a_variant_top_reproduces_its_golden_table(case, tmp_path):
 #: (the fields an architecture declares unused are no longer rows: 3, 1, 2
 #: and 1 fewer since 2026-12; tests/test_dial_audit_forms.py holds the
 #: export bit-identical with each of them set)
-ROWS_RUN = {"CPPLL": 53, "SSPLL": 48, "SPLL": 50, "ADPLL:tdc": 28,
-            "ADPLL:dtc_bbpd": 35, "ILCM": 23, "MDLL": 18}
+#: (one more each since ref_pn_slope, issue #97)
+ROWS_RUN = {"CPPLL": 54, "SSPLL": 49, "SPLL": 51, "ADPLL:tdc": 29,
+            "ADPLL:dtc_bbpd": 36, "ILCM": 24, "MDLL": 19}
 
 
 @pytest.mark.parametrize("arch", sorted(SPEC))

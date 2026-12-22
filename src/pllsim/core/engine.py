@@ -37,8 +37,12 @@ def detect_lock(t: np.ndarray, ferr: np.ndarray, tol_hz: float, hold: int = 200)
 def postprocess(sim: SimResult, settle_frac: float = 0.25,
                 int_band: tuple[float, float] = (1e3, 100e6),
                 spur_offsets=None, flicker_corner_hz: float = 0.0,
-                mod_freq=None) -> SimResult:
+                mod_freq=None,
+                ref_rise: tuple[float, float] | None = None) -> SimResult:
     """Attach PSD, jitter and spur estimates from the settled portion.
+
+    ``ref_rise`` is the reference's (slope [dB/dec], corner [Hz]); a slope
+    steeper than flicker gates the note about the low end of the band.
 
     ``flicker_corner_hz`` is the highest 1/f corner the run was configured
     with (0 = no flicker anywhere); it gates the synthesis-floor note.
@@ -119,6 +123,23 @@ def postprocess(sim: SimResult, settle_frac: float = 0.25,
                     "is not trustworthy, so neither is the integral over "
                     f"{f1:.3g}..{floor:.3g} Hz — raise the band's lower edge "
                     "or read the figure as approximate there")
+        if (ref_rise is not None and ref_rise[0] > 10.0
+                and f1 > int_band[0] and ref_rise[1] > int_band[0]):
+            # the low-end twin of the note below.  With a flicker reference
+            # the stretch a short record cannot resolve carries next to
+            # nothing and saying so on every run would be noise; with a
+            # crystal's 20-30 dB/dec it is where the reference is largest
+            # (sspll_19p2m_4p8g at 30 dB/dec: analyze() 247.9 fs from 1 kHz,
+            # a 100k-cycle run 182.2 fs from 2 kHz, a 1M-cycle run 244.7)
+            need = int(np.ceil(sim.phase_err_out.size * f1 / int_band[0] / 1e3) * 1e3)
+            sim.notes.append(
+                f"jitter integrated from {f1:.3g} Hz, the lowest offset this "
+                f"record resolves, not from the {int_band[0]:.3g} Hz the "
+                f"linear model integrates from — and the reference rises "
+                f"{ref_rise[0]:g} dB/dec below {ref_rise[1]:.3g} Hz, so the "
+                "stretch left out is where it is largest: this figure reads "
+                f"low against analyze(); about {need} cycles reach the band's "
+                "lower edge")
         if jitter_band_clipped(int_band[1], sim.fs):
             # the largest silent apples-to-oranges these results carried:
             # analyze() integrates the full band, this number stops at what a

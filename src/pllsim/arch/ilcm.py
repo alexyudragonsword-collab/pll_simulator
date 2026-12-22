@@ -53,6 +53,8 @@ from .base import (
     pull_hz,
     pull_notes,
     pull_spur,
+    reference_rise,
+    reference_source,
     supply_ripple_v,
 )
 
@@ -70,6 +72,7 @@ class ILCMConfig:
     inj_jitter_rms_s: float = 20e-15   # injection path random jitter
     ref_pn_dbchz: float = -160.0
     ref_pn_fc: float = 20e3
+    ref_pn_slope: float = 10.0        # rise below the corner [dB/dec]; XO: 20-30
     ftl: bool = True
     ftl_f_lsb: float = 50e3         # frequency DAC LSB
     ftl_mu: float = 1.0
@@ -264,7 +267,7 @@ class ILCM(PLLBase):
 
         paths = [
             NoisePath(c.osc.leeson("osc"), h_osc_eff),
-            NoisePath(FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc),
+            NoisePath(reference_source(c),
                       h_inj * n),
             NoisePath(FlickerFloorPhase(name="inj_jitter", unit="rad^2/Hz",
                                         level=2.0 * (TWOPI * c.fout
@@ -334,7 +337,7 @@ class ILCM(PLLBase):
             if (c.timing_cal and calibration) else None
 
         jit_ref = (synth_from_psd(
-            FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc).psd,
+            reference_source(c).psd,
             c.fref, n_cycles, rng) / (TWOPI * c.fref)) if noise else np.zeros(n_cycles)
 
         osc_noise = osc.noise_steps(n_cycles) if noise else np.zeros(n_cycles)
@@ -376,7 +379,8 @@ class ILCM(PLLBase):
             sim.cal_traces["inj_timing"] = tcal_trace
         sim = postprocess(sim, int_band=c.int_band,
                           spur_offsets=add_pull_offset(None, c.osc, c.fref),
-                          flicker_corner_hz=flicker_corner_hz(c))
+                          flicker_corner_hz=flicker_corner_hz(c),
+                          ref_rise=reference_rise(c))
         # realignment resets the accumulated phase once per reference period,
         # so ref-rate sampling sees only the residual AT the edge and misses
         # what built up in between

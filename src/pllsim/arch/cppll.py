@@ -77,6 +77,8 @@ from .base import (
     pull_hz,
     pull_notes,
     pull_spur,
+    reference_rise,
+    reference_source,
     reject_unusable,
     run_band_select,
     supply_ripple_v,
@@ -128,6 +130,7 @@ class CPPLLConfig:
     filt: FilterDesign
     ref_pn_dbchz: float = -155.0      # reference floor
     ref_pn_fc: float = 20e3           # reference flicker corner
+    ref_pn_slope: float = 10.0        # rise below the corner [dB/dec]; XO: 20-30
     div_pn_dbchz: float = -160.0      # divider floor (at divider output)
     div_pn_fc: float = 100e3
     frac: FracConfig | None = None
@@ -363,7 +366,7 @@ class CPPLL(PLLBase):
         cp_blk = ChargePump(c.cp, 1.0 / c.fref, np.random.default_rng(0))
 
         paths = [
-            NoisePath(FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc),
+            NoisePath(reference_source(c),
                       h_lp * n),
             NoisePath(cp_blk.noise_source(), h_lp * (TWOPI * n / c.cp.icp)),
             NoisePath(c.osc.leeson("vco"), err),
@@ -602,7 +605,7 @@ class CPPLL(PLLBase):
 
         # pre-synthesized reference + divider phase-noise time jitter [s]
         if noise:
-            ref_src = FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc)
+            ref_src = reference_source(c)
             div_src = FlickerFloorPhase.from_spot("div", c.div_pn_dbchz, c.div_pn_fc)
             jit_ref = synth_from_psd(ref_src.psd, c.fref, n_cycles, rng) / (TWOPI * c.fref)
             if c.divider_retimed:
@@ -736,7 +739,8 @@ class CPPLL(PLLBase):
             spur_offsets = (spur_offsets or []) + [c.fref / 2.0]
         sim = postprocess(sim, settle_frac=0.25, int_band=c.int_band,
                           spur_offsets=spur_offsets,
-                          flicker_corner_hz=flicker_corner_hz(c))
+                          flicker_corner_hz=flicker_corner_hz(c),
+                          ref_rise=reference_rise(c))
         sim = tuning_sim_notes(sim, c.osc)
         sim.notes.extend(dtc_gain_notes)
         if fine is not None:
