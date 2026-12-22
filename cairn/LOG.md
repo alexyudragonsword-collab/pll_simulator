@@ -2,6 +2,24 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-22 · Filter resistors in both domains (closes LFNOISE, R3NOISE); three engine gaps registered
+
+- Owner: fix both as one change; register what blocked verification.
+- `LoopFilter.resistor_inputs / resistor_tf / resistor_phase`: exact EMF ->
+  vctrl in analyze() on all three analog loops (R3 gets a path on SSPLL and
+  SPLL), and the same EMFs integrated to open-loop VCO phase in simulate().
+  Continuous source, own random stream, no kernel changed.
+- Linear: CPPLL 258.30 -> 257.15 fs, SSPLL 152.39 -> 152.43, SPLL 207.61 ->
+  207.65.  Runs: +0.2 .. +4.7 % on the eleven analog presets.
+- Verified open loop (theory) and through the loop against the oscillator's
+  own noise -- not as "run == model", which older defects block.
+- New findings, open: SSREC (SSPLL record 3 dB low on VCO-phase noise; the
+  model is right), VHOLD (held control voltage: 0.81 / 0.91 / 0.67 of the
+  loop gain), FINEDIV (fine-record jitter with noise on).  Findings 2 -> 3.
+- Benchmark table re-run; two rows had been stale before this (Gao, Elshazly).
+- `cairn/cross-domain.md` (two new sections), `cairn/dial-audit.md` (entry +
+  pitfall).
+
 ## 2026-12-22 · Preset names: the two ADPLLs say 10p05g; old names are aliases (closes INV)
 
 - Owner's decision: rename, keep the old names working.

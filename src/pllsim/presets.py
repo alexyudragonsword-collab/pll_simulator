@@ -423,7 +423,11 @@ adpll_100m_10g = adpll_100m_10p05g
 adpll_bb_100m_10g = adpll_bb_100m_10p05g
 
 
-# Published measurements and the time-domain numbers ex10/ex14 produce.  The
+# Published measurements and the time-domain numbers ex10/ex14 produce
+# (re-run 2026-12-22, when the filter resistors' noise reached the analog
+# engines: Wu 78 -> 82, Da Dalt 244 -> 254, Gao 122 -> 124.  Two rows had
+# drifted before that with nothing to catch it -- Gao still said 139, which
+# ex10 last printed several releases ago, and Elshazly 415 for 412).  The
 # LINEAR column is deliberately absent: it is computed from the preset on
 # demand (benchmark_table) so it cannot go stale the way two hand-maintained
 # copies of this table did -- both still carried the pre-v0.6.0 numbers after
@@ -431,7 +435,7 @@ adpll_bb_100m_10g = adpll_bb_100m_10p05g
 BENCHMARKS = [
     {"paper": "Gao'09 SSPLL 2.21G int-N (10k-100M)",
      "preset": "bench_gao09_sspll_55p25m_2p21g",
-     "published [fs]": "150", "time-domain [fs]": "139"},
+     "published [fs]": "150", "time-domain [fs]": "124"},
     {"paper": "Dartizio'23 DTC-BB digital PLL 9.25G frac-N",
      "preset": "bench_dartizio23_adpllbb_500m_9p2515g",
      "published [fs]": "77", "time-domain [fs]": "76"},
@@ -443,19 +447,19 @@ BENCHMARKS = [
      "published [fs]": "198 (worst)", "time-domain [fs]": "155"},
     {"paper": "Wu'19 sampling PLL 6.25G frac-N (10k-10M)",
      "preset": "bench_wu19_spll_frac_52m_6p253g",
-     "published [fs]": "75", "time-domain [fs]": "78"},
+     "published [fs]": "75", "time-domain [fs]": "82"},
     # the abstracts of the three below give no integration band; the anchor
     # is the spot phase noise for Da Dalt and the jitter class for the two
     # clock multipliers -- see each preset's docstring
     {"paper": "Da Dalt'03 CPPLL 2.488G int-N (L(1M) -115 dBc/Hz)",
      "preset": "bench_dadalt03_cppll_311m_2p488g",
-     "published [fs]": "860 (band n/a)", "time-domain [fs]": "244"},
+     "published [fs]": "860 (band n/a)", "time-domain [fs]": "254"},
     {"paper": "Helal'09 PILO/ILCM 3.2G x64",
      "preset": "bench_helal09_ilcm_50m_3p2g",
      "published [fs]": "130", "time-domain [fs]": "130"},
     {"paper": "Elshazly'13 digital MDLL 1.5G x4",
      "preset": "bench_elshazly13_mdll_375m_1p5g",
-     "published [fs]": "400", "time-domain [fs]": "415"},
+     "published [fs]": "400", "time-domain [fs]": "412"},
 ]
 
 

@@ -608,27 +608,104 @@ def test_the_supply_axis_says_what_it_did():
     assert "vdd" not in corner_table([row({})])
 
 
-def test_filter_resistor_noise_is_in_no_engine():
-    """Finding LFNOISE.  Every declared source off: the linear model still
-    has the resistors' 4kTR, the run has nothing at all."""
-    quiet = {"osc.pn_dbchz": "-300", "osc.pn_floor_dbchz": "-300", "ref_pn_dbchz": "-300"}
-    for preset, off, linear in (
-            ("cppll_19p2m_4p8g", {"div_pn_dbchz": "-300", "cp.noise_a2hz": "1e-60"}, 50.9),
-            ("sspll_19p2m_4p8g", {"sampler.gm_noise_a2hz": "1e-60", "sampler.c_samp": "1"}, 49.7)):
-        pll = fd.build(preset, {**quiet, **off})
-        assert pll.analyze().jitter_fs == pytest.approx(linear, abs=0.1), preset
-        assert pll.simulate(20_000, seed=1).jitter_fs < 0.01, preset
+_OSC_ONLY = {
+    "cppll_19p2m_4p8g": {"cp.temp_k": "1e-9", "cp.noise_a2hz": "1e-60",
+                         "ref_pn_dbchz": "-300", "div_pn_dbchz": "-300"},
+    "sspll_19p2m_4p8g": {"sampler.temp_k": "1e-9", "sampler.gm_noise_a2hz": "1e-60",
+                         "ref_pn_dbchz": "-300"},
+    "spll_100m_8g": {"sampler.temp_k": "1e-9", "sampler.gm_noise_a2hz": "1e-60",
+                     "ref_pn_dbchz": "-300", "div_pn_dbchz": "-300"},
+}
+"""The oscillator alone: every thermal source off through the temperature,
+which leaves the loop itself as it is."""
 
 
-def test_sampling_loops_have_no_r3_noise_path():
-    """Finding R3NOISE.  All three reference presets run a third-order
-    filter; only the CPPLL's budget has a term for its second resistor."""
-    for preset, has in (("cppll_19p2m_4p8g", True), ("sspll_19p2m_4p8g", False),
-                        ("spll_100m_8g", False)):
-        pll = fd.build(preset)
-        assert pll.cfg.filt.order == 3 and pll.cfg.filt.r3 > 0
-        bd = pll.analyze().pn_breakdown
-        assert "lf_r2" in bd and ("lf_r3" in bd) is has, preset
+def _in_band_db(ar, fs, phase, lo, hi, weight=None):
+    """Mean PSD of a phase record over the model's, lo..hi [dB]; with
+    ``weight`` the model is reshaped first (a predicted transfer ratio)."""
+    from pllsim.core.spectrum import phase_psd
+    f, s = phase_psd(phase[phase.size // 4:], fs)
+    sel = (f >= lo) & (f < hi)
+    model = np.interp(f[sel], ar.f, ar.pn_breakdown["total"])
+    if weight is not None:
+        return float(10 * np.log10(np.mean(model * weight(f[sel])) / np.mean(model)))
+    return float(10 * np.log10(np.mean(s[sel]) / np.mean(model)))
+
+
+def _charge_to_phase_gains(filt, tref, f):
+    """Loop gain per unit of everything outside the filter, three ways: the
+    control voltage read at the end of the cycle and held (the engines at
+    fine_oversample = 1), integrated continuously (a VCO), and the
+    continuous-time expression.  All from the filter's own matrices."""
+    from scipy.linalg import expm
+
+    from pllsim.blocks.loopfilter import LoopFilter
+    lf = LoopFilter(filt, tref)
+    n = lf.a.shape[0]
+    z = np.exp(2j * np.pi * f * tref)
+    hold = lf.charge_tf_z(f) * tref / (z - 1)
+    fa = np.zeros((n + 1, n + 1))
+    fa[:n, :n] = lf.a
+    fa[n, :n] = lf.c
+    fd_, ba, e = expm(fa * tref), np.append(lf.b, 0.0), np.eye(n + 1)[n]
+    integ = np.array([e @ np.linalg.solve(zz * np.eye(n + 1) - fd_, fd_ @ ba) for zz in z])
+    ct = lf.transimpedance(f) / (2j * np.pi * f) / tref
+    return hold, integ, ct
+
+
+def test_sspll_record_is_a_period_ahead_of_its_own_noise():
+    """Finding SSREC.  The oscillator alone: the record reads 3 dB under
+    the model below the bandwidth, and the phase at the sampling instant --
+    rebuilt from the same run -- reads the model."""
+    pll = fd.build("sspll_19p2m_4p8g", _OSC_ONLY["sspll_19p2m_4p8g"])
+    c, ar = pll.cfg, pll.analyze()
+    sim = pll.simulate(200_000, seed=1)
+    fu = ar.loop.f_ugb
+    sampled = sim.phase_err_out - 2 * np.pi * (sim.freq_out - c.fout) / c.fref
+    rec = _in_band_db(ar, sim.fs, sim.phase_err_out, fu / 10, fu / 2)
+    assert rec == pytest.approx(20 * np.log10(1 - 2 * np.pi * fu / c.fref), abs=0.3)
+    assert rec == pytest.approx(-2.95, abs=0.3)
+    assert _in_band_db(ar, sim.fs, sampled, fu / 10, fu / 2) == pytest.approx(0.0, abs=0.3)
+
+
+def test_default_engines_hold_the_control_voltage():
+    """Finding VHOLD.  The hold's loop gain against an integrating VCO's,
+    from the matrices; then the oscillator alone on the two loops whose
+    model is continuous-time, where the run sits on the hold's prediction
+    and off the model's."""
+    for preset, hold_over_integ in (("cppll_19p2m_4p8g", 0.807), ("spll_100m_8g", 0.908),
+                                    ("sspll_19p2m_4p8g", 0.670)):
+        pll = fd.build(preset, _OSC_ONLY[preset])
+        c, ar = pll.cfg, pll.analyze()
+        fu = ar.loop.f_ugb
+        hold, integ, ct = _charge_to_phase_gains(c.filt, 1 / c.fref, np.array([fu / 10]))
+        assert abs(hold[0] / integ[0]) == pytest.approx(hold_over_integ, abs=0.005), preset
+        assert abs(ct[0] / integ[0]) == pytest.approx(1.0, abs=1e-3), preset
+        if preset.startswith("sspll"):
+            continue                 # its model holds too: the domains agree
+        sim = pll.simulate(200_000, seed=1)
+
+        def predicted(f, c=c, ar=ar):
+            g = np.interp(f, ar.f, ar.ntfs["gol"].h.real) + 1j * np.interp(
+                f, ar.f, ar.ntfs["gol"].h.imag)
+            hold, _integ, ct = _charge_to_phase_gains(c.filt, 1 / c.fref, f)
+            return np.abs((1 + g) / (1 + g * hold / ct)) ** 2
+
+        run = _in_band_db(ar, sim.fs, sim.phase_err_out, fu / 10, fu / 2)
+        want = _in_band_db(ar, sim.fs, sim.phase_err_out, fu / 10, fu / 2, weight=predicted)
+        assert run > 0.6 and run == pytest.approx(want, abs=0.3), (preset, run, want)
+
+
+def test_fine_record_jitter_is_not_the_cycle_rate_jitter():
+    """Finding FINEDIV.  The oscillator alone: the fine record's jitter is
+    several times the cycle-rate record's, and none of it is ripple."""
+    for preset, at_least in (("cppll_19p2m_4p8g", 4.0), ("sspll_19p2m_4p8g", 8.0)):
+        ov = _OSC_ONLY[preset]
+        coarse = fd.build(preset, ov).simulate(100_000, seed=2).jitter_fs
+        fine = fd.build(preset, ov).simulate(100_000, seed=2, fine_oversample=4).jitter_fs
+        quiet = fd.build(preset, ov).simulate(100_000, seed=2, fine_oversample=4,
+                                              noise=False).jitter_fs
+        assert fine > at_least * coarse and quiet < 1.0, (preset, coarse, fine, quiet)
 
 
 def test_tracking_switches_are_read_through_their_error():
@@ -705,7 +782,7 @@ def test_summary_counts():
     assert s == {"fields": 272, "passes": 182, "conditional": 44, "single-domain": 29,
                  "refused": 15, "finding": 0, "skipped": 2, "unused": 11}
     assert s["fields"] == sum(v for k, v in s.items() if k not in ("fields", "unused"))
-    assert len(FINDINGS) == 2
+    assert len(FINDINGS) == 3
 
 
 if __name__ == "__main__":      # python -m tests.test_field_dial

@@ -33,7 +33,13 @@ from ..blocks.chargepump import (
 )
 from ..blocks.dtc import DTCConfig, dtc_code, dtc_inl_s, dtc_time
 from ..blocks.lockdetect import lockdet_step
-from ..blocks.loopfilter import FilterDesign, LoopFilter, lf_drive_fine, lf_pulse
+from ..blocks.loopfilter import (
+    RESISTOR_STREAM,
+    FilterDesign,
+    LoopFilter,
+    lf_drive_fine,
+    lf_pulse,
+)
 from ..blocks.oscillator import OscConfig, Oscillator, osc_freq
 from ..calibration.lms import lms_step, lut_bin, lut_step
 from ..core.colored import synth_from_psd
@@ -48,7 +54,6 @@ from ..core.noise import (
     FlickerFloorPhase,
     NoisePath,
     NoiseSource,
-    ResistorNoise,
     ShapedQuantization,
     output_psd,
 )
@@ -349,13 +354,12 @@ class CPPLL(PLLBase):
             NoisePath(FlickerFloorPhase.from_spot("ref", c.ref_pn_dbchz, c.ref_pn_fc),
                       h_lp * n),
             NoisePath(cp_blk.noise_source(), h_lp * (TWOPI * n / c.cp.icp)),
-            # the resistors sit at the loop's temperature (CPConfig.temp_k):
-            # built without it they stayed at 290 K whatever a corner said
-            NoisePath(ResistorNoise(name="lf_r2", unit="V^2/Hz", r_ohm=c.filt.r2,
-                                    temp_k=c.cp.temp_k),
-                      FreqResponse(f, self._r2_vnode_tf(f)) * vco_int * err),
             NoisePath(c.osc.leeson("vco"), err),
         ]
+        # the resistors sit at the loop's temperature (CPConfig.temp_k):
+        # built without it they stayed at 290 K whatever a corner said.
+        # One description for both domains (LoopFilter.resistor_*).
+        paths[2:2] = lf.resistor_paths(f, c.cp.temp_k, vco_int * err)
         notes = []
         if c.divider_retimed:
             # the retiming flop replaces the divider chain's accumulated jitter
@@ -373,12 +377,6 @@ class CPPLL(PLLBase):
             paths.append(NoisePath(
                 FlickerFloorPhase.from_spot("divider", c.div_pn_dbchz,
                                             c.div_pn_fc), h_lp * n))
-        if c.filt.order == 3:
-            h_r3 = 1.0 / (1.0 + 2j * np.pi * f * c.filt.r3 * c.filt.c3)
-            paths.append(NoisePath(ResistorNoise(name="lf_r3", unit="V^2/Hz",
-                                                 r_ohm=c.filt.r3,
-                                                 temp_k=c.cp.temp_k),
-                                   FreqResponse(f, h_r3) * vco_int * err))
         dbl_dbc = None
         if c.ref_doubler_duty_err != 0.0:
             dbl_dbc, dt_pfd = self._doubler_line(lf, kvco)
@@ -477,14 +475,6 @@ class CPPLL(PLLBase):
             jitter_fs=jit, ipn_dbc=ipn_dbc(f, bd["total"], *c.int_band),
             int_band=c.int_band, spurs_analytic=spurs,
             ntfs={"gol": gol, "h_lp": h_lp, "err": err}, notes=notes)
-
-    def _r2_vnode_tf(self, f: np.ndarray) -> np.ndarray:
-        """R2 thermal voltage -> control-node voltage (series R2-C1 loop with C2)."""
-        c = self.cfg.filt
-        s = 2j * np.pi * f
-        zc1 = 1.0 / (s * c.c1)
-        zc2 = 1.0 / (s * c.c2)
-        return zc2 / (c.r2 + zc1 + zc2)
 
     def _doubler_line(self, lf: LoopFilter, kvco: float) -> tuple[float, float]:
         """Line at fref/2 [dBc] and the PFD's standing error [s] under a
@@ -645,6 +635,12 @@ class CPPLL(PLLBase):
         vctrl_rec = np.empty(n_cycles)
         cal_trace = np.empty(n_cycles if dtc_cal is not None else 0)
         osc_noise = osc.noise_steps(n_cycles) if noise else np.zeros(n_cycles)
+        if noise:
+            # the filter resistors, as the open-loop phase their noise
+            # integrates to: the kernel takes it with the oscillator's own
+            osc_noise = osc_noise + lf.resistor_phase(
+                n_cycles, operating_kvco(c.osc, c.fout)[1], c.cp.temp_k,
+                np.random.default_rng([int(seed), RESISTOR_STREAM]))
         m_os = max(int(fine_oversample), 1)
         fine_rec = np.empty(n_cycles * m_os) if m_os > 1 else np.empty(0)
         # at most two draws per cycle (DTC jitter, charge-pump thermal

@@ -119,15 +119,18 @@ def test_uncorrected_error_gives_the_same_lines(name, pair):
 
 
 @pytest.mark.parametrize("name,before,after", [
-    ("sspll_frac_19p2m_4p806g", 287.87, 155.56),
-    ("bench_markulic16_sspll_frac_40m_10p25g", 198.96, 165.92),
-    ("cppll_frac_38p4m_6g", 188.20, 180.15),
-    ("spll_frac_52m_6p253g", 257.97, 247.72),
+    ("sspll_frac_19p2m_4p806g", 287.89, 155.60),
+    ("bench_markulic16_sspll_frac_40m_10p25g", 199.18, 166.18),
+    ("cppll_frac_38p4m_6g", 187.20, 179.10),
+    ("spll_frac_52m_6p253g", 258.33, 248.10),
     ("adpll_bb_100m_10p05g", 153.88, 141.83),
     ("bench_dartizio23_adpllbb_500m_9p2515g", 59.33, 58.60),
-    ("bench_wu19_spll_frac_52m_6p253g", 80.85, 78.69)])
+    ("bench_wu19_spll_frac_52m_6p253g", 81.40, 79.25)])
 def test_stock_linear_model_no_longer_budgets_a_residual(name, before, after):
-    """The seven headline figures that moved, pinned with what they were."""
+    """The seven headline figures that moved, pinned with what they were.
+    (The five analog rows were re-pinned on 2026-12-22, when the filter
+    resistors' linear paths became exact: 287.87/155.56, 198.96/165.92,
+    188.20/180.15, 257.97/247.72 and 80.85/78.69 until then.)"""
     p = make_pll(name)
     assert p.analyze().jitter_fs == pytest.approx(after, abs=0.01)
     q = make_pll(name)

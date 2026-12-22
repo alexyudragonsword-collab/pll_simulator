@@ -482,14 +482,14 @@ CROSS_DOMAIN_GAPS: tuple[KnownGap, ...] = (
              "CPPLL at half the design fref (N doubled, same filter): the "
              "CT model's peaking-region error grows off the designed plan "
              "even at a safe UGB/fref (~1/18)."),
-    KnownGap("cppll-ugb-x1.6", "ct-knee", 5.26,
+    KnownGap("cppll-ugb-x1.6", "ct-knee", 4.33,
              "CPPLL retuned to 1.6x stock UGB (fref/12.7): inside the CT "
              "knee -- deviation grows before the fref/10 warning fires."),
-    KnownGap("cppll-ugb-x1.9", "ct-knee", 6.54,
+    KnownGap("cppll-ugb-x1.9", "ct-knee", 5.58,
              "CPPLL at 1.9x stock UGB (fref/10.7): just under the warning "
-             "threshold, deviation already 6.5 dB in the fref/8..fref/4 "
+             "threshold, deviation already 5.6 dB in the fref/8..fref/4 "
              "bands."),
-    KnownGap("cppll-pm45", "ct-filter-shape", 3.90,
+    KnownGap("cppll-pm45", "ct-filter-shape", 2.57,
              "CPPLL re-synthesized at PM 45 (same UGB): the CT error "
              "depends on the filter's shape, not only on UGB/fref."),
     KnownGap("cppll-fine-m8", "engine-pulse-shape", 2.78,

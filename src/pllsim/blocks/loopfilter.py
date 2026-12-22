@@ -26,8 +26,15 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.linalg import expm
+from scipy.signal import lfilter
 
+from ..core.freqresp import FreqResponse
 from ..core.jit import kernel
+from ..core.noise import KB, NoisePath, ResistorNoise
+
+RESISTOR_STREAM = 0x4C46
+"""Second word of the seed the resistors' draws come from: their own stream,
+so a run's other draws are the ones it made before the resistors were in it."""
 
 
 @dataclass
@@ -265,6 +272,14 @@ def lf_drive_fine(x: np.ndarray, w: np.ndarray, v: np.ndarray, vinv: np.ndarray,
         x[i] = s.real
 
 
+def _psd_factor(q: np.ndarray) -> np.ndarray:
+    """L with L L^T = q for a covariance that may be singular (the phase
+    row is nearly dependent on the modes when a pole is far above 1/tstep,
+    where Cholesky gives up)."""
+    w, v = np.linalg.eigh(0.5 * (q + q.T))
+    return v * np.sqrt(np.clip(w, 0.0, None))
+
+
 class LoopFilter:
     """Exact discrete state-space integrator for the passive CP filter."""
 
@@ -354,6 +369,126 @@ class LoopFilter:
                 out[i, k] = seg_integral(float(ti), float(a), float(b), complex(wk),
                                          self.tstep)
         return out
+
+    # --------------------------------------------------------- resistor noise
+    # One description of the resistors' thermal noise for both domains.  Each
+    # resistor carries an EMF in series with it, white, 4kTR one-sided
+    # (2kTR two-sided, which is what a time-domain intensity is).  It is a
+    # *continuous* source: nothing samples it, so there is no per-cycle
+    # charge convention to pick and no factor of 2 to get wrong.
+    def resistor_inputs(self) -> tuple[list[str], np.ndarray, list[float]]:
+        """(names, G, ohms): column k of G is how resistor k's EMF enters
+        dx/dt.  R2's EMF drives the current through the R2-C1 branch, so it
+        charges C1 and discharges the node by the same charge; R3's moves
+        charge between the two nodes.  Either way the total charge is left
+        alone -- every column is orthogonal to (C1, C2, C3), which is why
+        the type-II integrator mode is never excited."""
+        d = self.d
+        if d.order == 2:
+            return (["r2"], np.array([[1.0 / (d.r2 * d.c1)],
+                                      [-1.0 / (d.r2 * d.c2)]]), [d.r2])
+        return (["r2", "r3"],
+                np.array([[1.0 / (d.r2 * d.c1), 0.0],
+                          [-1.0 / (d.r2 * d.c2), -1.0 / (d.r3 * d.c2)],
+                          [0.0, 1.0 / (d.r3 * d.c3)]]), [d.r2, d.r3])
+
+    def resistor_tf(self, f: np.ndarray, which: str) -> np.ndarray:
+        """Resistor EMF -> vctrl [V/V], exact: C (jwI - A)^-1 g.
+
+        The whole filter loads the resistor here.  The expressions this
+        replaces took R2's noise at node 1 of a filter with no third pole,
+        and R3's as if node 1 were a short: 12 % high on the stock CPPLL's
+        R2 term."""
+        names, g, _ = self.resistor_inputs()
+        gk = g[:, names.index(which)]
+        w = 2j * np.pi * np.asarray(f, dtype=float)
+        n = self.a.shape[0]
+        lhs = w.reshape(-1, 1, 1) * np.eye(n) - self.a
+        x = np.linalg.solve(lhs, np.broadcast_to(gk.reshape(1, n, 1), (w.size, n, 1)))
+        return (x[:, :, 0] @ self.c).reshape(w.shape)
+
+    def resistor_paths(self, f: np.ndarray, temp_k: float,
+                       tail: FreqResponse) -> list[NoisePath]:
+        """One linear path per resistor, ``lf_r2`` and (third order)
+        ``lf_r3``: its 4kTR, the exact transfer to vctrl, then ``tail`` --
+        whatever the loop does to a control-voltage disturbance."""
+        names, _, ohms = self.resistor_inputs()
+        return [NoisePath(ResistorNoise(name=f"lf_{nm}", unit="V^2/Hz", r_ohm=r,
+                                        temp_k=temp_k),
+                          FreqResponse(f, self.resistor_tf(f, nm)) * tail)
+                for nm, r in zip(names, ohms, strict=True)]
+
+    def _resistor_step(self, kvco_hz_v: float, temp_k: float
+                       ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """The resistors' noise over one tstep, in the filter's own modes.
+
+        With y the amplitudes of the decaying modes and theta the open-loop
+        VCO phase the control-voltage noise integrates to (theta' = 2 pi K
+        vctrl), one step is exactly
+
+            y[k+1]   = decay * y[k] + w[k]
+            dtheta[k] = carry . y[k] + u[k]
+
+        with (w, u) jointly Gaussian, covariance ``qd``, independent from
+        step to step.  ``p0`` is the stationary covariance of y.  Nothing is
+        held or sampled inside the step: the phase is the integral of the
+        continuous voltage, which is the point (adding the noise to the
+        capacitor voltages once a cycle, where the engines read them, aliases
+        R3's wideband part into the loop -- measured 61 fs for 45).
+        """
+        _, g, ohms = self.resistor_inputs()
+        lam_all = self._w.real
+        live = np.abs(lam_all) > 1e-9 * np.max(np.abs(lam_all))
+        lam = lam_all[live]
+        gam = self._vinv.real[live] @ g
+        s = gam @ np.diag([2.0 * KB * temp_k * r for r in ohms]) @ gam.T
+        t = self.tstep
+        # kappa * (C V)_i / lambda_i: phase per unit of int (e^{lambda u} - 1)
+        cg = (self.c @ self._v.real)[live] * (2.0 * np.pi * kvco_hz_v) / lam
+        lsum = lam[:, None] + lam[None, :]
+        m = lam.size
+        qd = np.empty((m + 1, m + 1))
+        qd[:m, :m] = s * (np.expm1(lsum * t) / lsum)
+        # the two integrals with (e^{lambda u} - 1) in them cancel in closed
+        # form when a mode is slow against the step, so they are done by
+        # Gauss-Legendre on panels graded toward u = 0, with expm1: smooth on
+        # every panel whatever |lambda| t is
+        xg, wg = np.polynomial.legendre.leggauss(10)
+        edges = np.concatenate([[0.0], np.geomspace(t * 1e-9, t, 240)])
+        half = 0.5 * np.diff(edges)
+        u = (half[:, None] * xg[None, :] + 0.5 * (edges[:-1] + edges[1:])[:, None]).ravel()
+        wu = (half[:, None] * wg[None, :]).ravel()
+        ex = np.exp(lam[:, None] * u[None, :])             # (m, nodes)
+        em = np.expm1(lam[:, None] * u[None, :])
+        j_cross = (ex * wu) @ em.T                         # int e^{li u}(e^{lj u}-1)
+        j_var = (em * wu) @ em.T                           # int (e^{li u}-1)(e^{lj u}-1)
+        qd[:m, m] = qd[m, :m] = (s * j_cross) @ cg
+        qd[m, m] = cg @ (s * j_var) @ cg
+        decay = np.exp(lam * t)
+        return decay, cg * (decay - 1.0), qd, -s / lsum
+
+    def resistor_phase(self, n_cycles: int, kvco_hz_v: float, temp_k: float,
+                       rng: np.random.Generator) -> np.ndarray:
+        """Open-loop VCO phase [rad] the resistors' noise has accumulated by
+        the end of each cycle -- cumulative, the shape OscModel.noise_steps
+        returns, so an engine adds the two and its kernel is untouched.
+
+        ``kvco_hz_v`` is the tuning slope where the loop parks.  The noise is
+        microvolts, so the law's curvature does not come into it; a run still
+        acquiring sees the slope of its lock point, not of where it is.
+        The filter starts in thermal equilibrium (a draw from ``p0``), not
+        from rest, so there is no warm-up in the record."""
+        decay, carry, qd, p0 = self._resistor_step(kvco_hz_v, temp_k)
+        m = decay.size
+        y0 = _psd_factor(p0) @ rng.standard_normal(m)
+        xi = rng.standard_normal((n_cycles, m + 1)) @ _psd_factor(qd).T
+        dtheta = xi[:, m].copy()
+        drive = np.empty(n_cycles)
+        for i in range(m):
+            drive[0] = y0[i]
+            drive[1:] = xi[:-1, i]
+            dtheta += carry[i] * lfilter([1.0], [1.0, -decay[i]], drive)
+        return np.cumsum(dtheta)
 
     # ------------------------------------------------------------ freq domain
     def transimpedance(self, f: np.ndarray) -> np.ndarray:

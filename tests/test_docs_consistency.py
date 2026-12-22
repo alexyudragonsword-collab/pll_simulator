@@ -417,6 +417,30 @@ def test_the_deck_benchmark_table_is_the_live_one():
     for got, want in zip(f["benchmarks"], live, strict=True):
         assert got["paper"] == want["paper"]
         assert got["linear [fs]"] == pytest.approx(want["linear [fs]"], abs=0.1)
+        # the stored column too: the deck kept Gao at 139 and Elshazly at
+        # 415 for as long as the table did, and nothing compared them
+        assert got["time-domain [fs]"] == want["time-domain [fs]"]
+        assert got["published [fs]"] == want["published [fs]"]
+
+
+def test_the_page_benchmark_table_is_the_live_one():
+    """docs/index.html carries the same table by hand, and nothing held it:
+    when the filter resistors' noise moved the analog rows (2026-12-22) it
+    still had Gao's two model columns the wrong way round (122 | 139 for a
+    preset reading 139 linear, 122 time-domain), Markulic's fractional row
+    at a linear 199 fs its own paragraph called a coincidence, and Da Dalt
+    at 258."""
+    html = (ROOT / "docs" / "index.html").read_text()
+    table = html[html.index("Linear model [fs]"):]
+    table = table[:table.index("</table>")]
+    got = re.findall(r"</span></td><td>([^<]*)</td><td>([^<]*)</td>"
+                     r"<td>(?:<b>)?([^<]*)(?:</b>)?</td></tr>", table)
+    live = presets.benchmark_table()
+    assert len(got) == len(live)
+    for (pub, lin, td), want in zip(got, live, strict=True):
+        assert pub == want["published [fs]"], want["paper"]
+        assert lin == str(round(want["linear [fs]"])), want["paper"]
+        assert td == want["time-domain [fs]"], want["paper"]
 
 
 def test_ast_and_collection_agree_that_the_suite_is_not_shrinking():
