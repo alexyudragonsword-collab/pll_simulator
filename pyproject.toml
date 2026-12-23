@@ -54,7 +54,7 @@ where = ["src"]
 markers = [
     "sweep: full cross-domain parameter matrix; runs in its own CI job",
     "sensitivity: per-field perturbation gate over every preset; same CI job as the sweep",
-    "fine_heavy: long intra-period (fine_oversample) records; CI runs them compiled (3.12) and on the 3.10 floor, and deselects them only in the interpreted + coverage job",
+    "fine_heavy: long intra-period (fine_oversample) records; CI runs them on the compiled leg (3.12) only -- the two interpreted jobs (3.11 with coverage, the 3.10 floor) deselect them",
 ]
 testpaths = ["tests"]
 addopts = "-q"

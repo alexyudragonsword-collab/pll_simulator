@@ -2,6 +2,21 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-23 · The 3.10 floor leaves `fine_heavy` out too
+
+- #102 (#98) merged, main a32ddd4, all four jobs green -- but the floor
+  took 33:45 on the PR and 35:02 on main against a limit of 40 (17:51 on
+  #101, same selection).  Uniformly slow runners, not a test.
+- Owner chose deselecting over a longer limit.  `fine_heavy` now runs on
+  the compiled leg only; `tests/test_ci_selection.py` pins the two jobs
+  that leave it out and that exactly one still runs it.
+- What ties the kernel paths is `test_kernels.py` (every preset, edge and
+  fine x8, bit for bit): on both matrix legs, since both install numba;
+  on the floor it is a determinism check.  Two drafts of the workflow
+  comment had this wrong before the test was read.
+- Unrun interpreted from now on: 24 lines of bridge and Qt page code.
+- `cairn/compiled-kernels.md`, "Addition (2026-12-23, later)" + pitfall.
+
 ## 2026-12-23 · `fit_closed_loop` says what it did not find (issue #98)
 
 - Owner: #98 after #97, its own small change.  No estimate moved; the
