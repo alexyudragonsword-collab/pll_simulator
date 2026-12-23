@@ -165,11 +165,16 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PLLSIM_CI: "1"   # a missing optional dependency fails; it must not skip
-        # same selection as the 3.12 job: read the "[N items]" line and
+        # same selection as the 3.11 leg: read the "[N items]" line and
         # compare -- a module-level skip hides a whole file behind one item.
-        # (The 3.11 leg selects 17 fewer: it leaves `fine_heavy` to this job
-        # and to 3.12 -- see there.)
-        run: pytest tests/ -m "not sweep and not sensitivity" -n 4 -v --tb=short
+        # (3.12 selects 17 more: `fine_heavy` runs there only -- see there.)
+        #
+        # `not fine_heavy` here too since the day after it went on the 3.11
+        # leg.  This job has no coverage tracer but it is interpreted all the
+        # same, and the same suite took 17:51, 23, 25:51, 34:40 and 35:02
+        # on five runners against a limit of 40: nothing failed, and one
+        # slower runner would have cancelled it the way 3.11 was.
+        run: pytest tests/ -m "not sweep and not sensitivity and not fine_heavy" -n 4 -v --tb=short
 
   test:
     runs-on: ubuntu-latest
@@ -220,13 +225,21 @@ jobs:
         # own parallel job.  -n 4: the hosted runner has four cores and the
         # suite is deterministic (seed=0 default); measured 15 -> 10 min.
         #
-        # `not fine_heavy`, interpreted leg only.  The seventeen long
+        # `not fine_heavy` on the interpreted leg (and on the 3.10 floor,
+        # which is interpreted too -- see there).  The seventeen long
         # intra-period records (5M closed-form sub-steps in the largest)
         # were ~40 of this leg's ~79 CPU-minutes, and since the fine record
         # carries the period mean (#96: 1.47x per sub-step, interpreted) the
         # leg ran 39 min once and past its 45 three times, on main twice.
-        # They still run compiled on 3.12 and interpreted on the 3.10 floor;
-        # only their line coverage is not counted here.
+        # They still run compiled on 3.12, and nowhere interpreted.  What
+        # ties the two paths is tests/test_kernels.py: every preset,
+        # per-edge and at fine_oversample 8, one subprocess per path, bit
+        # for bit -- on both legs of this matrix, since both install numba
+        # (on the floor, which does not, it is a determinism check).  The
+        # lighter fine-record tests stay in both interpreted jobs.  What
+        # goes unrun interpreted is 24 lines of bridge and Qt page code
+        # (and, on the floor, those lines against the oldest
+        # numpy/scipy/matplotlib); not counted either.
         # tests/test_ci_selection.py holds this to exactly that.
         run: |
           if [ "${PLLSIM_JIT}" = "0" ]; then

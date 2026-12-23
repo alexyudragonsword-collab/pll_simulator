@@ -1,10 +1,11 @@
 """What each CI leg selects, read from the workflow rather than remembered.
 
 `fine_heavy` exists because the interpreted + coverage leg ran out of its
-budget (see the comment in ci.yml).  A marker that takes tests out of a job
-is also the cheapest way there is to stop running a test without anyone
-deciding to, so this file holds it to what was decided: which tests carry
-it, and which one job leaves them out.
+budget, and the interpreted floor came within five minutes of its own (see
+the comments in ci.yml).  A marker that takes tests out of a job is also
+the cheapest way there is to stop running a test without anyone deciding
+to, so this file holds it to what was decided: which tests carry it, which
+two jobs leave them out, and that one job still runs them.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
 
 #: every test function that carries the marker.  Adding one is a decision
-#: about what the coverage job no longer sees: make it here, in the open.
+#: about what only the compiled leg still runs: make it here, in the open.
 FINE_HEAVY = {
     "test_appbridge.py::test_spur_spectrum_m_reaches_the_engine_and_says_when_it_cannot",
     "test_boundaries.py::test_fine_run_does_not_claim_the_spur_is_absent",
@@ -75,21 +76,33 @@ def test_the_marker_is_on_the_tests_that_were_chosen():
     assert "test_field_dial.py::test_summary_counts" in _marked("sensitivity")
 
 
-def test_only_the_coverage_leg_leaves_them_out():
-    """One job deselects them -- the one that measures coverage on the
-    interpreted kernels -- and every other main-suite job runs them."""
+def test_the_two_interpreted_jobs_leave_them_out_and_one_job_runs_them():
+    """Two jobs deselect them -- the one that measures coverage on the
+    interpreted kernels, and the floor, which is interpreted too -- and
+    exactly one main-suite job still runs them.  If that last one ever
+    gained the marker, seventeen tests would run nowhere and every job
+    would stay green."""
     without = [(m, rest) for m, rest in _selections() if "fine_heavy" in m]
-    assert len(without) == 1, without
-    expr, rest = without[0]
-    assert expr == "not sweep and not sensitivity and not fine_heavy"
-    assert "--cov=pllsim" in rest
+    assert len(without) == 2, without
+    assert {m for m, _ in without} == {"not sweep and not sensitivity and not fine_heavy"}
+    assert sorted("--cov=pllsim" in rest for _, rest in without) == [False, True]
     full = [m for m, _ in _selections() if m == "not sweep and not sensitivity"]
-    assert len(full) == 2, _selections()      # 3.12 compiled, 3.10 floor
+    assert len(full) == 1, _selections()      # 3.12 compiled
 
 
-def test_the_leg_that_leaves_them_out_is_the_interpreted_one():
-    """The deselection sits in the PLLSIM_JIT=0 branch; the compiled branch
-    of the same step keeps the full selection."""
+def test_the_floor_is_one_of_the_two():
+    """The job that pins the oldest numpy/scipy/matplotlib: its one pytest
+    run carries the deselection and no coverage tracer."""
+    floor = CI[CI.index("\n  test-minimum:"):CI.index("\n  test:\n")]
+    assert 'python-version: "3.10"' in floor and "numpy==" in floor
+    (expr,) = re.findall(r'pytest tests/ -m "([^"]+)"', floor)
+    assert expr == "not sweep and not sensitivity and not fine_heavy"
+    assert "--cov" not in floor
+
+
+def test_the_leg_that_still_runs_them_is_the_compiled_one():
+    """In the matrix step the deselection sits in the PLLSIM_JIT=0 branch;
+    the compiled branch keeps the full selection, and 3.12 is that branch."""
     step = CI[CI.index('if [ "${PLLSIM_JIT}" = "0" ]; then'):]
     interp, compiled = re.split(r"\n\s*else\n", step, maxsplit=1)
     compiled = re.split(r"\n\s*fi\n", compiled, maxsplit=1)[0]

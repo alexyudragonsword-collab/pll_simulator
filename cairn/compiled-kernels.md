@@ -211,6 +211,49 @@ On CI (PR #101, 87a7ca2): `test (3.11)` 29:03 in all, 27:33 of pytest,
 fail in this container), coverage 93.05 %; 3.12 ran the full 1528 in 13:10
 and the 3.10 floor 1527 + 1 skipped in 17:51.
 
+## Addition (2026-12-23, later): the floor leaves them out too
+
+"The 3.10 floor runs them interpreted without coverage" stopped being true
+the same day.  The floor has no tracer but it is interpreted, and its
+pytest step, on one unchanged selection, read:
+
+| run | `test-minimum` |
+|---|---|
+| PR #101 head | 17:51 |
+| main at 32291c2 | about 23 min (job) |
+| PR #102 head | **33:45** (job 34:40) |
+| main at a32ddd4, two runs | job 35:02 and 25:51 |
+
+against a limit of 40.  In the 33:45 run every tenth of the suite was
+1.5-2x slower than in the 17:51 one -- the runner, not a test (#102 added
+66 fit tests that take seconds).  Nothing failed; one slower runner would
+have cancelled it the way `test (3.11)` was.
+
+Owner's choice of two (deselect, or raise the limit to 50-60): deselect.
+`fine_heavy` now runs on the compiled leg (3.12) **only**.  What that
+leaves standing between the two kernel paths is `tests/test_kernels.py` --
+every preset, per-edge and at `fine_oversample` 8, one subprocess per
+path, bit for bit -- and the lighter fine-record tests, which both
+interpreted jobs keep.  What no interpreted
+job runs any more is the 24 lines listed above (the body of the bridge's
+`spur_spectrum`, two Qt pages); on the floor that also means those lines
+are not run against the oldest numpy/scipy/matplotlib.
+
+`tests/test_ci_selection.py` now pins three things instead of two: the
+marked set, the two jobs that leave it out, and that exactly one job still
+runs it.  The last is the one that matters -- a marker on all three legs
+is seventeen tests that run nowhere under four green checks.
+
+Pitfall (contains: pitfall): **which job proves the two paths equal is
+decided by whether numba is installed, not by the job's PLLSIM_JIT.**
+`test_every_preset_runs_bit_identical_compiled_and_interpreted` starts one
+subprocess with PLLSIM_JIT=1 and one with 0, whatever the job's own
+setting; so it compares compiled with interpreted on both matrix legs
+(3.11 and 3.12 install `[fast]`) and is a determinism check on the floor
+(no numba).  The workflow comment was written wrong twice before the test
+was read: first "both interpreted jobs keep the bit-identity tests", then
+"proved on 3.12 and nowhere else".  Neither was what the file does.
+
 Not done: making `lf_drive_fine` cheaper interpreted.  It evaluates every
 sub-step in closed form (two complex expm1 per segment per mode); sharing
 the boundary exponentials between adjacent segments is bit-identical but
