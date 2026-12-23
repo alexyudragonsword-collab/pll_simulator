@@ -79,6 +79,8 @@ print(f"{'peaking [dB]':30s}{'(meas.)':>12s}{cl.peaking_db:12.1f}")
 print(f"{'skirt L(1M) AS SEEN [dBc/Hz]':30s}{'(bound)':>12s}"
       f"{cl.osc.pn_dbchz:12.1f}")
 print(f"template residual {cl.residual_db_rms:.2f} dB rms")
+for note in cl.notes:               # what the estimators did not find
+    print(f"note: {note}")
 print("two honest limits of a single PN curve, both by design here:\n"
       " * no visible peaking (sources fill the |H| peak) -> PM is NOT "
       "readable from\n   a total-noise plot; measure the loop transfer "

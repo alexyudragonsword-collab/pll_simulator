@@ -63,6 +63,10 @@ if f is not None and l is not None:
                      "peaking": f"{cl.peaking_db:.1f} dB",
                      "skirt L(1M) AS SEEN": f"{cl.osc.pn_dbchz:.1f} dBc/Hz",
                      "residual": f"{cl.residual_db_rms:.2f} dB rms"})
+            # what the estimators did not find (issue #98): a number with
+            # nothing beside it reads as a measurement
+            for note in cl.notes:
+                st.warning(note)
             st.caption(L("裙边三元组只是 VCO 上界；总噪声图上读不出 PM——"
                          "这是单条曲线的物理极限（ex16）。",
                          "the skirt triple only upper-bounds the VCO and PM "

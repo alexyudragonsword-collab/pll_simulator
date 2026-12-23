@@ -230,6 +230,12 @@ def _fit(page):
     page.wait_for_selector("#fit-out img.plot", timeout=120_000)
     txt = page.locator("#fit-out").inner_text()
     assert "11 points" in txt and "in-band" in txt and "synthetic" not in txt, txt[:200]
+    # issue #98: what the locked fit could not find is on the page, the
+    # fit's own notes ahead of the caveat every such fit carries
+    notes = page.evaluate("""() => Array.from(
+      document.querySelectorAll('#fit-out .notes li, #fit-out .note')).map(e => e.textContent)""")
+    assert notes and "only 11 points, too few to find one" in notes[0], notes
+    assert "upper-bounds the VCO" in notes[-1], notes
     page.fill("#fit-text", "hello\nworld")
     page.evaluate("document.getElementById('fit-out').innerHTML = ''")
     page.click("#fit-run")

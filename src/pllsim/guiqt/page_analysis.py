@@ -274,63 +274,74 @@ class FitPage(Page):
         self.status.setText(f"synthetic demo (Wu'19-class SPLL + 0.5 dB "
                             f"instrument noise): {f.size} points")
 
-    def _go(self):
+    def compute_fit(self):
+        """The worker body, named so a test can call exactly what runs."""
         if self._data is None:
             self._demo()
         assert self._data is not None
         f, l = self._data
         mode = self.mode.currentText()
         base = self.baseline.currentText()
+        if mode.startswith("free"):
+            return ("leeson", fit_leeson(f, l))
+        if mode.startswith("locked"):
+            return ("closed", fit_closed_loop(f, l))
+        return ("attr", attribute_budget(presets.ALL_PRESETS[base](), f, l))
 
-        def fn():
-            if mode.startswith("free"):
-                return ("leeson", fit_leeson(f, l))
-            if mode.startswith("locked"):
-                return ("closed", fit_closed_loop(f, l))
-            return ("attr", attribute_budget(presets.ALL_PRESETS[base](),
-                                             f, l))
+    def render_fit(self, res):
+        assert self._data is not None
+        f, l = self._data
+        kind, r = res
+        notes: list[str] = []
+        clear_layout(self._body)
+        fig, ax = plt.subplots(figsize=(8, 4.2))
+        ax.semilogx(f, l, ".", ms=3, alpha=0.5, label="data")
+        if kind == "leeson":
+            rows = [{"parameter": "L(1MHz) 1/f^2",
+                     "value": f"{r.pn_dbchz:.1f} dBc/Hz"},
+                    {"parameter": "1/f^3 corner",
+                     "value": f"{r.pn_f1f3 / 1e3:.0f} kHz"},
+                    {"parameter": "floor",
+                     "value": f"{r.pn_floor_dbchz:.1f} dBc/Hz"},
+                    {"parameter": "residual",
+                     "value": f"{r.residual_db_rms:.2f} dB rms"}]
+            k3, k2, fl = r.k
+            ax.semilogx(f, 10 * np.log10(
+                (k3 / f**3 + k2 / f**2 + fl) / 2), "r", lw=1.8,
+                label="Leeson fit")
+        elif kind == "closed":
+            rows = [{"parameter": "in-band",
+                     "value": f"{r.inband_dbchz:.1f} dBc/Hz"},
+                    {"parameter": "f_3db",
+                     "value": f"{r.f_3db / 1e3:.0f} kHz"},
+                    {"parameter": "UGB est",
+                     "value": f"{r.f_ugb / 1e3:.0f} kHz"},
+                    {"parameter": "peaking",
+                     "value": f"{r.peaking_db:.1f} dB"},
+                    {"parameter": "skirt L(1M) AS SEEN (VCO bound)",
+                     "value": f"{r.osc.pn_dbchz:.1f} dBc/Hz"},
+                    {"parameter": "residual",
+                     "value": f"{r.residual_db_rms:.2f} dB rms"}]
+            notes = list(r.notes)
+        else:
+            rows = [{"group": "+".join(g),
+                     "factor": f"{r.factors[g]:.2f}",
+                     "dB": f"{r.factors_db[g]:+.1f}"}
+                    for g in r.groups]
+            notes = list(r.notes)
+        self._body.addWidget(table_from_rows(rows))
+        for n in notes:
+            lab = QLabel("note: " + n)
+            lab.setWordWrap(True)
+            self._body.addWidget(lab)
+        ax.set_xlabel("offset [Hz]")
+        ax.set_ylabel("L(f) [dBc/Hz]")
+        ax.legend()
+        ax.grid(alpha=0.3, which="both")
+        self.figs.set_figs([fig])
 
-        def done(res):
-            kind, r = res
-            clear_layout(self._body)
-            fig, ax = plt.subplots(figsize=(8, 4.2))
-            ax.semilogx(f, l, ".", ms=3, alpha=0.5, label="data")
-            if kind == "leeson":
-                rows = [{"parameter": "L(1MHz) 1/f^2",
-                         "value": f"{r.pn_dbchz:.1f} dBc/Hz"},
-                        {"parameter": "1/f^3 corner",
-                         "value": f"{r.pn_f1f3 / 1e3:.0f} kHz"},
-                        {"parameter": "floor",
-                         "value": f"{r.pn_floor_dbchz:.1f} dBc/Hz"},
-                        {"parameter": "residual",
-                         "value": f"{r.residual_db_rms:.2f} dB rms"}]
-                k3, k2, fl = r.k
-                ax.semilogx(f, 10 * np.log10(
-                    (k3 / f**3 + k2 / f**2 + fl) / 2), "r", lw=1.8,
-                    label="Leeson fit")
-            elif kind == "closed":
-                rows = [{"parameter": "in-band",
-                         "value": f"{r.inband_dbchz:.1f} dBc/Hz"},
-                        {"parameter": "f_3db",
-                         "value": f"{r.f_3db / 1e3:.0f} kHz"},
-                        {"parameter": "UGB est",
-                         "value": f"{r.f_ugb / 1e3:.0f} kHz"},
-                        {"parameter": "peaking",
-                         "value": f"{r.peaking_db:.1f} dB"},
-                        {"parameter": "skirt L(1M) AS SEEN (VCO bound)",
-                         "value": f"{r.osc.pn_dbchz:.1f} dBc/Hz"}]
-            else:
-                rows = [{"group": "+".join(g),
-                         "factor": f"{r.factors[g]:.2f}",
-                         "dB": f"{r.factors_db[g]:+.1f}"}
-                        for g in r.groups]
-            self._body.addWidget(table_from_rows(rows))
-            ax.set_xlabel("offset [Hz]")
-            ax.set_ylabel("L(f) [dBc/Hz]")
-            ax.legend()
-            ax.grid(alpha=0.3, which="both")
-            self.figs.set_figs([fig])
-        self.run_async(fn, done, self.btn_fit)
+    def _go(self):
+        self.run_async(self.compute_fit, self.render_fit, self.btn_fit)
 
 
 class BenchmarksPage(Page):

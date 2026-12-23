@@ -183,6 +183,7 @@ are the leg's long tail, and CI adds coverage tracing on top:
 | PR #99 head | 39:07, passed |
 | main at 8eade94 (#99 merged), twice | cancelled at the 45-min limit |
 | PR #100 head | cancelled at the 45-min limit (94 % at 29 min) |
+| PR #101 head (this fix) | **27:33**, passed: 1511, coverage 93.05 % |
 
 So main's `test (3.11)` was red from the #99 merge until this was fixed,
 and #100 was merged on the owner's word with that leg cancelled (the other
@@ -204,6 +205,11 @@ the SPLL kernel's fine branch.  That last one is engine code, so the test
 that reaches it (`test_fine_record_carries_it_too`, 3 items, 178 s in one
 interpreted process with coverage) was taken back out of the marker:
 seventeen, not twenty.
+
+On CI (PR #101, 87a7ca2): `test (3.11)` 29:03 in all, 27:33 of pytest,
+1511 passed (the 1507 selected here plus the four Qt title tests that only
+fail in this container), coverage 93.05 %; 3.12 ran the full 1528 in 13:10
+and the 3.10 floor 1527 + 1 skipped in 17:51.
 
 Not done: making `lf_drive_fine` cheaper interpreted.  It evaluates every
 sub-step in closed form (two complex expm1 per segment per mode); sharing
