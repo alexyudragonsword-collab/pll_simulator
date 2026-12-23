@@ -70,6 +70,63 @@ SETTLE_FRAC = 0.25
 TDC_DITHER_BINS = 0.5
 
 
+#: analyze()'s dco_quant term takes the error of the DCO word's quantizer as
+#: white, 1/12 LSB^2.  It is white while the word itself moves by a good part
+#: of an LSB; a word that sits still makes the first-order dither a sawtooth,
+#: whose power is at frac(word)*fref and its multiples, and a plain rounder a
+#: constant.  Measured 2026-12-23 in the engine, the error recorded straight
+#: from the kernel (300k cycles, two seeds, worst band of six from 0.01 to
+#: 0.5 fref against white), on the stock TDC loop and on polar_tx's LTE-20
+#: loop (fref 122.88 MHz, 60 kHz/LSB) with the DCO step scaled:
+#:
+#:   first-order dither   0.02-0.9 dB at 0.30 / 0.34 / 0.60 / 0.68 LSB of
+#:                        word movement, 1.6-2.8 dB at 0.15 / 0.17,
+#:                        4.2-8.5 dB from 0.08 down
+#:   plain rounding       0.1-0.4 dB at 1.2 LSB and up, 0.9-1.7 dB at
+#:                        0.60 / 0.68, 2.8-15 dB from 0.34 down (nothing
+#:                        measured between 0.68 and 1.2)
+#:
+#: The movement is the linear model's (ADPLL.dco_word_rms_lsb), which the
+#: engine's word follows within 4 % from 0.04 to 0.7 LSB with the dither on.
+#: With plain rounding and a still word the loop hunts and the word moves
+#: 0.3 LSB whatever the model says -- which is the case being flagged.
+#:
+#: Which way the error goes is not predicted: it follows where the word's
+#: fraction sits.  On the LTE-20 loop dco_quant read 4.4 dB over white from
+#: 0.03 to 0.1 fref and 2.0-2.8 dB under it above 0.2 fref; with the measured
+#: colour in place of "white" the record is within 0.2 dB of the model.
+#: A modulation that moves the word restores it (polar_tx's LTE-20 command:
+#: within 0.8 dB at 30-55 MHz).
+DCO_WORD_LSB = 0.3
+DCO_WORD_LSB_ROUNDED = 1.0
+
+#: In dtc_bbpd mode the word's movement does not predict the colour: the
+#: bang-bang word takes few values, so the dither's error is not white even
+#: at 2 LSB RMS (stock loop 1.6 dB, 5.8 and 7.0 dB with the DCO step x4 and
+#: x16; bench_dartizio23 4.4 dB at 0.5 LSB), and the linear figure misses the
+#: engine's by up to 2.5x.  So nothing supports the assumption there, and
+#: what decides whether it matters is how much of the budget dco_quant is.
+#: The same share gates the TDC case: a fifth of the budget with the 4-8 dB
+#: of colour above is 1.5-3 dB of the total; a tenth is under 1.2 dB.
+DCO_QUANT_SHARE = 0.2
+
+
+def dco_quant_not_white(mode: str, dither_order: int, word_rms_lsb: float,
+                        share: float) -> bool:
+    """analyze()'s white dco_quant is unsupported and large enough to show.
+
+    ``word_rms_lsb`` is how far the tuning word moves (its own LSB, RMS) and
+    ``share`` the largest part of the reference-rate budget that dco_quant
+    is, from fref/10 to fref/2.  A flag, not a size: see ``DCO_WORD_LSB``.
+    """
+    if share < DCO_QUANT_SHARE:
+        return False
+    if mode != "tdc":
+        return True
+    limit = DCO_WORD_LSB if dither_order >= 1 else DCO_WORD_LSB_ROUNDED
+    return word_rms_lsb < limit
+
+
 def tdc_dead_zone(fcw: float, t_res: float, dither_rms_s: float) -> bool:
     """Integer-N TDC loop with less than TDC_DITHER_BINS of RMS dither."""
     return abs(fcw - round(fcw)) < 1e-9 and dither_rms_s < TDC_DITHER_BINS * t_res

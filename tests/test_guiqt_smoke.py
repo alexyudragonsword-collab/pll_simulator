@@ -79,6 +79,23 @@ def test_workbench_says_what_an_adpll_record_is(app):
     page.deleteLater()
 
 
+def test_workbench_shows_when_the_dco_dither_is_not_white(app):
+    from PySide6.QtWidgets import QLabel
+
+    from pllsim.guiqt.page_workbench import WorkbenchPage
+    page = WorkbenchPage()
+    page.preset.setCurrentText("adpll_100m_10p05g")
+    page.render_analyze(page.compute_analyze())
+    assert not [w for w in page.findChildren(QLabel)
+                if "dco_quant assumes" in w.text()]
+    page.form._edits["osc.gain"].setText("80000")
+    page.render_analyze(page.compute_analyze())
+    told = [w.text() for w in page.findChildren(QLabel)
+            if "dco_quant assumes" in w.text() and w.isVisibleTo(page)]
+    assert len(told) == 1 and "moves 0.15 LSB RMS, under 0.3" in told[0], told
+    page.deleteLater()
+
+
 def test_workbench_form_overrides_flow(app):
     from pllsim.guiqt.page_workbench import WorkbenchPage
     page = WorkbenchPage()

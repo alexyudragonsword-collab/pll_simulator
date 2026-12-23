@@ -332,6 +332,7 @@ def drive(browser, shot: str | None) -> None:
     _fit(page)
     _hidden_fields(page)
     _adpll_record(page, shot)
+    _dco_dither(page)
 
     if shot:
         page.screenshot(path=shot, full_page=True)
@@ -413,6 +414,32 @@ def _adpll_record(page, shot: str | None):
     print("adpll record: the run says its record is the phase at the "
           f"reference instants; the plot carries {len(labels)} lines, the "
           "model of that record among them")
+
+
+def _dco_dither(page):
+    """A DCO step typed four times coarser: the page shows analyze()'s note
+    that dco_quant's white dither is not supported, and not before."""
+    open_section(page, "workbench")
+    page.select_option("#preset", "adpll_100m_10p05g")
+    page.wait_for_selector('#form input[data-path="osc.gain"]',
+                           state="attached", timeout=60_000)
+    seen = []
+    for typed in (None, "80000"):
+        if typed is not None:
+            page.evaluate("""v => {
+              const e = document.querySelector('#form input[data-path="osc.gain"]');
+              e.value = v;
+              e.dispatchEvent(new Event('input', {bubbles: true}));
+              e.dispatchEvent(new Event('change', {bubbles: true})); }""", typed)
+        page.evaluate("document.getElementById('analyze-out').innerHTML = ''")
+        page.click("#run-analyze")
+        page.wait_for_selector("#analyze-out img.plot", timeout=180_000)
+        notes = page.locator("#analyze-out p.note").all_inner_texts()
+        seen.append([n for n in notes if "dco_quant assumes" in n])
+    assert not seen[0], seen[0]
+    assert len(seen[1]) == 1 and "moves 0.15 LSB RMS, under 0.3" in seen[1][0], seen
+    print("dco dither: no note on the stock loop; with a 4x DCO step the page "
+          "says the word moves 0.15 LSB and dco_quant is not white")
 
 
 def _hidden_fields(page):

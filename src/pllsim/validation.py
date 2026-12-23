@@ -39,6 +39,7 @@ from .core.boundaries import (
     NYQ_FRACTION,
     conditionally_stable,
     ct_approx_exceeded,
+    dco_quant_not_white,
     flicker_floor_hz,
     jitter_band_clipped,
     tdc_dead_zone,
@@ -271,6 +272,30 @@ BOUNDARIES: tuple[Boundary, ...] = (
             c.pll.cfg.fcw, c.pll.cfg.tdc.t_res, c.pll.tdc_dither_rms_s()),
         # 0.0: informational where it fires without an error (the stock loop
         # at integer-N); the large case is a pinned KnownGap, not a widening
+    ),
+    Boundary(
+        code="dco-dither-white",
+        statement=(
+            "analyze()'s dco_quant takes the error of the DCO word's "
+            "quantizer as white.  It is white while the word moves by a "
+            "good part of an LSB: with first-order dither, 0.3 LSB RMS "
+            "(under 1 dB of colour from there up, 1.6-2.8 dB at 0.15, "
+            "4-8.5 dB from 0.08 down); with plain rounding, 1 LSB.  Below "
+            "that the dither repeats, its power gathers at the word's "
+            "fraction times fref, and dco_quant reads several dB off in "
+            "either direction -- 4.4 dB over from 0.03 to 0.1 fref and "
+            "2-3 dB under above 0.2 fref on the loop that showed it "
+            "(polar_tx's LTE-20, unmodulated; with the measured colour in "
+            "place of white the record is within 0.2 dB).  A bang-bang "
+            "loop's word takes few values and is not white at any spread "
+            "(1.6-7 dB).  Flagged where either holds and dco_quant is a "
+            "fifth of the budget or more somewhere above fref/10.  A "
+            "modulation that moves the word restores it."),
+        applies=lambda c: hasattr(c.pll, "dco_word_rms_lsb") and dco_quant_not_white(
+            c.pll.cfg.mode, c.pll.cfg.dco_dither_order,
+            c.pll.dco_word_rms_lsb(), c.pll.dco_quant_share()),
+        # 0.0: a flag.  The size and the sign follow the word's fraction,
+        # which nothing here predicts, so there is no honest widening
     ),
     Boundary(
         code="tdc-gain-error",
@@ -563,6 +588,15 @@ CROSS_DOMAIN_GAPS: tuple[KnownGap, ...] = (
              "to 11.5 MHz and 2.6-3.7 dB less below 500 kHz.  Not modelled: "
              "analyze() says so in a note.  -0.05 on the same loop reads "
              "0.9 dB."),
+    KnownGap("adpll-kdco-x16", "dco-dither-white", 3.23,
+             "TDC ADPLL with a 16x coarser DCO step (320 kHz/LSB): the "
+             "tuning word moves 0.04 LSB RMS, its first-order dither "
+             "repeats, and dco_quant -- 98 % of the budget above fref/10 "
+             "-- is not the white term analyze() carries.  simulate() "
+             "reads 2.8 dB under the model at 5-11 MHz and 3.2 dB over it "
+             "at 11-25 MHz (three seeds within 0.1 dB).  The same loop at "
+             "4x the step, 0.15 LSB, is the adpll-kdco-x4 point: flagged, "
+             "within 0.9 dB."),
     KnownGap("cppll_frac-doubler", "doubler-fracn", 8.45,
              "Fractional CPPLL with a 0.5 % reference-doubler duty error: "
              "the fref/2 ripple, sampled at the DSM-dithered edge instants, "

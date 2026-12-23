@@ -2,6 +2,34 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-23 · `dco-dither-white`: the limit is flagged (not fixed)
+
+- Owner: register the boundary and give a note first.
+- Flag = the DCO word moves under 0.3 LSB RMS (1 LSB with plain rounding),
+  or the loop is bang-bang, and dco_quant is a fifth of the budget above
+  fref/10.  Calibrated on the dither's error recorded from the kernel.
+- `ADPLL.dco_word_rms_lsb()` predicts the engine's word within 4 %; not in
+  bang-bang mode, where the flag goes by share alone.
+- No stock preset fires.  Two sweep points: flagged and fine at 4x the DCO
+  step, pinned at 3.23 dB at 16x.
+- 32 mutations; the one that stayed green (the share window's lower edge)
+  is equivalent, and a test now says why.  The note is checked on screen in
+  all three front ends and the phone page (6 more mutations, all red).
+- `cairn/adpll-continuous-time.md`, same section.
+
+## 2026-12-23 · Re-vendor asked of polar_tx; `dco_quant`'s white dither is a limit
+
+- Owner asked for the request: polar_tx#38, pin bc64cb2 -> 59c3adf, 13 of
+  their 23 files.  Overlaid on a copy of their main first.
+- `simulate()` bit for bit on six presets; three of their tests fail, all
+  because `adpll_rxband` multiplies by the hold that `analyze()` now has.
+  Their budget on the old pin and the new `pn_breakdown`: 0.02 dB apart.
+- Found there, in this library: on their LTE-20 loop with no modulation
+  the EFM1's error is not white (lag-1 0.49) and both readings sit
+  1.4-3 dB high above 0.25 fref.  The measured colour closes it to
+  0.2 dB.  The pre-#94 formula fitted by coincidence.  Open, not fixed.
+- `cairn/adpll-continuous-time.md`, "`dco_quant` assumes a white dither".
+
 ## 2026-12-23 · ADPLL `analyze()` reports the output, not the record (issue #94)
 
 - Owner: "continuous-time convention".  `pn_breakdown` / `jitter_fs` had

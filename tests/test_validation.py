@@ -102,6 +102,12 @@ def _integer_n(name):
     return p
 
 
+def _kdco_scaled(k):
+    p = presets.ALL_PRESETS["adpll_100m_10p05g"]()
+    p.cfg.osc.gain *= k
+    return p
+
+
 def _tdc_gain_error(ge):
     p = presets.ALL_PRESETS["adpll_100m_10p05g"]()
     p.cfg.tdc.gain_error = ge
@@ -168,6 +174,10 @@ def test_every_boundary_code_can_fire(code, quick):
             band=(1e5, 1e6), n_cycles=1),
         "tdc-gain-error": BoundaryContext(
             pll=_tdc_gain_error(0.05), ar=None, sim=None,
+            band=(1e5, 1e6), n_cycles=1),
+        # the stock TDC ADPLL with a 4x coarser DCO step: 0.15 LSB of word
+        "dco-dither-white": BoundaryContext(
+            pll=_kdco_scaled(4.0), ar=None, sim=None,
             band=(1e5, 1e6), n_cycles=1),
         "doubler-fracn": BoundaryContext(
             pll=_doubler("cppll_frac_38p4m_6g", 0.005), ar=None, sim=None,

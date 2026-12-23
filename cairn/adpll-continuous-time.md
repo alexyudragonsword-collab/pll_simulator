@@ -76,6 +76,57 @@ against 108.6 over the record's band.  The old "15 %" tests passed because
 "over-predicts" -- the direction every measurement here contradicts.  Not
 reworded in this change.
 
+## `dco_quant` assumes a white dither (open; found 2026-12-23 on polar_tx's loop)
+
+`DcoQuantPhase` takes the EFM1's error as white, 1/12 LSB^2.  It is white
+only while the tuning word moves by a good part of an LSB per cycle.  On
+polar_tx's LTE-20 loop (fref 122.88 MHz, 60 kHz/LSB, 1 ps TDC; `dco_quant`
+is 80-87 % of the budget from 0.2 fref up) and no modulation it is not:
+lag-1 correlation 0.49, PSD 2.0-2.8 dB under white above 0.2 fref and
+4.4 dB over it in 0.03-0.1 fref.
+
+| bare carrier, 3 seeds | 10 MHz | 20 | 30 | 45 | 55 |
+|---|---|---|---|---|---|
+| record - `pn_sampled` [dB] | +1.66 | -0.22 | -1.35 | -2.05 | -2.16 |
+| held waveform - `pn_breakdown` | +1.61 | -0.34 | -1.55 | -2.50 | -2.96 |
+
+With the measured colour in place of "white" the record is within
+0.07-0.17 dB from 0.1 to 0.495 fref: the structure (sequence x |E|^2) is
+right, the assumption is not.  Under polar_tx's LTE modulation the word is
+busy and both readings hold to 0.8 dB at 30-55 MHz.  With the gain / 8 the
+error is white to 0.1 dB.
+
+The formula before #94 carried the same assumption and one sinc^2 more,
+and on this loop that sinc^2 happens to look like the colour: it fitted to
+0.7 dB.  A coincidence, and the reason nothing flagged this earlier.  The
+stock loops could not show it either way: `dco_quant` is 10 dB under the
+DCO there.
+
+**Flagged, not fixed (2026-12-23, later; owner: "register the boundary and
+give a note first").**  `core.boundaries.dco_quant_not_white`, the note in
+`analyze()`, boundary `dco-dither-white`, `tests/test_adpll_dco_dither.py`.
+
+- Predictor: `ADPLL.dco_word_rms_lsb()`, the linear model's word movement
+  (1 kHz to fref/2, everything but dco_quant; the DCO's own noise enters as
+  its sequence x |H/E|^2).  The engine's word follows it within 4 % from
+  0.04 to 0.7 LSB (tdc mode, dither on).
+- Calibration, the dither's error recorded from the kernel, worst of six
+  bands against white: first-order dither 0.02-0.9 dB at 0.30-0.68 LSB,
+  1.6-2.8 dB at 0.15-0.17, 4.2-8.5 dB from 0.08 down -> limit 0.3 LSB.
+  Plain rounding 0.1-0.4 dB from 1.2 LSB, 0.9-1.7 dB at 0.6-0.7,
+  2.8-15 dB from 0.34 down -> limit 1 LSB (nothing measured between).
+- Bang-bang: the predictor fails (2.4-5.1 predicted, 2.0 measured: the word
+  is the bang-bang step) and the colour is there at any spread (1.6-7 dB).
+  Flagged on share alone.
+- Gate: dco_quant a fifth of the budget somewhere above fref/10.  No stock
+  preset fires (TDC loop 0.60 LSB; bang-bang shares 5 and 10 %).
+- Sweep: `adpll-kdco-x4` (0.15 LSB) flagged and within 0.9 dB;
+  `adpll-kdco-x16` (0.04 LSB) pinned at 3.23 dB.  With the measured colour
+  in place of white that loop is within 0.1 dB from 0.1 fref up.
+- Not done: predicting the colour.  It would need the word's mean fraction
+  (channel and DCO centre) and its distribution; the sign of the error
+  changes with it.
+
 ## Pitfalls
 
 - `np.allclose(a, b, rtol=r)` keeps `atol=1e-8` and `pytest.approx(b, rel=r)`
@@ -99,4 +150,9 @@ reworded in this change.
 - `simulate()` still records at the reference instants (FINEINTERP open), so
   the output reading above fref/2 is checked against the stepped loop, not
   against the engine.
-- polar_tx's vendored copy predates this.
+- polar_tx's vendored copy predates this.  Re-vendor requested in
+  polar_tx#38 (2026-12-23), measured on a copy of their main: `simulate()`
+  bit for bit on their six ADPLL presets; their own continuous-time budget
+  (`adpll_rxband`, on the old pin) and the new `pn_breakdown` agree to
+  0.02 dB at six offsets from 1 to 120 MHz -- two models written apart.
+  Left as it is, `adpll_rxband` would apply the hold twice.

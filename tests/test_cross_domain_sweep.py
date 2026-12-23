@@ -216,6 +216,14 @@ GRID = [
       [CLIP, "tdc-gain-error"]),
     P("adpll-intn-tdc-ge", lambda: _tdc_gain_error(0.05, integer=True),
       "ADPLL", [CLIP, "tdc-dead-zone", "tdc-gain-error"]),
+    # a DCO word that hardly moves (found on polar_tx's LTE-20 loop): its
+    # dither stops being white and dco_quant with it.  At 4x the step the
+    # flag fires and the comparison still holds (0.15 LSB, 0.9 dB); at 16x
+    # (0.04 LSB) it does not, and is pinned
+    P("adpll-kdco-x4", lambda: _kdco_scaled(4.0), "ADPLL",
+      [CLIP, "dco-dither-white"]),
+    P("adpll-kdco-x16", lambda: _kdco_scaled(16.0), "ADPLL",
+      [CLIP, "dco-dither-white"]),
     # a reference doubler's duty error (dial audit, DBL).  Integer-N: the
     # model carries the pump's longer on-time, and the point reads as the
     # stock one does.  It does NOT detect that term missing (1.1 dB the other
@@ -328,6 +336,16 @@ def _doubler(name: str, duty_err: float):
 def _tdc_gain_error(ge: float, integer: bool = False):
     p = _integer_n("adpll_100m_10p05g") if integer else _preset("adpll_100m_10p05g")
     p.cfg.tdc.gain_error = ge
+    return p
+
+
+def _kdco_scaled(k: float):
+    """The stock TDC ADPLL with a DCO step k times coarser.  The loop is
+    normalized to the step, so its dynamics do not move; what moves is how
+    far the tuning word travels in its own LSB (0.60 / k) and how much of
+    the budget is the word's quantization."""
+    p = _preset("adpll_100m_10p05g")
+    p.cfg.osc.gain *= k
     return p
 
 

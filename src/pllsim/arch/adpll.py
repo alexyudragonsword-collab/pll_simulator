@@ -482,6 +482,43 @@ class ADPLL(PLLBase):
         # jitter does, and adds no noise of its own (issue #80)
         return math.hypot(c.tdc.jitter_rms_s, sigma_loop_s, c.tdc.dither_rms_s())
 
+    def dco_word_rms_lsb(self) -> float:
+        """RMS movement of the DCO's tuning word, in its own LSB.
+
+        What the loop asks of the word, from 1 kHz to fref/2, before the
+        word is quantized: every term that reaches the output through it,
+        and the correction it applies to the DCO's own noise (that term's
+        sequence times |H/E|^2).  A phase sequence becomes the word's by the
+        difference over a period, |2 sin(pi f/fref)|^2 (fref/(2 pi Kdco))^2.
+        dco_quant is left out: it is what this figure is for
+        (``core.boundaries.dco_quant_not_white``).
+
+        The engine's word follows this within 4 % from 0.04 to 0.7 LSB in
+        tdc mode with the dither on.  In dtc_bbpd mode it does not (the word
+        is the bang-bang step, not a Gaussian sum), and with plain rounding
+        a still word hunts by 0.3 LSB regardless.
+        """
+        c = self.cfg
+        fg = np.geomspace(1e3, c.fref / 2.0, 400)
+        _gol, _kdet, h, paths, _notes = self._noise_paths(fg, record=True)
+        bd = output_psd(paths, fg)
+        s = bd["dco"] * h.mag2() / (1.0 - h).mag2()
+        for name, v in bd.items():
+            if name not in ("total", "dco", "dco_quant"):
+                s = s + v
+        to_word = (2.0 * np.sin(np.pi * fg / c.fref)) ** 2 \
+            * (c.fref / (TWOPI * c.osc.gain)) ** 2
+        return math.sqrt(max(integrate_pn(fg, s * to_word, fg[0], fg[-1]), 0.0))
+
+    def dco_quant_share(self) -> float:
+        """Largest part of the reference-rate budget that is dco_quant,
+        from fref/10 to fref/2.  The loop takes the term out in band, so
+        that is where it is largest and the lower edge decides nothing."""
+        c = self.cfg
+        fg = np.geomspace(c.fref / 10.0, c.fref / 2.0, 60)
+        bd = output_psd(self._noise_paths(fg, record=True)[3], fg)
+        return float(np.max(bd["dco_quant"] / bd["total"]))
+
     def tdc_dither_mod_residual(self, f: np.ndarray, freq_dev_rms_hz: float,
                                 record: bool = False) -> np.ndarray:
         """Output phase PSD [rad^2/Hz, double-sideband, at the DCO] of the
@@ -732,6 +769,34 @@ class ADPLL(PLLBase):
                     "this note.  1 LSB is not enough when a DCO period is "
                     "not a whole number of codes (measured +2.4..+2.9 dB at "
                     "5.46 codes per period, 3 LSB within 0.8 dB).")
+        from ..core.boundaries import (
+            DCO_WORD_LSB,
+            DCO_WORD_LSB_ROUNDED,
+            dco_quant_not_white,
+        )
+        word, share = self.dco_word_rms_lsb(), self.dco_quant_share()
+        if dco_quant_not_white(c.mode, c.dco_dither_order, word, share):
+            if c.mode == "tdc":
+                limit = DCO_WORD_LSB if c.dco_dither_order >= 1 \
+                    else DCO_WORD_LSB_ROUNDED
+                why = (f"the DCO word moves {word:.2f} LSB RMS, under "
+                       f"{limit:g}: "
+                       + ("its first-order dither then repeats instead of "
+                          "randomizing" if c.dco_dither_order >= 1 else
+                          "rounding it then leaves a constant, and the loop "
+                          "hunts"))
+            else:
+                why = ("a bang-bang loop's DCO word takes few values, which "
+                       "its dither does not randomize whatever their spread")
+            notes.append(
+                f"dco_quant assumes a white quantization error and {why}.  "
+                f"It is up to {100 * share:.0f} % of the budget above "
+                "fref/10, and can read several dB off in either direction "
+                "(measured 4.4 dB over from 0.03 to 0.1 fref and 2-3 dB "
+                "under above 0.2 fref on one loop; where the power goes "
+                "follows the word's fraction).  A modulation that moves "
+                "the word, or a smaller DCO step, restores it; compare "
+                "with simulate()")
         if m.f_ugb > c.fref / 10:
             notes.append("UGB > fref/10: discrete loop peaking significant")
         from ..core.boundaries import conditionally_stable
