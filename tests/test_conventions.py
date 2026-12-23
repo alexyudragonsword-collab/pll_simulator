@@ -137,6 +137,7 @@ def test_mismatch_reference_spur_is_doublet_suppressed():
     assert got < naive - 30.0, "the doublet suppression is the whole point"
 
 
+@pytest.mark.fine_heavy
 @pytest.mark.parametrize("mismatch,leakage", [(0.0, 2e-9), (3.0, 0.0), (2.0, 1e-9)])
 def test_reference_spur_matches_the_time_domain(mismatch, leakage):
     """The claim that used to be untestable, now tested.

@@ -2,6 +2,22 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-23 · `test (3.11)` was timing out since #96; marker `fine_heavy`
+
+- #100 (#97) merged on the owner's word, main 43228d5, with `test (3.11)`
+  cancelled at its 45-min limit.  Same on main after #99, twice: the leg
+  had been red since that merge.
+- Cause: #96 made the fine record 1.47x dearer interpreted; the tests on
+  that path are the leg's tail, and CI traces coverage on top.  An earlier
+  note here said the leg had not got longer -- corrected in place.
+- Owner chose: heavy tests on compiled kernels only.  Marker on 17 items;
+  only the interpreted + coverage leg deselects it (3.12 and the 3.10
+  floor run them).  `tests/test_ci_selection.py` pins the set and the job.
+- Local, as CI runs it: 18:00 (was 25:12 without coverage), coverage
+  92.92 % against a floor of 88.  The SPLL kernel's fine branch fell out of
+  the count, so its test was unmarked again.
+- `cairn/compiled-kernels.md`, "Correction (2026-12-23)" + pitfall.
+
 ## 2026-12-22 · Reference close-in slope `ref_pn_slope` (issue #97); ILCMWRAP registered
 
 - Owner: #97 after #96, its own small change.

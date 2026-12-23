@@ -136,6 +136,7 @@ def test_the_gui_warns_when_m_cannot_resolve_the_reset_pulse():
     assert fine_oversample_note(pll, 1) == ""        # M=1 records nothing fine
 
 
+@pytest.mark.fine_heavy
 def test_ref_spur_comparison_matches_the_analytic_model():
     """The comparison both spur pages now offer, checked at the library level.
 

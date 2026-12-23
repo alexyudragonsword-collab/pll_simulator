@@ -70,6 +70,7 @@ def test_workbench_form_overrides_flow(app):
     page.deleteLater()
 
 
+@pytest.mark.fine_heavy
 def test_workbench_fine_oversample_reaches_the_engine(app):
     """The spinbox has to change what the run measures, not just exist.
 
@@ -107,6 +108,7 @@ def test_workbench_says_what_a_coarse_m_costs_and_hides_what_it_misses(app):
     page.deleteLater()
 
 
+@pytest.mark.fine_heavy
 def test_spurs_page_compares_the_reference_spur(app):
     """The Spurs page could only ever show *fractional* spurs.
 
@@ -129,6 +131,7 @@ def test_spurs_page_compares_the_reference_spur(app):
     page.deleteLater()
 
 
+@pytest.mark.fine_heavy
 def test_spurs_page_says_why_a_sampling_loop_has_no_reference_spur(app):
     """"-" with a reason beside it is the answer, not a missing number."""
     from pllsim.guiqt.page_analysis import SpursPage
@@ -168,6 +171,7 @@ def test_spurs_measured_spectrum_survives_an_adpll_preset(app):
     page.deleteLater()
 
 
+@pytest.mark.fine_heavy
 def test_spurs_measured_spectrum_reaches_past_the_reference_edge(app):
     """M is what puts the reference spur in this plot: without it the record
     is one sample per reference edge and nothing at fref can appear."""

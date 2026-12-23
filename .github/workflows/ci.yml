@@ -165,8 +165,10 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PLLSIM_CI: "1"   # a missing optional dependency fails; it must not skip
-        # same selection as the 3.11/3.12 job: read the "[N items]" line and
-        # compare -- a module-level skip hides a whole file behind one item
+        # same selection as the 3.12 job: read the "[N items]" line and
+        # compare -- a module-level skip hides a whole file behind one item.
+        # (The 3.11 leg selects 17 fewer: it leaves `fine_heavy` to this job
+        # and to 3.12 -- see there.)
         run: pytest tests/ -m "not sweep and not sensitivity" -n 4 -v --tb=short
 
   test:
@@ -217,9 +219,18 @@ jobs:
         # the cross-domain matrix and the field-sensitivity gate run in their
         # own parallel job.  -n 4: the hosted runner has four cores and the
         # suite is deterministic (seed=0 default); measured 15 -> 10 min.
+        #
+        # `not fine_heavy`, interpreted leg only.  The seventeen long
+        # intra-period records (5M closed-form sub-steps in the largest)
+        # were ~40 of this leg's ~79 CPU-minutes, and since the fine record
+        # carries the period mean (#96: 1.47x per sub-step, interpreted) the
+        # leg ran 39 min once and past its 45 three times, on main twice.
+        # They still run compiled on 3.12 and interpreted on the 3.10 floor;
+        # only their line coverage is not counted here.
+        # tests/test_ci_selection.py holds this to exactly that.
         run: |
           if [ "${PLLSIM_JIT}" = "0" ]; then
-            pytest tests/ -m "not sweep and not sensitivity" -n 4 -v --tb=short \
+            pytest tests/ -m "not sweep and not sensitivity and not fine_heavy" -n 4 -v --tb=short \
               --cov=pllsim --cov-report=term-missing:skip-covered
           else
             pytest tests/ -m "not sweep and not sensitivity" -n 4 -v --tb=short -p no:cacheprovider

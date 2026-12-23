@@ -40,6 +40,7 @@ def test_m1_run_says_the_reference_spur_is_absent(name):
     assert any("aliases to DC" in n for n in sim.notes), sim.notes
 
 
+@pytest.mark.fine_heavy
 def test_fine_run_does_not_claim_the_spur_is_absent():
     sim = presets.ALL_PRESETS["cppll_19p2m_4p8g"]().simulate(
         20_000, seed=1, fine_oversample=32)
