@@ -107,6 +107,15 @@ def test_an_adpll_run_tells_the_phone_what_its_record_is():
                 if "reference instants" in t["label"]]
 
 
+def test_the_phone_is_told_when_the_dco_dither_is_not_white():
+    got = call("analyze", preset="adpll_100m_10p05g")
+    assert not [n for n in got["notes"] if n.startswith("dco_quant assumes")]
+    got = call("analyze", preset="adpll_100m_10p05g",
+               overrides={"osc.gain": "80000"})
+    (note,) = [n for n in got["notes"] if n.startswith("dco_quant assumes")]
+    assert "moves 0.15 LSB RMS, under 0.3" in note
+
+
 def test_fine_info_matches_the_helpers():
     got = call("fine_info", preset="sspll_19p2m_4p8g", n_cycles=150_000, m=128)
     assert got["supported"] is True

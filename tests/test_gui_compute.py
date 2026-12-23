@@ -127,6 +127,20 @@ def test_workbench_says_what_an_adpll_record_is():
     assert not [w for w in out.warning if "reference instants" in w.value]
 
 
+def test_workbench_shows_when_the_dco_dither_is_not_white():
+    """A DCO step typed four times coarser: the word moves 0.15 LSB and
+    analyze() says dco_quant is not the white term it carries."""
+    at = _run("1_Workbench.py")
+    at.selectbox[0].select("adpll_100m_10p05g").run()
+    out = _press(at, "Run analyze")
+    shown = " ".join(str(getattr(e, "value", "")) for e in out.main)
+    assert "dco_quant assumes a white quantization error" not in shown
+    at.text_input(key="adpll_100m_10p05g:osc.gain").set_value("80000").run()
+    out = _press(at, "Run analyze")
+    shown = " ".join(str(getattr(e, "value", "")) for e in out.main)
+    assert "moves 0.15 LSB RMS, under 0.3" in shown
+
+
 def test_synthesis_solves_every_family():
     at = _run("2_Synthesis.py")
     for key in ("cp", "ss", "sp"):

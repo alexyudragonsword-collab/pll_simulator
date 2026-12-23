@@ -100,7 +100,32 @@ The formula before #94 carried the same assumption and one sinc^2 more,
 and on this loop that sinc^2 happens to look like the colour: it fitted to
 0.7 dB.  A coincidence, and the reason nothing flagged this earlier.  The
 stock loops could not show it either way: `dco_quant` is 10 dB under the
-DCO there.  Not fixed: no note from `analyze()`, no registered boundary.
+DCO there.
+
+**Flagged, not fixed (2026-12-23, later; owner: "register the boundary and
+give a note first").**  `core.boundaries.dco_quant_not_white`, the note in
+`analyze()`, boundary `dco-dither-white`, `tests/test_adpll_dco_dither.py`.
+
+- Predictor: `ADPLL.dco_word_rms_lsb()`, the linear model's word movement
+  (1 kHz to fref/2, everything but dco_quant; the DCO's own noise enters as
+  its sequence x |H/E|^2).  The engine's word follows it within 4 % from
+  0.04 to 0.7 LSB (tdc mode, dither on).
+- Calibration, the dither's error recorded from the kernel, worst of six
+  bands against white: first-order dither 0.02-0.9 dB at 0.30-0.68 LSB,
+  1.6-2.8 dB at 0.15-0.17, 4.2-8.5 dB from 0.08 down -> limit 0.3 LSB.
+  Plain rounding 0.1-0.4 dB from 1.2 LSB, 0.9-1.7 dB at 0.6-0.7,
+  2.8-15 dB from 0.34 down -> limit 1 LSB (nothing measured between).
+- Bang-bang: the predictor fails (2.4-5.1 predicted, 2.0 measured: the word
+  is the bang-bang step) and the colour is there at any spread (1.6-7 dB).
+  Flagged on share alone.
+- Gate: dco_quant a fifth of the budget somewhere above fref/10.  No stock
+  preset fires (TDC loop 0.60 LSB; bang-bang shares 5 and 10 %).
+- Sweep: `adpll-kdco-x4` (0.15 LSB) flagged and within 0.9 dB;
+  `adpll-kdco-x16` (0.04 LSB) pinned at 3.23 dB.  With the measured colour
+  in place of white that loop is within 0.1 dB from 0.1 fref up.
+- Not done: predicting the colour.  It would need the word's mean fraction
+  (channel and DCO centre) and its distribution; the sign of the error
+  changes with it.
 
 ## Pitfalls
 

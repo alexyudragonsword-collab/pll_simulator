@@ -2,6 +2,21 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-23 · `dco-dither-white`: the limit is flagged (not fixed)
+
+- Owner: register the boundary and give a note first.
+- Flag = the DCO word moves under 0.3 LSB RMS (1 LSB with plain rounding),
+  or the loop is bang-bang, and dco_quant is a fifth of the budget above
+  fref/10.  Calibrated on the dither's error recorded from the kernel.
+- `ADPLL.dco_word_rms_lsb()` predicts the engine's word within 4 %; not in
+  bang-bang mode, where the flag goes by share alone.
+- No stock preset fires.  Two sweep points: flagged and fine at 4x the DCO
+  step, pinned at 3.23 dB at 16x.
+- 32 mutations; the one that stayed green (the share window's lower edge)
+  is equivalent, and a test now says why.  The note is checked on screen in
+  all three front ends and the phone page (6 more mutations, all red).
+- `cairn/adpll-continuous-time.md`, same section.
+
 ## 2026-12-23 · Re-vendor asked of polar_tx; `dco_quant`'s white dither is a limit
 
 - Owner asked for the request: polar_tx#38, pin bc64cb2 -> 59c3adf, 13 of
