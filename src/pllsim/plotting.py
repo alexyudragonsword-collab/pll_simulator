@@ -30,10 +30,22 @@ def plot_pn_breakdown(ar: AnalysisResult, sim: SimResult | None = None,
         # MDLL came to read 8-11 dB apart from its own model on every front
         # end.  The suffix names the record, because a curve that quietly
         # changed which run it describes is the thing that hid this.
-        src, f_s, s_s, _fs = sim.reported_psd()
+        src, f_s, s_s, fs_rec = sim.reported_psd()
         label = "time-domain sim" if src == "ref" else "time-domain sim (fine)"
         ax.semilogx(f_s, ldbc_from_sphi(s_s), color="0.55",
                     alpha=0.6, lw=0.8, label=label)
+        if (src == "ref" and ar.pn_sampled is not None
+                and ar.sampled_fs == fs_rec):
+            # The record is the phase at the reference instants and the
+            # black line is the output's: on a loop that holds its
+            # correction between samples they part toward fref/2 (issue
+            # #94).  Drawn so that the gap reads as two quantities and not
+            # as the two domains disagreeing -- only up to fref/2, because
+            # beyond it this curve repeats and the output does not.
+            m = ar.f <= 0.5 * fs_rec
+            ax.semilogx(ar.f[m], ldbc_from_sphi(ar.pn_sampled["total"][m]),
+                        "k--", lw=1.1,
+                        label="total at the reference instants (model of the sim)")
     ax.set_xlim(ar.f[0], fmax or ar.f[-1])
     ax.set_ylim(-180, None)
     ax.set_xlabel("offset frequency [Hz]")

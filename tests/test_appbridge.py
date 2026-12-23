@@ -90,6 +90,23 @@ def test_simulate_round_trip_short():
     assert isinstance(got["notes"], list)
 
 
+def test_an_adpll_run_tells_the_phone_what_its_record_is():
+    """Issue #94.  The note travels as text; the model of the record is a
+    curve in the plot, so it is read from the cursor map that goes with it."""
+    got = call("simulate", preset="adpll_100m_10p05g", n_cycles=30_000, seed=1)
+    told = [n for n in got["notes"] if "phase at the reference instants" in n]
+    assert len(told) == 1 and "pn_sampled" in told[0], got["notes"]
+    pn = next(p for p in got["pngs"] if p["title"] == "phase noise")
+    labels = [t["label"] for t in pn["cursor"]["axes"][0]["traces"]]
+    assert "total (linear model)" in labels
+    assert any("reference instants" in x for x in labels), labels
+    other = call("simulate", preset="cppll_19p2m_4p8g", n_cycles=12_000, seed=1)
+    assert not [n for n in other["notes"] if "reference instants" in n]
+    pn = next(p for p in other["pngs"] if p["title"] == "phase noise")
+    assert not [t for t in pn["cursor"]["axes"][0]["traces"]
+                if "reference instants" in t["label"]]
+
+
 def test_fine_info_matches_the_helpers():
     got = call("fine_info", preset="sspll_19p2m_4p8g", n_cycles=150_000, m=128)
     assert got["supported"] is True

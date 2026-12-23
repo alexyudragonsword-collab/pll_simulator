@@ -41,8 +41,11 @@ from ..core.jitter import integrate_pn, ipn_dbc, rms_jitter_fs
 from ..core.noise import (
     DcoQuantPhase,
     FlickerFloorPhase,
+    Folded,
+    HeldOscillatorImages,
     NoisePath,
     NoiseSource,
+    SampledOscillator,
     ShapedQuantization,
     output_psd,
 )
@@ -69,6 +72,16 @@ from .cppll import FracConfig
 
 TWOPI = 2.0 * np.pi
 
+
+#: What simulate()'s record is, said on every noisy run because the linear
+#: model reports something else by default (issue #94).
+RECORD_NOTE = (
+    "this record is the phase at the reference instants.  The loop holds "
+    "the DCO frequency between them, so the output's phase is another "
+    "spectrum: analyze().pn_breakdown, which is below this record toward "
+    "fref/2 (the DCO's random walk folds into the record, the hold takes "
+    "the rest out of the output) and continues beyond it.  "
+    "analyze().pn_sampled is the model of this record")
 
 #: SeedSequence tag of the subtractive-TDC-dither stream (issue #80); any
 #: fixed value works, it only has to differ from the main stream's.
@@ -458,7 +471,8 @@ class ADPLL(PLLBase):
         """
         c = self.cfg
         fg = np.geomspace(1e3, c.fref / 2.0, 400)
-        _gol, _kdet, _h, paths, _notes = self._noise_paths(fg)
+        # record=True: the TDC reads the phase at the reference instants
+        _gol, _kdet, _h, paths, _notes = self._noise_paths(fg, record=True)
         bd = output_psd(paths, fg)
         s = (bd["total"] - bd.get("tdc_quant", 0.0) - bd.get("tdc_jitter", 0.0)
              - bd.get("dco_quant", 0.0))
@@ -468,7 +482,8 @@ class ADPLL(PLLBase):
         # jitter does, and adds no noise of its own (issue #80)
         return math.hypot(c.tdc.jitter_rms_s, sigma_loop_s, c.tdc.dither_rms_s())
 
-    def tdc_dither_mod_residual(self, f: np.ndarray, freq_dev_rms_hz: float) -> np.ndarray:
+    def tdc_dither_mod_residual(self, f: np.ndarray, freq_dev_rms_hz: float,
+                                record: bool = False) -> np.ndarray:
         """Output phase PSD [rad^2/Hz, double-sideband, at the DCO] of the
         subtractive TDC dither's mismatch under frequency modulation.
 
@@ -493,8 +508,11 @@ class ADPLL(PLLBase):
         +-D is D/sqrt(3) unweighted, but a Hann window centred on each ramp
         weights its middle, where the deviation is smallest, and the
         effective mean-square is 0.24 of that.  Add the result to
-        pn_breakdown["total"] -- same grid, same units, same convention.
-        Zero when the dither is off.
+        pn_breakdown["total"] -- same grid, same units, same convention:
+        the continuous-time output, so the sequence times the frequency
+        hold.  ``record=True`` is the sequence itself, to add to
+        ``pn_sampled["total"]`` when the comparison is with simulate()'s
+        reference-rate record.  Zero when the dither is off.
         """
         c = self.cfg
         f = np.asarray(f, dtype=float)
@@ -505,7 +523,8 @@ class ADPLL(PLLBase):
             c.tdc.dither_rms_s(), 1.0 / (c.fout * math.sqrt(12.0)))
         src = NoiseSource(name="tdc_dither_mod", unit="rad^2/Hz",
                           level=2.0 * (TWOPI * sigma_ui) ** 2 / c.fref)
-        return output_psd([NoisePath(src, h)], f)["tdc_dither_mod"]
+        ntf = h if record else h * FreqResponse.frequency_hold(f, c.fref)
+        return output_psd([NoisePath(src, ntf)], f)["tdc_dither_mod"]
 
     def _tdc_gain_wrap_level(self) -> float:
         """PSD level [rad^2/Hz, at the detector input] of the wrap noise a
@@ -529,7 +548,9 @@ class ADPLL(PLLBase):
         c = self.cfg
         a = c.tdc.gain_error / (1.0 + c.tdc.gain_error)
         fg = np.geomspace(1e3, c.fref / 2.0, 400)
-        _gol, _kdet, h, paths, _notes = self._noise_paths(fg, with_wrap=False)
+        # record=True: sigma is of the phase the detector samples
+        _gol, _kdet, h, paths, _notes = self._noise_paths(fg, with_wrap=False,
+                                                          record=True)
         base = output_psd(paths, fg)["total"]
         h2 = h.mag2()
         level = 0.0
@@ -539,8 +560,36 @@ class ADPLL(PLLBase):
             level = 2.0 * (TWOPI * a) ** 2 * sigma_ui * math.sqrt(2.0 / math.pi) / c.fref
         return level
 
-    def _noise_paths(self, f: np.ndarray, with_wrap: bool = True):
-        """(gol, kdet, h, paths, notes) on grid ``f``: the noise model alone."""
+    def _noise_paths(self, f: np.ndarray, with_wrap: bool = True,
+                     record: bool = False):
+        """(gol, kdet, h, paths, notes) on grid ``f``: the noise model alone.
+
+        The loop is a sampled system and has two spectra (issue #94).
+
+        ``record=True`` is the phase at the reference instants: what the
+        detector sees, what simulate()'s record holds, periodic in fref and
+        meaningful to fref/2.  Every source is a sequence and the transfers
+        are H(z) and 1 - H(z).
+
+        The default is the continuous-time phase of the output.  The loop
+        corrects the DCO by a frequency word it holds for a reference period
+        (``phi_v += fv * tref`` in both kernels), so between instants the
+        correction is the straight line joining them: everything that
+        reaches the output through the word -- reference, detector, DTC,
+        the word's own quantization -- is the sequence above times
+        ``FreqResponse.frequency_hold``, sinc^2(f/fref).  The DCO's own
+        noise is the one term that is at the output without going through
+        the word.  It appears directly, less what the held correction takes
+        back, 1 - hold * H; and the images of it that sampling folded onto
+        f come back through hold * H as noise that was never at f
+        (``HeldOscillatorImages``).  Checked against a loop stepped sixteen
+        times per reference period in tests/test_adpll_continuous_time.py.
+
+        Until 2026-12 analyze() used the sequence's transfers with the
+        continuous-time sources at every offset: the in-band plateau came
+        back at fref (-115.7 dBc/Hz at 99.9 MHz on the stock loop, where the
+        output is the free-running DCO at -147.9) and went into jitter_fs.
+        """
         c = self.cfg
         notes: list[str] = []
         if c.mode == "tdc":
@@ -552,10 +601,15 @@ class ADPLL(PLLBase):
         h = gol.feedback()               # lowpass, ref-referred
         err = 1.0 - h
 
+        leeson = c.osc.leeson("dco")
+        # the sequences, one per source.  Folded: the reference's (and below,
+        # the divider's) flicker is a property of the sequence of edges, so
+        # at 0.7 fref it is what it is at 0.3 fref, not what the analogue
+        # source would read at 70 MHz
         paths = [
-            NoisePath(reference_source(c),
+            NoisePath(Folded(name="ref", inner=reference_source(c), fs=c.fref),
                       h * c.fcw),
-            NoisePath(c.osc.leeson("dco"), err),
+            NoisePath(SampledOscillator(name="dco", osc=leeson, fs=c.fref), err),
             NoisePath(DcoQuantPhase(name="dco_quant", kdco=c.osc.gain, fs=c.fref,
                                     order=max(c.dco_dither_order, 0)), err),
         ]
@@ -596,8 +650,10 @@ class ADPLL(PLLBase):
                 # divider output phase enters at the PD like the reference:
                 # low-passed, multiplied up by the ratio
                 paths.append(NoisePath(
-                    FlickerFloorPhase.from_spot("divider", c.div_pn_dbchz,
-                                                c.div_pn_fc), h * c.fcw))
+                    Folded(name="divider", fs=c.fref,
+                           inner=FlickerFloorPhase.from_spot(
+                               "divider", c.div_pn_dbchz, c.div_pn_fc)),
+                    h * c.fcw))
             else:
                 notes.append("divider phase noise not modelled (div_pn_dbchz "
                              "unset): the feedback divider is noiseless here")
@@ -626,7 +682,18 @@ class ADPLL(PLLBase):
                         ShapedQuantization(name="dsm_residual", unit="rad^2/Hz",
                                            q=TWOPI * eps, fs=c.fref,
                                            order=c.frac.mash_order - 1), h))
-        return gol, kdet, h, paths, notes
+        if record:
+            return gol, kdet, h, paths, notes
+        hold = FreqResponse.frequency_hold(f, c.fref)
+        out: list[NoisePath] = []
+        for pth in paths:
+            if pth.source.name == "dco":
+                out.append(NoisePath(leeson, 1.0 - hold * h))
+                out.append(NoisePath(
+                    HeldOscillatorImages(name="dco", osc=leeson, fs=c.fref), h))
+            else:
+                out.append(NoisePath(pth.source, pth.ntf * hold))
+        return gol, kdet, h, out, notes
 
     def analyze(self, f: np.ndarray | None = None) -> AnalysisResult:
         c = self.cfg
@@ -637,6 +704,9 @@ class ADPLL(PLLBase):
 
         m = loop_metrics(gol, f_limit=c.fref / 2)
         bd = output_psd(paths, f)
+        # the same budget as the reference-rate record holds it: what to
+        # compare simulate() with, and why the two need not be the same curve
+        sampled = output_psd(self._noise_paths(f, record=True)[3], f)
         jit = rms_jitter_fs(f, bd["total"], c.fout, *c.int_band)
         if c.mode == "tdc":
             from ..core.boundaries import TDC_DITHER_BINS, tdc_dead_zone
@@ -722,8 +792,9 @@ class ADPLL(PLLBase):
             if c.tdc.gain_error:
                 # jitter_fs is the noise alone, here as everywhere; with a
                 # gain error the lines are most of what simulate() integrates
-                # (stock loop, +0.05: 124.6 fs of noise, 589.9 fs of lines,
-                # 602.9 together against 601.7 measured), so say so
+                # (stock loop, +0.05: 109.0 fs of noise, 589.9 fs of lines,
+                # 599.9 together against 600.4 measured over 400k cycles),
+                # so say so
                 lo, hi = c.int_band
                 line_var = sum((2.0 * 10.0 ** (dbc / 20.0)) ** 2 / 2.0
                                for off, dbc in lines.items() if lo <= off <= hi)
@@ -759,7 +830,9 @@ class ADPLL(PLLBase):
             f=f, f0=c.fout, pn_breakdown=bd, loop=m, jitter_fs=jit,
             ipn_dbc=ipn_dbc(f, bd["total"], *c.int_band), int_band=c.int_band,
             spurs_analytic=spurs,
-            ntfs={"gol": gol, "h": h, "err": err}, notes=notes)
+            ntfs={"gol": gol, "h": h, "err": err,
+                  "hold": FreqResponse.frequency_hold(f, c.fref)},
+            notes=notes, pn_sampled=sampled, sampled_fs=c.fref)
 
     def _gol_tdc(self, f):
         # loop works in UI: e_ui -> L(z) -> x fref/kdco_hat -> OTW -> DCO phase
@@ -785,12 +858,26 @@ class ADPLL(PLLBase):
         return gol, None
 
     def _gol_bbpd(self, f):
-        """Self-consistent BBPD linearization: Kbb = sqrt(2/pi)/sigma_t."""
+        """Self-consistent BBPD linearization: Kbb = sqrt(2/pi)/sigma_t.
+
+        Solved on a grid of its own.  It used to be solved on the caller's,
+        so the loop depended on where its spectrum was being read: the stock
+        loop's Kbb was 3.54e12 on the default grid and 3.65e12 on two points
+        beyond fref/2, where the integral below has nothing to integrate.
+        The default grid is that own grid, so a default analyze() solves
+        what it always did.
+        """
         c = self.cfg
+        f = np.asarray(f, dtype=float)
+        fl = default_grid(1e2, 1e9)
         q_dtc = c.frac.dtc.t_res if c.frac.dtc is not None else 0.0
         j_dtc = c.frac.dtc.jitter_rms_s if c.frac.dtc is not None else 0.0
         sigma_t = max(c.bb_jitter_rms_s, 1e-15)
-        gol = None
+        # the comparator samples the DCO phase at the reference instants,
+        # folded random walk included
+        s_osc = SampledOscillator(name="dco", osc=c.osc.leeson("dco"),
+                                  fs=c.fref).psd(fl)
+        dlf_dco = self._dlf_fr(fl) * self._dco_phase_fr(fl)
         for _ in range(8):
             # a metastability window costs gain, not output power: the flop
             # still emits +/-1, just uncorrelated with dt inside the window
@@ -798,13 +885,9 @@ class ADPLL(PLLBase):
                    * meta_gain_penalty(c.bb_meta_window_s, sigma_t))
             # e = Kbb * dt_pd ; dt_pd = phi_out/(2π fout)
             det = kbb / (TWOPI * c.fout)
-            gol = self._dlf_fr(f) * self._dco_phase_fr(f) * det
-            h = gol.feedback()
-            err = 1.0 - h
+            err = 1.0 - (dlf_dco * det).feedback()
             # output jitter contributions at the PD
-            s_dco = c.osc.leeson("dco").psd(f) * err.mag2()
-            from ..core.jitter import integrate_pn
-            var_phi = integrate_pn(f, s_dco, 1e4, c.fref / 2)
+            var_phi = integrate_pn(fl, s_osc * err.mag2(), 1e4, c.fref / 2)
             # everything the comparator actually sees: loop-shaped DCO noise,
             # DTC quantization AND the DTC's own random jitter (it sits in the
             # same edge path, so leaving it out over-predicts Kbb and the BW)
@@ -816,6 +899,7 @@ class ADPLL(PLLBase):
             sigma_t = 0.5 * sigma_t + 0.5 * sigma_new
         kbb = (np.sqrt(2.0 / np.pi) / sigma_t
                * meta_gain_penalty(c.bb_meta_window_s, sigma_t))
+        gol = self._dlf_fr(f) * self._dco_phase_fr(f) * (kbb / (TWOPI * c.fout))
         return gol, kbb, sigma_t
 
     # ------------------------------------------------------------ simulate
@@ -979,6 +1063,8 @@ class ADPLL(PLLBase):
                     "ramps).  TDCConfig.dither_lsb breaks it up without "
                     "adding noise (2 LSB or more clears this note); more TDC "
                     "jitter does too, at the cost of in-band noise.")
+        if noise:
+            sim.notes.append(RECORD_NOTE)
         return postprocess(sim, int_band=c.int_band, spur_offsets=offs,
                            flicker_corner_hz=flicker_corner_hz(c),
                            ref_rise=reference_rise(c),
@@ -1069,4 +1155,6 @@ class ADPLL(PLLBase):
                           flicker_corner_hz=flicker_corner_hz(c),
                           ref_rise=reference_rise(c))
         sim.notes.extend(dtc_gain_notes)
+        if noise:
+            sim.notes.append(RECORD_NOTE)
         return sim

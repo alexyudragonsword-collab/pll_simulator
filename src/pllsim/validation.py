@@ -93,6 +93,11 @@ class DomainComparison:
     flags: frozenset[str]
     notes: list[str]
     psd_source: str
+    model_reading: str = "output"
+    """Which of the model's spectra the record was compared with: ``output``
+    (``pn_breakdown``) or ``sampled`` (``pn_sampled``, the phase at the
+    sampling instants -- used when the record is one taken at that rate and
+    the model tells the two apart; see :func:`_model_total`)."""
 
     @property
     def worst_db(self) -> float:
@@ -352,6 +357,25 @@ def _pick_source(sim: Any, band_hi: float) -> tuple[str, np.ndarray, np.ndarray,
     return sim.reported_psd()  # type: ignore[no-any-return]
 
 
+def _model_total(ar: Any, source: str, fs_record: float) -> tuple[str, np.ndarray]:
+    """The model's spectrum of the thing the record is a record of.
+
+    A record sampled once per reference period holds the phase at those
+    instants.  For most loops that is the output's phase up to fref/2 and
+    the question does not arise.  Where the loop is itself a sampled system
+    that holds its correction between samples (the ADPLL), the two differ --
+    the record has the DCO's folded random walk, the output has the hold --
+    and by 0.45 fref the record is 3 dB over the output on the stock loop.
+    Comparing it with the output's spectrum reads that as a model error
+    (issue #94).  ``ar.pn_sampled`` is the model's reading of such a record.
+    """
+    sampled = getattr(ar, "pn_sampled", None)
+    if (source == "ref" and sampled is not None
+            and getattr(ar, "sampled_fs", None) == fs_record):
+        return "sampled", sampled["total"]
+    return "output", ar.pn_breakdown["total"]
+
+
 def compare_domains(pll: Any, *, n_cycles: int, seed: int,
                     n_bins: int = 7,
                     band: tuple[float, float] | None = None,
@@ -429,8 +453,8 @@ def compare_domains(pll: Any, *, n_cycles: int, seed: int,
         raise ValueError(
             f"only {fm.size} PSD points in {lo:.3g}..{hi:.3g} Hz -- record "
             f"too short for this band")
-    target = np.interp(np.log10(fm), np.log10(ar.f),
-                       ar.pn_breakdown["total"])
+    reading, model_total = _model_total(ar, source, fs_s)
+    target = np.interp(np.log10(fm), np.log10(ar.f), model_total)
 
     # edges over the *masked data* endpoints, exactly as the historical
     # tests did -- edges over (lo, hi) would shift bin contents slightly and
@@ -455,11 +479,11 @@ def compare_domains(pll: Any, *, n_cycles: int, seed: int,
         band_used=(lo, hi),
         clip_reasons=clip_reasons,
         jitter_sim_fs=rms_jitter_fs(f_s, s_s, sim.f0, lo, hi),
-        jitter_model_fs=rms_jitter_fs(
-            ar.f, ar.pn_breakdown["total"], ar.f0, lo, hi),
+        jitter_model_fs=rms_jitter_fs(ar.f, model_total, ar.f0, lo, hi),
         flags=active_flags(ctx),
         notes=list(ar.notes) + list(sim.notes),
         psd_source=source,
+        model_reading=reading,
     )
 
 

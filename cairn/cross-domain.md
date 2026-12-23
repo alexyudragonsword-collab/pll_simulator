@@ -285,6 +285,9 @@ validation pass); supersedes the scattered per-test knowledge before it.
   - `jitter_fs` stays noise-only (library convention), so analyze 124.6 fs
     against simulate 601.7 fs is *not* a disagreement: the table's lines are
     589.6 fs, 602.6 together.  The note quotes the lines' fs.
+    *Correction 2026-12-23 (#94):* 124.6 fs counted the plateau's image
+    past fref/2.  The output's noise is 109.0 fs; with the lines 599.9
+    against 600.4 measured (400k cycles).  See adpll-continuous-time.md.
   - Integer channel: not modelled (step in the detector at the lock point;
     +0.05 reads +6.2 dB, -0.05 under 1 dB).  Note + pinned gap.
   - `simulate(tdc_cal=TdcPeriodCal(...))` takes the 600 kHz line from -32.3
@@ -456,6 +459,12 @@ Linear headline of the seven DTC presets, against simulate (200k, seed 1):
 | adpll_bb_100m_10p05g | 153.88 | 141.83 | 140.69 |
 | bench_dartizio23 | 59.33 | 58.60 | 85.08 |
 | bench_wu19 | 80.85 | 78.69 | 79.80 |
+
+*Correction 2026-12-23 (#94):* the two ADPLL rows' "after" column is now
+107.72 and 58.57, and the adpll_bb agreement above (141.83 against 140.69)
+was not one: the first counted the plateau's image past fref/2 and the
+second a record still settling (124.4 fs from its second half).  The model
+reads 13-14 % under the run.  See adpll-continuous-time.md.
 
 No stock simulate() number moves.  Five pinned "dsm-tonal" gaps close
 (3.90 / 6.84 / 4.40 / 9.32 / 6.79 -> 2.63 / 1.29 / 1.61 / 1.08 / 1.08).

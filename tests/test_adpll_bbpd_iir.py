@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 from scipy.signal import welch
 
+from pllsim.core.jitter import rms_jitter_fs
 from pllsim.export import export
 from pllsim.export import rnm_golden as rg
 from pllsim.guiutil import make_pll
@@ -35,18 +36,38 @@ def _sim(lam: str, n: int = 200_000):
         return _pll(lam).simulate(n, seed=1)
 
 
-# measured at 200k cycles, seed 1: analyze() / simulate() jitter [fs]
-#   ()       153.88 / 140.69     (0.5,)   144.21 / 140.41
-#   (0.1,)   144.73 / 156.35     (0.02,)  251.97 / 281.83
-@pytest.mark.parametrize("lam,sim_fs", [("(0.5,)", 140.41), ("(0.1,)", 156.35),
-                                        ("(0.02,)", 281.83)])
-def test_the_time_domain_follows_the_iir(lam, sim_fs):
-    a = _pll(lam).analyze()
+# measured at 200k cycles, seed 1: simulate()'s jitter over the model's
+# reading of that record (pn_sampled), both over the record's band [fs]
+#   ()       140.69 / 108.62     (0.5,)   140.41 / 109.24
+#   (0.1,)   156.35 / 126.51     (0.02,)  281.83 / 242.04
+@pytest.mark.parametrize("lam,sim_fs,over", [
+    ("(0.5,)", 140.41, 1.285), ("(0.1,)", 156.35, 1.236), ("(0.02,)", 281.83, 1.164)])
+def test_the_time_domain_follows_the_iir(lam, sim_fs, over):
+    """Both domains move with the stage, and the gap between them is pinned.
+
+    The record reads 16-29 % over the model here.  On the stock loop
+    (29.5 %) that splits in two, both measured: the loop's own steady-state
+    gap (bbpd-linearization, the record ~3 dB over the model inside the
+    bandwidth: 123-125 fs against 108.6 from 400k cycles up, +14 %) and a
+    settling transient still inside the first half of a 200k-cycle record
+    (140.7 fs from its last three quarters, 124.4 from its last half).  The
+    split was not measured for the three loops below.
+
+    Until 2026-12 this asserted 15 % against analyze().jitter_fs and passed,
+    because that figure integrated a copy of its own plateau at fref
+    (issue #94): 141.83 fs on the stock loop, of which 108.6 is below
+    45 MHz.  Two errors of opposite sign, not an agreement.
+    """
+    p = _pll(lam)
+    a = p.analyze()
     s = _sim(lam)
     assert s.jitter_fs == pytest.approx(sim_fs, rel=0.02)
-    # the two domains now describe one loop: -3 %, +8 %, +12 % here, the
-    # same size as the stock loop's -9 % (bbpd-linearization)
-    assert s.jitter_fs == pytest.approx(a.jitter_fs, rel=0.15)
+    _src, f_s, _s, fs = s.reported_psd()
+    model = rms_jitter_fs(a.f, a.pn_sampled["total"], p.cfg.fout,
+                          max(p.cfg.int_band[0], f_s[0]), 0.45 * fs)
+    assert s.jitter_fs / model == pytest.approx(over, abs=0.03)
+    # the output's own figure is a different integral and close to it here
+    assert a.jitter_fs == pytest.approx(model, rel=0.01)
 
 
 def test_a_slow_stage_no_longer_runs_as_the_stock_loop():

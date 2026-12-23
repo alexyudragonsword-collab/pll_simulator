@@ -90,8 +90,17 @@ ar2 = pll2.analyze()
 print(pll2.design_report(ar2))
 sim2 = pll2.simulate(300_000, seed=3, dtc_gain_init_error=0.08)
 print(f"DTC gain cal -> {cal.value:.4f} (ideal {1 / 1.08:.4f})")
-print(f"jitter (t-dom) = {sim2.jitter_fs:.1f} fs vs linear {ar2.jitter_fs:.1f} fs "
-      "(linear model is conservative for BB loops)")
+# The run's record is the phase at the reference instants; the model of that
+# record is pn_sampled, and jitter_fs is of the output (issue #94).  Compare
+# like with like, over the band the record has.
+from pllsim.core.jitter import rms_jitter_fs
+
+lo2, hi2 = cfg2.int_band[0], 0.5 * cfg2.fref
+rec2 = rms_jitter_fs(ar2.f, ar2.pn_sampled["total"], cfg2.fout, lo2, hi2)
+print(f"jitter (t-dom) = {sim2.jitter_fs:.1f} fs vs linear {rec2:.1f} fs at the "
+      f"reference instants ({ar2.jitter_fs:.1f} fs at the output).  The run "
+      "reads over the linearized bang-bang model here -- see the in-band "
+      "rows of the domain match below, and the bbpd-linearization boundary")
 
 plot_pn_breakdown(ar2, sim2, save=f"{OUT}/ex05_bb_pn_breakdown.png")
 
@@ -121,7 +130,10 @@ for ax, ar, sim, title in [
             ax.semilogx(ar.f, ldbc_from_sphi(ar.pn_breakdown[k]), lw=0.8,
                         alpha=0.8, label=k)
     ax.semilogx(ar.f, ldbc_from_sphi(ar.pn_breakdown["total"]), "k", lw=2.2,
-                label="linear model total")
+                label="linear model total (the output)")
+    half = ar.f <= 0.5 * ar.sampled_fs
+    ax.semilogx(ar.f[half], ldbc_from_sphi(ar.pn_sampled["total"][half]), "k--",
+                lw=1.2, label="at the reference instants (model of the sim)")
     ax.set_xlim(1e3, 5e7)
     ax.set_ylim(-160, -85)
     ax.set_xlabel("offset frequency [Hz]")
@@ -137,7 +149,7 @@ fig.savefig(f"{OUT}/ex05_domain_comparison.png", dpi=150)
 for tag, ar, sim in [("TDC", ar1, sim1), ("BB ", ar2, sim2)]:
     m = (sim.f_psd > 2e4) & (sim.f_psd < 2.5e7)
     fm, sm = sim.f_psd[m], sim.s_phi_psd[m]
-    tgt = np.interp(np.log10(fm), np.log10(ar.f), ar.pn_breakdown["total"])
+    tgt = np.interp(np.log10(fm), np.log10(ar.f), ar.pn_sampled["total"])
     edges = np.logspace(np.log10(2e4), np.log10(2.5e7), 7)
     errs = []
     for a, b in zip(edges[:-1], edges[1:], strict=True):

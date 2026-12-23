@@ -120,7 +120,10 @@ def test_the_bang_bang_fields_follow_the_mode():
     assert {"bb_jitter_rms_s", "bb_meta_window_s"} <= bb
     a = make_pll("adpll_bb_100m_10p05g").analyze().jitter_fs
     b = make_pll("adpll_bb_100m_10p05g", {"bb_jitter_rms_s": "300f"}).analyze().jitter_fs
-    assert (round(a, 2), round(b, 2)) == (141.83, 143.65)
+    # 141.83 / 143.65 until issue #94 took the copy of the plateau at fref
+    # out of the figure; the field moves it more now, not less (4.0 % from
+    # 1.3 %), because what it moves is no longer diluted by that copy
+    assert (round(a, 2), round(b, 2)) == (107.72, 112.03)
 
 
 def test_a_field_the_engine_reads_is_not_hidden_elsewhere():

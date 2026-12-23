@@ -1,0 +1,102 @@
+# ADPLL: the output's spectrum and the record's are two things
+
+Current truth about what `ADPLL.analyze()` reports, established 2026-12-23
+for issue #94 (from polar_tx) with `tests/test_adpll_continuous_time.py`.
+`simulate()` did not change: no stock time-domain number moved.
+
+## What was wrong
+
+`analyze()` evaluated the z-domain transfers at whatever offset it was
+asked, and reported the result as the output.  A z-domain transfer is the
+phase *at the reference instants*: periodic in fref, meaningless past
+fref/2.  So `pn_breakdown` carried a copy of the in-band plateau at every
+multiple of fref (-115.7 dBc/Hz at 99.9 MHz on the stock loop, where the
+DCO alone is -150), and `jitter_fs`, integrated to the 100 MHz the stock
+band ends at, counted the first copy: 118.09 fs against 105.60 to fref/2.
+It also depended on the grid (two default-grid points fall past fref/2).
+
+## The two readings
+
+| | `pn_breakdown`, `jitter_fs`, `ipn_dbc` | `pn_sampled` (valid to `sampled_fs`/2) |
+|---|---|---|
+| what | the continuous-time output | phase at the reference instants |
+| who sees it | a spectrum analyser, the next block | the detector; `simulate()`'s record |
+
+The kernel holds the DCO frequency for a period (`phi_v += fv*tref`), so the
+correction is a straight line between instants.  That is a **frequency
+hold**, `FreqResponse.frequency_hold` = sinc^2(f/fref), zero phase -- not a
+ZOH (sinc with half a sample of delay), which is what a held *phase* gives.
+
+- Every term that reaches the output through the tuning word (ref,
+  tdc_quant, tdc_jitter, tdc_gain_wrap, bbpd_quant, dtc_*, divider,
+  dsm_residual, dco_quant): output = its sequence x hold^2.  Pinned to 1e-9.
+- The DCO is two paths under one name: directly, `S_dco |1 - hold*H|^2`,
+  plus the walk from every *other* multiple of fref that the sampler folded
+  and the loop returned, `hold^2 |H|^2 sum_{k!=0} walk(|f - k fref|)`
+  (`HeldOscillatorImages`).  White FM in closed form,
+  `sinc^2 (1 - sinc^2) k2/f^2`; in band that is a white floor
+  `k2 pi^2/(3 fref^2)`, 3.3 x the walk at fref, which the output has and the
+  record does not.  Flicker summed over real images (32 a side + tail).
+- The record's DCO is `SampledOscillator`: `walk(f')/sinc^2(f'/fref) + floor`
+  at the folded offset -- +0.91 dB at fref/4, +3.12 at 0.45 fref over the
+  Leeson line.  The floor is not folded: the engine draws it with one band's
+  variance (floor*fs/2), so this describes the engine, by choice.
+- `DcoQuantPhase` is now the sequence (order 1 flat), no 1/f^2 that blew up
+  at multiples of fref.
+- What the detector sees uses the record: `tdc_dither_rms_s`, the wrap-noise
+  level, the bang-bang linearization (now solved on a fixed grid, so Kbb no
+  longer depends on where the caller reads: 3.53747e12 on the stock loop).
+
+## Measured
+
+- Against a loop stepped 32 x inside the period (independent of the engine,
+  `tests/test_adpll_continuous_time.py`): 16 windows 0.009-1.999 fref,
+  worst 0.14 dB at UGB 4.9 and 13.9 MHz.  Without the hold: +31..+55 dB at
+  fref.  Without the images: 0.84 dB in band at the faster loop.
+- Stock TDC record minus `pn_sampled` (3 seeds x 400k): -0.29..+0.14 dB from
+  0.003 to 0.45 fref.  Record minus output: +3.02 dB at 0.45 fref.
+- `compare_domains` top band, stock TDC: 0.39 -> 0.04 dB (it now reads
+  `pn_sampled` for a reference-rate record and says so in `model_reading`).
+
+| preset | jitter before | after |
+|---|---|---|
+| adpll_100m_10p05g | 118.09 | 105.78 |
+| adpll_bb_100m_10p05g | 141.83 | 107.72 |
+| bench_dartizio23 (band ends below fref/2) | 58.60 | 58.57 |
+
+## What the image had been hiding (open, not caused here)
+
+The bang-bang model reads *under* its own run: stock record +3.2 dB over
+`pn_sampled` in band, -1.2 dB from fref/10 up; steady-state jitter 123-125 fs
+against 108.6 over the record's band.  The old "15 %" tests passed because
+`jitter_fs` counted the plateau's image -- two errors of opposite sign.
+`test_adpll_bbpd_iir.py` now pins the ratio per IIR setting (1.285 / 1.236 /
+1.164) instead of calling it agreement.  This is the registered
+`bbpd-linearization` boundary, whose statement says the model
+"over-predicts" -- the direction every measurement here contradicts.  Not
+reworded in this change.
+
+## Pitfalls
+
+- `np.allclose(a, b, rtol=r)` keeps `atol=1e-8` and `pytest.approx(b, rel=r)`
+  keeps `abs=1e-12`.  PSDs are 1e-12..1e-20: both pass anything.  The first
+  cut of the new tests passed four broken models that way (found by breaking
+  them: 7 of 37 mutations stayed green).  Use a relative-only check.
+- "Sampled walk minus the Leeson line" is not the image sum once there is
+  flicker: it leaves a 1/f term in band (-120 dBc/Hz at 1 kHz).
+- A linearly interpolated record oversampled m x has its own kernel,
+  `(x/sin x)^4`, x = pi f/(m fref): 1.6 dB at 1.9 fref for m = 8.  It is the
+  check's, not the model's.
+- At 200k cycles the bang-bang record's first half is still settling
+  (140.69 fs against 124.4 from the second half).  cross-domain.md's table
+  quotes the former.
+
+## Not done
+
+- Spur tables stay in the record's convention (no hold applied).
+- ILCM's `ref` / `inj_jitter` terms are periodic in fref the same way; both
+  stock bands end below fref/2.  Not checked in the time domain.
+- `simulate()` still records at the reference instants (FINEINTERP open), so
+  the output reading above fref/2 is checked against the stepped loop, not
+  against the engine.
+- polar_tx's vendored copy predates this.

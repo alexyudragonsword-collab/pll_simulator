@@ -81,6 +81,20 @@ class FreqResponse:
         return cls(f, np.sinc(f / fs) * np.exp(-1j * x))
 
     @classmethod
+    def frequency_hold(cls, f: np.ndarray, fs: float) -> FreqResponse:
+        """Phase of an oscillator whose *frequency* is held for 1/fs, relative
+        to the sequence of that phase at the update instants: sinc^2(f/fs).
+
+        Holding the frequency makes the phase a straight line between the
+        instants, and the line through a sequence is the sequence convolved
+        with a triangle two periods wide, centred on each sample -- so there
+        is no delay term, unlike :meth:`zoh`, which holds the quantity
+        itself.  -0.3 dB at fs/10, -1.8 dB at fs/4, -7.8 dB at fs/2 (in
+        power, sinc^4), and zero at every multiple of fs.
+        """
+        return cls(f, (np.sinc(np.asarray(f, dtype=float) / fs) ** 2).astype(complex))
+
+    @classmethod
     def accumulator(cls, f: np.ndarray, fs: float, gain: float = 1.0) -> FreqResponse:
         """gain / (1 - z^-1) at z = exp(j2πf/fs) — discrete-time integrator."""
         zinv = np.exp(-1j * TWOPI * np.asarray(f, dtype=float) / fs)
