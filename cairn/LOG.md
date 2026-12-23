@@ -2,6 +2,25 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-23 · `fit_closed_loop` says what it did not find (issue #98)
+
+- Owner: #98 after #97, its own small change.  No estimate moved; the
+  residual and a new `ClosedLoopFit.notes` did.
+- The residual was wrong on its own terms: the skirt as seen was *added*
+  to the shaped plateau whose tail it already holds.  2.3-2.7 dB on
+  spectra the fit read to 5 %, 4.7-17.6 on every preset.  Now the lower
+  envelope of the two, from the plateau window up: 0.33-1.28 dB there.
+- Four notes, thresholds calibrated on the template's own family: no
+  roll-off, sloping plateau (3 dB/dec), damping at an end of 0.2..8,
+  residual over 2 dB.
+- The issue's own example fits to 0.31 dB -- an oscillator taking over
+  before the corner *is* a heavily damped loop's spectrum.  Only the
+  missing peak gives it away; the residual cannot.
+- Silence is not a verdict (`cppll_frac`: no note, PM 85 read, 51 true).
+- Qt showed neither the residual nor the budget notes; all three front
+  ends now print the same lines.
+- `cairn/fit-notes.md`; `tests/test_fit_notes.py`.
+
 ## 2026-12-23 · `test (3.11)` was timing out since #96; marker `fine_heavy`
 
 - #100 (#97) merged on the owner's word, main 43228d5, with `test (3.11)`

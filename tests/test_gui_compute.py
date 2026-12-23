@@ -253,6 +253,31 @@ def test_fit_page_fits_a_synthetic_measurement(tmp_path):
     assert got is not None
 
 
+def test_fit_page_says_what_the_locked_fit_did_not_find():
+    """Issue #98.  The page's own synthetic example has no peak to read: the
+    numbers come with the fit's note, as a warning, not beside nothing.
+    (No upload needed after all -- the example is a checkbox that starts
+    ticked.)"""
+    def mode(at):
+        (radio,) = [r for r in at.radio if any("Leeson" in o for o in r.options)]
+        return radio
+
+    at = _run("5_Fit.py", minimal=False)
+    radio = mode(at)
+    at = radio.set_value(next(o for o in radio.options if "locked" in o or "闭环" in o)).run()
+    at = _press(at, "Fit")
+    (shown,) = at.json
+    assert "residual" in shown.value and "0.75 dB rms" in shown.value
+    (warning,) = at.warning
+    assert warning.value.startswith("no peaking above the plateau")
+    assert "is that limit, not a measurement" in warning.value
+    # the free-running fit has no such notes and shows none
+    radio = mode(at)
+    at = radio.set_value(next(o for o in radio.options if "Leeson" in o)).run()
+    at = _press(at, "Fit")
+    assert not at.warning
+
+
 def test_pn_units_page_converts_and_shows_both_conventions():
     """The page has no button: it converts on render, so a broken compute
     path shows up as an exception or as an empty metric row, not as a button

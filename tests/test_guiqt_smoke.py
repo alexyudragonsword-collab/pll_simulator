@@ -108,6 +108,33 @@ def test_workbench_says_what_a_coarse_m_costs_and_hides_what_it_misses(app):
     page.deleteLater()
 
 
+def test_fit_page_says_what_the_locked_fit_did_not_find(app):
+    """Issue #98.  The same example the web page and the phone open with:
+    the locked fit's residual (this page did not show one) and its note."""
+    from PySide6.QtWidgets import QLabel, QTableWidget
+
+    from pllsim.guiqt.page_analysis import FitPage
+    page = FitPage()
+    page.mode.setCurrentText("locked spectrum")
+    kind, fit = res = page.compute_fit()          # same fn the worker runs
+    assert kind == "closed" and fit.notes
+    page.render_fit(res)
+    widgets = [page._body.itemAt(i).widget() for i in range(page._body.count())]
+    (table,) = [w for w in widgets if isinstance(w, QTableWidget)]
+    cells = {table.item(r, 0).text(): table.item(r, 1).text()
+             for r in range(table.rowCount())}
+    assert cells["residual"] == "0.75 dB rms" and cells["UGB est"] == "290 kHz"
+    labels = [w.text() for w in widgets if isinstance(w, QLabel)]
+    assert labels == ["note: " + n for n in fit.notes]
+    assert labels[0].startswith("note: no peaking above the plateau")
+    # the budget mode's notes were computed and never shown here either
+    page.mode.setCurrentText("budget attribution")
+    page.render_fit(page.compute_fit())
+    widgets = [page._body.itemAt(i).widget() for i in range(page._body.count())]
+    assert any(isinstance(w, QLabel) and w.text().startswith("note: ") for w in widgets)
+    page.deleteLater()
+
+
 @pytest.mark.fine_heavy
 def test_spurs_page_compares_the_reference_spur(app):
     """The Spurs page could only ever show *fractional* spurs.

@@ -694,6 +694,9 @@ def _fit(text: str = "", mode: str = "leeson",
                          "peaking [dB]": round(float(cl.peaking_db), 2),
                          "skirt L(1M) as seen [dBc/Hz]": round(float(cl.osc.pn_dbchz), 1),
                          "residual [dB rms]": round(float(cl.residual_db_rms), 2)}
+        # the fit's own notes first: they are about these numbers, the line
+        # after them is about every such fit
+        out["notes"].extend(cl.notes)
         out["notes"].append("the skirt triple only upper-bounds the VCO and PM is "
                             "not readable from a total-noise plot (ex16)")
     elif mode == "budget":
