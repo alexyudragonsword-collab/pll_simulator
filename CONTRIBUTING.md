@@ -174,6 +174,15 @@ blanket ignore reads as "type-checked".
 
 ## Conventions that will bite you
 
+* **A sampled loop's spectrum is either the output's or the record's — say
+  which.**  The phase at the reference instants is periodic in fref and means
+  nothing past fref/2; the output is that sequence joined by the hold
+  (`FreqResponse.frequency_hold`, `sinc²(f/fref)` for a frequency held over
+  the period) plus whatever the oscillator does between instants.  Reading
+  the first as the second puts a copy of the in-band plateau at every
+  multiple of fref — 12 % of jitter on the stock ADPLL, 30 % on the
+  bang-bang one, before issue #94.  The ADPLL's `pn_breakdown` is the output
+  and `pn_sampled` the record; a new sampled architecture owes both.
 * **Phase PSDs are double-sideband** `S_φ(f)` in rad²/Hz.  Plots and spot
   numbers are `L(f) = S_φ/2` in dBc/Hz, and `ipn_dbc` sits 3.01 dB below the
   integral of `S_φ` for the same reason.  Mixing the two is a silent 3 dB and

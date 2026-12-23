@@ -255,6 +255,11 @@
   <span class="zh"><b>计数器辅助（TDC）型</b>：FCW 累加器对 DCO 计数器 + flash TDC 小数相位读出——原生支持小数 FCW，无需 MASH。噪声：TDC 量化 (2&pi;t<sub>res</sub>f<sub>out</sub>)&sup2;/6f<sub>ref</sub> 经 H；DCO 量化含一阶 &Delta;&Sigma; 抖动（整形后经 f&sup2; 转换、过 E）；DCO Leeson 经 E；参考 &times;N&middot;H。<b>DTC+BBPD 型</b>：MASH + DTC 沿对齐加 1 位鉴相器；<code>analyze()</code> 对其自洽线性化——K<sub>bb</sub> = &radic;(2/&pi;)/&sigma;<sub>t</sub>，而 &sigma;<sub>t</sub> 本身依赖闭环，用定点迭代求解。</span>
 </p>
 
+<p>
+  <span class="en"><b>Two spectra.</b> <code>pn_breakdown</code> and <code>jitter_fs</code> are the continuous-time output: the loop moves the DCO once per reference period and the frequency holds in between, so every term that arrives through the tuning word is its reference-rate sequence times sinc&sup2;(f/f<sub>ref</sub>), and the DCO's own noise passes directly above the loop's reach. <code>pn_sampled</code> is the phase at the reference instants &mdash; periodic in f<sub>ref</sub>, valid to f<sub>ref</sub>/2, what the detector sees and what <code>simulate()</code>'s once-per-edge record holds. The two are one curve inside the loop's reach and 3 dB apart at 0.45&nbsp;f<sub>ref</sub> on the stock loop; the domain comparison and the overlay plot use whichever matches the record.</span>
+  <span class="zh"><b>两种谱。</b><code>pn_breakdown</code> 与 <code>jitter_fs</code> 是连续时间输出：环路每个参考周期只动一次 DCO，其间频率保持，所以凡是经调谐字到达输出的项，都是其参考速率序列乘以 sinc&sup2;(f/f<sub>ref</sub>)，而 DCO 自身噪声在环路够不到的频偏上直接通过。<code>pn_sampled</code> 是参考时刻上的相位——以 f<sub>ref</sub> 为周期、只到 f<sub>ref</sub>/2 有意义，是鉴相器看到的、也是 <code>simulate()</code> 每沿一次的记录所含的。两者在环路带内是同一条曲线，在标准环路 0.45&nbsp;f<sub>ref</sub> 处相差 3 dB；跨域比较与叠加图按记录的类型取对应的一条。</span>
+</p>
+
 <h3><span class="en">5.2 Example: 100 MHz &rarr; 10.0503 GHz (ex05)</span><span class="zh">5.2 实例：100 MHz &rarr; 10.0503 GHz（ex05）</span></h3>
 <figure>
   <img src="img/ex05_gain_cals.png" alt="KDCO and TDC calibration">
@@ -266,8 +271,8 @@
 <figure>
   <img src="img/ex05_domain_comparison.png" alt="ADPLL domain comparison">
   <figcaption>
-    <span class="en">The domain cross-check, both modes. Left (TDC): model and simulation agree within 0.5 dB band-averaged everywhere. Right (BBPD): +2…4 dB in-band — the accuracy limit of Gaussian BBPD linearization against the deterministic MASH/DTC residual pattern. For BB loops the time domain is the reference; the linear model is for design scaling.</span>
-    <span class="zh">双模式的跨域交叉验证。左（TDC 型）：模型与仿真全频段带平均 0.5 dB 内吻合。右（BBPD 型）：带内 +2…4 dB——高斯 BBPD 线性化面对确定性 MASH/DTC 残差图样的精度极限。BB 环路以时域为准，线性模型用于设计定标。</span>
+    <span class="en">The domain cross-check, both modes. Left (TDC): model and simulation agree within 0.5 dB band-averaged everywhere. Right (BBPD): +2…4 dB in-band — the accuracy limit of Gaussian BBPD linearization against the deterministic MASH/DTC residual pattern. For BB loops the time domain is the reference; the linear model is for design scaling. The solid total is the output and the dashed one the phase at the reference instants, which is what the run records: they part above f<sub>ref</sub>/10, and the run follows the dashed one.</span>
+    <span class="zh">双模式的跨域交叉验证。左（TDC 型）：模型与仿真全频段带平均 0.5 dB 内吻合。右（BBPD 型）：带内 +2…4 dB——高斯 BBPD 线性化面对确定性 MASH/DTC 残差图样的精度极限。BB 环路以时域为准，线性模型用于设计定标。实线总和是输出，虚线是参考时刻上的相位，即仿真记录的量：两者在 f<sub>ref</sub>/10 以上分开，仿真跟随虚线。</span>
   </figcaption>
 </figure>
 
@@ -369,8 +374,8 @@
       <td><span class="en">reference (&times;N, irreducible)</span><span class="zh">参考（&times;N，不可避免）</span></td><td>&le;0.5 dB</td></tr>
   <tr><td>SPLL</td><td>100M &rarr; 8G</td><td>208 / 207 fs</td>
       <td><span class="en">sampler kT/C (&times;N)</span><span class="zh">采样器 kT/C（&times;N）</span></td><td>&le;0.4 dB</td></tr>
-  <tr><td>ADPLL TDC</td><td>100M &rarr; 10.0503G</td><td>129 / 106 fs</td><td>DCO</td><td><b>&le;0.5 dB</b></td></tr>
-  <tr><td>ADPLL BBPD</td><td>100M &rarr; 10.0503G</td><td>138 / 119 fs</td>
+  <tr><td>ADPLL TDC</td><td>100M &rarr; 10.0503G</td><td>106 / 106 fs</td><td>DCO</td><td><b>&le;0.5 dB</b></td></tr>
+  <tr><td>ADPLL BBPD</td><td>100M &rarr; 10.0503G</td><td>96 / 116 fs</td>
       <td><span class="en">ref + BBPD quant.</span><span class="zh">参考 + BBPD 量化</span></td>
       <td><span class="en">+2…4 dB in-band (linearization limit)</span><span class="zh">带内 +2…4 dB（线性化极限）</span></td></tr>
   <tr><td>ILCM+FTL</td><td>250M &rarr; 12G</td><td>113 / 115 fs</td>
@@ -409,8 +414,8 @@
   <span class="en"><b>Model validity boundaries</b> (also in the README):</span>
   <span class="zh"><b>模型有效边界</b>（README 中亦有记载）：</span>
   <ul>
-    <li><span class="en">CPPLL/SPLL <code>analyze()</code> is continuous-time (warned when UGB &gt; f<sub>ref</sub>/10); SSPLL and ADPLL use exact discrete models.</span>
-        <span class="zh">CPPLL/SPLL 的 <code>analyze()</code> 为连续时间近似（UGB &gt; f<sub>ref</sub>/10 时告警）；SSPLL 与 ADPLL 用精确离散模型。</span></li>
+    <li><span class="en">CPPLL/SPLL <code>analyze()</code> is continuous-time (warned when UGB &gt; f<sub>ref</sub>/10); SSPLL and ADPLL use exact discrete models, the ADPLL's carried to the continuous-time output (&sect;5.1).</span>
+        <span class="zh">CPPLL/SPLL 的 <code>analyze()</code> 为连续时间近似（UGB &gt; f<sub>ref</sub>/10 时告警）；SSPLL 与 ADPLL 用精确离散模型，ADPLL 的结果再换算到连续时间输出（&sect;5.1）。</span></li>
     <li><span class="en">Reference-rate simulation cannot show spurs at &ge; f<sub>ref</sub>/2 — reported analytically instead.</span>
         <span class="zh">参考速率仿真无法显示 &ge; f<sub>ref</sub>/2 的杂散——改用解析式报告。</span></li>
     <li><span class="en">TDC/DTC quantization is white in the linear model; its deterministic (tonal) component appears only in the time domain.</span>
@@ -470,7 +475,7 @@
 <h2 id="repro"><span class="num">10</span><span class="en">Reproducing everything</span><span class="zh">复现方法</span></h2>
 <pre><code>pip install -e .            # numpy, scipy, matplotlib
 pip install -e .[fast]      # + numba: the time-domain loops compile, 10-50x faster
-pytest tests/               # 1761 tests: closed-form math + architecture regressions
+pytest tests/               # 1800 tests: closed-form math + architecture regressions
 python examples/ex01_cppll_intn_19p2m_4p8g.py     # each ex writes plots to examples/out/
 python examples/ex02_cppll_fracn_dtc_38p4m_6g.py
 python examples/ex03_sspll_19p2m_4p8g.py

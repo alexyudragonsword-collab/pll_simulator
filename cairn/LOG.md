@@ -2,6 +2,24 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-23 · ADPLL `analyze()` reports the output, not the record (issue #94)
+
+- Owner: "continuous-time convention".  `pn_breakdown` / `jitter_fs` had
+  been the z-domain transfers read at any offset: a copy of the plateau at
+  every multiple of fref.  Stock jitter 118.09 -> 105.78 fs, bang-bang
+  141.83 -> 107.72.  `simulate()` unchanged.
+- Output = sequence x frequency hold (sinc^2, the kernel holds frequency);
+  the DCO directly plus its folded images through the loop.  New
+  `pn_sampled` is the record's reading; the comparator and the overlay use
+  it for a reference-rate record, and the run says so in a note.
+- Checked against a loop stepped inside the period: 0.14 dB over 16
+  windows to 2 fref.  Stock record against `pn_sampled`: 0.3 dB.
+- The image had been hiding the bang-bang gap: the model reads 13-14 %
+  under its run.  Registered boundary, not fixed; tests now pin the ratio.
+- Pitfall: `np.allclose(rtol=)` / `pytest.approx(rel=)` on PSDs pass
+  anything.  7 of 37 mutations stayed green until that was removed.
+- `cairn/adpll-continuous-time.md`; corrections in `cross-domain.md`.
+
 ## 2026-12-23 · The 3.10 floor leaves `fine_heavy` out too
 
 - #102 (#98) merged, main a32ddd4, all four jobs green -- but the floor

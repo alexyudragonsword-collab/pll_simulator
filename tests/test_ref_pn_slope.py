@@ -15,7 +15,7 @@ import pytest
 
 from pllsim import presets
 from pllsim.arch.base import reference_source
-from pllsim.core.noise import FlickerFloorPhase
+from pllsim.core.noise import FlickerFloorPhase, fold_offset
 from pllsim.guiutil import make_pll
 
 # one preset per engine (the ADPLL has two phase detectors)
@@ -72,7 +72,11 @@ def test_analyze_carries_the_slope(name, slope):
     ov = {"ref_pn_fc": repr(fc)}
     a10 = make_pll(name, ov).analyze()
     a = make_pll(name, dict(ov, ref_pn_slope=repr(slope))).analyze()
-    want = (1 + (fc / a.f) ** (slope / 10)) / (1 + fc / a.f)
+    # the ADPLL's reference row is of the sequence of edges, which past
+    # fref/2 repeats (issue #94): the ratio there is the sources' at the
+    # folded offset -- the same statement, about the same thing
+    f = fold_offset(a.f, a.sampled_fs) if a.sampled_fs else a.f
+    want = (1 + (fc / f) ** (slope / 10)) / (1 + fc / f)
     assert a.pn_breakdown["ref"] / a10.pn_breakdown["ref"] == pytest.approx(want, rel=1e-12)
     assert want.max() > 100          # the grid does reach well under the corner
     # and nothing else in the budget moved

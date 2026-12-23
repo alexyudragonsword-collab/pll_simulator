@@ -74,7 +74,7 @@ Coverage targets: fref = 19.2–500 MHz, fout up to 12 GHz, integrated jitter
 ```bash
 pip install -e .          # numpy, scipy, matplotlib
 pip install -e .[fast]    # + numba: the time-domain loops compile, 10-50x faster
-pytest tests/             # 1761 tests: closed-form math + architecture behavior
+pytest tests/             # 1800 tests: closed-form math + architecture behavior
 python examples/ex01_cppll_intn_19p2m_4p8g.py   # plots land in examples/out/
 ```
 
@@ -251,6 +251,17 @@ EMA cancels TDC gain error exactly).  DTC+BBPD mode: MASH+DTC alignment,
 bang-bang PD with self-consistent linearization `Kbb = sqrt(2/π)/σt`
 (fixed-point iteration), sign-sign LMS DTC gain calibration.
 
+A sampled loop has two spectra and `analyze()` gives both.  `pn_breakdown`
+and `jitter_fs` are the **output**: the loop moves the DCO once per reference
+period and its frequency holds in between, so every term that reaches the
+output through the tuning word is its reference-rate sequence times
+`sinc²(f/fref)`, and the DCO's own noise passes directly above the loop's
+reach.  `pn_sampled` is the phase **at the reference instants** — periodic in
+fref, valid to fref/2, what the detector sees and what `simulate()`'s
+once-per-edge record holds.  They are one curve inside the loop's reach and
+3 dB apart at 0.45 fref on the stock loop; `compare_domains` and the overlay
+plot pick the one that matches the record they are given.
+
 DCO nonlinearity (`osc.nl1/nl2`) and, in `dtc_bbpd` mode, `kdco_est_error`
 are refused rather than modelled: the DCO word is an integer in LSB that a
 per-volt coefficient cannot describe, and the BBPD loop filter drives that
@@ -358,7 +369,8 @@ percentage.
 ## Known modeling limits
 
 * CPPLL/SPLL `analyze()` uses the continuous-time approximation (warned when
-  UGB > fref/10); the SSPLL and ADPLL use exact discrete models.  Cross-domain
+  UGB > fref/10); the SSPLL and ADPLL use exact discrete models (the ADPLL's
+  then carried to the continuous-time output, see its section).  Cross-domain
   tests bound the residual CT-vs-DT deviation: 1.7 dB at the deepest loop the
   synthesizer will build, in the band nearest fref/4.
 * A record taken once per reference edge cannot show spurs at ≥ fref/2 — the

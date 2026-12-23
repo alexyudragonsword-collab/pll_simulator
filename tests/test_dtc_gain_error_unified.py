@@ -134,8 +134,8 @@ def test_uncorrected_error_gives_the_same_lines(name, pair):
     ("bench_markulic16_sspll_frac_40m_10p25g", 199.64, 166.91),
     ("cppll_frac_38p4m_6g", 187.20, 179.10),
     ("spll_frac_52m_6p253g", 258.41, 248.18),
-    ("adpll_bb_100m_10p05g", 153.88, 141.83),
-    ("bench_dartizio23_adpllbb_500m_9p2515g", 59.33, 58.60),
+    ("adpll_bb_100m_10p05g", 112.91, 107.72),
+    ("bench_dartizio23_adpllbb_500m_9p2515g", 59.23, 58.57),
     ("bench_wu19_spll_frac_52m_6p253g", 81.48, 79.33)])
 def test_stock_linear_model_no_longer_budgets_a_residual(name, before, after):
     """The seven headline figures that moved, pinned with what they were.
@@ -145,7 +145,11 @@ def test_stock_linear_model_no_longer_budgets_a_residual(name, before, after):
     sampling-loop rows again the same day, when their loop gain took the mean
     of the control voltage over the period instead of its value at the end:
     287.89/155.60, 199.18/166.18, 258.33/248.10 and 81.40/79.25 until then --
-    the stock SSPLL's crossover moved from 0.87 to 1.24 MHz with it.)"""
+    the stock SSPLL's crossover moved from 0.87 to 1.24 MHz with it.  The
+    two ADPLL rows on 2026-12-23, when analyze() began to report the
+    output's continuous-time phase (issue #94): 153.88/141.83 and
+    59.33/58.60 until then, the first pair mostly a copy of the in-band
+    plateau at fref.)"""
     p = make_pll(name)
     assert p.analyze().jitter_fs == pytest.approx(after, abs=0.01)
     q = make_pll(name)

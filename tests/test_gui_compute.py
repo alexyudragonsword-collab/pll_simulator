@@ -110,6 +110,23 @@ def test_workbench_simulates_the_injection_locked_pair(arch):
     assert not out.exception
 
 
+def test_workbench_says_what_an_adpll_record_is():
+    """Issue #94: the run's note about its own record reaches the page, next
+    to the plot that draws the model of that record."""
+    at = _run("1_Workbench.py")
+    at.selectbox[0].select("adpll_100m_10p05g").run()
+    out = _press(at, "Run simulate")
+    assert not out.exception
+    told = [w.value for w in out.warning
+            if "phase at the reference instants" in w.value]
+    assert len(told) == 1 and "pn_sampled" in told[0], [w.value for w in out.warning]
+    # and not on a loop whose record is its output
+    at = _run("1_Workbench.py")
+    at.selectbox[0].select("cppll_19p2m_4p8g").run()
+    out = _press(at, "Run simulate")
+    assert not [w for w in out.warning if "reference instants" in w.value]
+
+
 def test_synthesis_solves_every_family():
     at = _run("2_Synthesis.py")
     for key in ("cp", "ss", "sp"):

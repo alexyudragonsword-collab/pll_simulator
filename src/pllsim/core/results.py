@@ -23,6 +23,15 @@ class AnalysisResult:
     spurs_analytic: dict[str, float] = field(default_factory=dict)   # name -> dBc
     ntfs: dict[str, FreqResponse] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    #: The same budget as a record taken once per ``sampled_fs`` holds it,
+    #: for loops that are sampled systems and whose output between samples
+    #: is not the samples (the ADPLL: issue #94).  ``pn_breakdown`` is the
+    #: output's continuous-time phase; this is the phase at the sampling
+    #: instants, periodic in ``sampled_fs`` and meaningful to half of it.
+    #: It is what simulate()'s reference-rate record is to be compared with.
+    #: None where the model does not distinguish the two.
+    pn_sampled: dict[str, np.ndarray] | None = None
+    sampled_fs: float | None = None
 
     def ipn_shares(self) -> list[tuple[str, float, float]]:
         """Per-source (name, share of integrated phase power, jitter [fs]).

@@ -273,10 +273,21 @@ def test_too_few_points_is_a_different_sentence():
 
 
 def test_a_template_that_is_not_the_spectrum_says_where():
-    a = presets.adpll_100m_10p05g().analyze()
+    """The stock SSPLL, whose skirt has the sampler's notch in it.
+
+    This was the stock ADPLL until 2026-12, at 5.5 dB.  What the note was
+    pointing at there was real and was the model's: analyze() repeated the
+    in-band plateau at fref (issue #94).  With the output's own spectrum the
+    same fit reads 0.21 dB and has nothing to say.
+    """
+    a = presets.sspll_19p2m_4p8g().analyze()
     fit = fit_closed_loop(a.f, 10.0 * np.log10(a.pn_breakdown["total"] / 2.0))
     (note,) = [n for n in fit.notes if n.startswith("the template is")]
-    assert "the template is 5.5 dB rms off the spectrum" in note
+    assert "the template is 2.1 dB rms off the spectrum" in note
+    adpll = presets.adpll_100m_10p05g().analyze()
+    quiet = fit_closed_loop(adpll.f, 10.0 * np.log10(adpll.pn_breakdown["total"] / 2.0))
+    assert quiet.residual_db_rms < 0.3
+    assert not [n for n in quiet.notes if n.startswith("the template is")]
     assert "worst " in note and " dB at " in note
     assert "the damping not at all" in note
 
@@ -293,12 +304,14 @@ CENSUS = {
     "sspll_frac_19p2m_4p806g": (2.08, {"TOP", "RESID"}),
     "spll_100m_8g": (0.88, {"TOP"}),
     "spll_frac_52m_6p253g": (0.48, {"TOP"}),
-    "adpll_100m_10p05g": (5.53, {"TOP", "RESID"}),
-    "adpll_bb_100m_10p05g": (4.59, {"TOP", "RESID"}),
+    # the three ADPLLs read 5.53, 4.59 and 2.17 with RESID until issue #94:
+    # the template was off a copy of the plateau at fref, not off the loop
+    "adpll_100m_10p05g": (0.21, {"TOP"}),
+    "adpll_bb_100m_10p05g": (0.67, {"TOP"}),
     "ilcm_250m_12g": (7.45, {"NOROLL", "TILT", "TOP", "RESID"}),
     "mdll_150m_2p4g": (0.41, {"TOP"}),
     "bench_gao09_sspll_55p25m_2p21g": (0.57, {"TILT"}),
-    "bench_dartizio23_adpllbb_500m_9p2515g": (2.17, {"TOP", "RESID"}),
+    "bench_dartizio23_adpllbb_500m_9p2515g": (0.31, {"TOP"}),
     "bench_markulic16_sspll_40m_10p24g": (0.88, {"TILT"}),
     "bench_markulic16_sspll_frac_40m_10p25g": (0.90, {"TILT"}),
     "bench_wu19_spll_frac_52m_6p253g": (0.36, {"TOP"}),

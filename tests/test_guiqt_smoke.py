@@ -56,6 +56,29 @@ def test_workbench_analyze_shows_the_ipn_breakdown(app):
     page.deleteLater()
 
 
+def test_workbench_says_what_an_adpll_record_is(app):
+    """Issue #94: the note about the record is on the page, and the plot
+    beside it carries the model of that record as well as of the output."""
+    from PySide6.QtWidgets import QLabel
+
+    from pllsim.guiqt.page_workbench import WorkbenchPage
+    page = WorkbenchPage()
+    page.preset.setCurrentText("adpll_100m_10p05g")
+    page.n_cycles.setValue(30_000)
+    ar, sim = page.compute_sim()
+    page.render_sim((ar, sim))
+    labels = [w.text() for w in page.findChildren(QLabel)]
+    told = [t for t in labels if "phase at the reference instants" in t]
+    assert len(told) == 1 and "pn_sampled" in told[0], labels[-8:]
+    # the figures the page is showing, through the canvases that hold them
+    from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+    drawn = [ln.get_label() for cv in page.findChildren(FigureCanvasQTAgg)
+             for ax in cv.figure.axes for ln in ax.get_lines()]
+    assert "total (linear model)" in drawn, drawn
+    assert any("reference instants" in str(x) for x in drawn), drawn
+    page.deleteLater()
+
+
 def test_workbench_form_overrides_flow(app):
     from pllsim.guiqt.page_workbench import WorkbenchPage
     page = WorkbenchPage()

@@ -331,6 +331,7 @@ def drive(browser, shot: str | None) -> None:
     _fom(page)
     _fit(page)
     _hidden_fields(page)
+    _adpll_record(page, shot)
 
     if shot:
         page.screenshot(path=shot, full_page=True)
@@ -376,6 +377,42 @@ OLD_ILCM_FILE = (
 OLD_NAME_FILE = (
     '{"format": "pllsim-config/1", "pllsim": "0.9.6", "preset": "adpll_100m_10g", '
     '"arch": "ADPLL", "fields": {"ref_pn_dbchz": -150.0}}')
+
+
+def _adpll_record(page, shot: str | None):
+    """Issue #94: an ADPLL run says what its record is, and the plot carries
+    the model of that record beside the model of the output.
+
+    The note is read back as text.  The dashed curve is inside a PNG, so the
+    bridge's cursor map -- which lists the plot's lines by label -- is what
+    is checked, and the plot itself is written next to ``shot`` to be looked
+    at.
+    """
+    open_section(page, "workbench")
+    page.select_option("#preset", "adpll_100m_10p05g")
+    # attached, not visible: the field sits in a collapsed group
+    page.wait_for_selector('#form input[data-path="tdc.t_res"]',
+                           state="attached", timeout=60_000)
+    page.fill("#n-cycles", "30000")
+    page.evaluate("document.getElementById('simulate-out').innerHTML = ''")
+    page.click("#run-simulate")
+    page.wait_for_selector("#simulate-out img.plot", timeout=180_000)
+    notes = page.locator("#simulate-out p.note").all_inner_texts()
+    told = [n for n in notes if "phase at the reference instants" in n]
+    assert len(told) == 1 and "pn_sampled" in told[0], notes
+    labels = page.evaluate("""() => {
+      const img = document.querySelector('#simulate-out img.plot');
+      const d = plotData.get(img.dataset.cursor);
+      return d ? d.axes[0].traces.map(t => t.label) : null; }""")
+    assert labels is not None, "no cursor map for the simulate plot"
+    assert any("reference instants" in str(x) for x in labels), labels
+    assert "total (linear model)" in labels, labels
+    if shot:
+        page.locator("#simulate-out img.plot").first.screenshot(
+            path=shot.replace(".png", "_adpll_record.png"))
+    print("adpll record: the run says its record is the phase at the "
+          f"reference instants; the plot carries {len(labels)} lines, the "
+          "model of that record among them")
 
 
 def _hidden_fields(page):
