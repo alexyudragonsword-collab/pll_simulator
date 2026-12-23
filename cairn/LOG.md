@@ -2,6 +2,19 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-23 · Re-vendor asked of polar_tx; `dco_quant`'s white dither is a limit
+
+- Owner asked for the request: polar_tx#38, pin bc64cb2 -> 59c3adf, 13 of
+  their 23 files.  Overlaid on a copy of their main first.
+- `simulate()` bit for bit on six presets; three of their tests fail, all
+  because `adpll_rxband` multiplies by the hold that `analyze()` now has.
+  Their budget on the old pin and the new `pn_breakdown`: 0.02 dB apart.
+- Found there, in this library: on their LTE-20 loop with no modulation
+  the EFM1's error is not white (lag-1 0.49) and both readings sit
+  1.4-3 dB high above 0.25 fref.  The measured colour closes it to
+  0.2 dB.  The pre-#94 formula fitted by coincidence.  Open, not fixed.
+- `cairn/adpll-continuous-time.md`, "`dco_quant` assumes a white dither".
+
 ## 2026-12-23 · ADPLL `analyze()` reports the output, not the record (issue #94)
 
 - Owner: "continuous-time convention".  `pn_breakdown` / `jitter_fs` had
