@@ -132,7 +132,7 @@ charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 54 f
 
 ## SSPLL
 
-sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 50 fields.
+sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 51 fields.
 
 ### Top level
 
@@ -181,7 +181,8 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 50 fields.
 | `sampler.gm_noise_a2hz` | A^2/Hz | `_unset_` | gm current noise (blank = default) / gm 电流噪声（空=默认） |
 | `sampler.temp_k` | K | `290` | temperature (the loop's thermal sources: detector and filter resistors) / 温度（环路各热噪声源：鉴相器与滤波电阻） |
 | `sampler.kick_q_c` | C | `0` | sampling-clock kickback charge / 采样时钟馈通电荷 |
-| `sampler.kick_delay_s` | s | `0` | kickback delay from the sampling instant / 馈通相对采样时刻的延迟 |
+| `sampler.kick_delay_s` | s | `0` | kickback lead over the gm pulse / 馈通比 gm 脉冲提前的时间 |
+| `sampler.pulse_delay_s` | s | `0` | gm pulse delay from the sampling instant (loop delay) / gm 脉冲相对采样时刻的延迟（环路延迟） |
 
 ### filt — loop filter (`blocks.loopfilter.FilterDesign`)
 
@@ -228,7 +229,7 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 50 fields.
 
 ## SPLL
 
-reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 52 fields.
+reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 53 fields.
 
 ### Top level
 
@@ -279,7 +280,8 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 52 fields.
 | `sampler.gm_noise_a2hz` | A^2/Hz | `_unset_` | gm current noise (blank = default) / gm 电流噪声（空=默认） |
 | `sampler.temp_k` | K | `290` | temperature (the loop's thermal sources: detector and filter resistors) / 温度（环路各热噪声源：鉴相器与滤波电阻） |
 | `sampler.kick_q_c` | C | `0` | sampling-clock kickback charge / 采样时钟馈通电荷 |
-| `sampler.kick_delay_s` | s | `0` | kickback delay from the sampling instant / 馈通相对采样时刻的延迟 |
+| `sampler.kick_delay_s` | s | `0` | kickback lead over the gm pulse / 馈通比 gm 脉冲提前的时间 |
+| `sampler.pulse_delay_s` | s | `0` | gm pulse delay from the sampling instant (loop delay) / gm 脉冲相对采样时刻的延迟（环路延迟） |
 
 ### filt — loop filter (`blocks.loopfilter.FilterDesign`)
 

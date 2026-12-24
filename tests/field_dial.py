@@ -54,7 +54,7 @@ TYPICAL = {
     "osc.band_step_hz": 2e8, "cp.leakage_a": 1e-9, "cp.mismatch_pct": 3.0,
     "cp.dead_zone_s": 1e-11, "cp.mismatch_slope_pct_v": 5.0,
     "cp.leakage_slope_a_v": 1e-9, "cp.v_ref": 0.3, "cp.noise_a2hz": 1e-22,
-    "sampler.kick_q_c": 1e-15, "sampler.kick_delay_s": 1e-10,
+    "sampler.kick_q_c": 1e-15, "sampler.kick_delay_s": 1e-10, "sampler.pulse_delay_s": 1e-10,
     "sampler.gm_noise_a2hz": 1e-22, "ref_doubler_duty_err": 0.02,
     "ftl_det_offset_s": 2e-12, "bb_meta_window_s": 5e-14,
     "kdco_est_error": 0.1, "tdc.gain_error": 0.05, "tdc.dither_lsb": 1.0,

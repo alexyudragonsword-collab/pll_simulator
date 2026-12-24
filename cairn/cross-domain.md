@@ -775,6 +775,83 @@ the proportional step.  When an engine gets more physical, re-derive what
 was tuned on it before trusting that the old settings still mean anything.
 
 
+## The gm pulse starts after the sampling instant (issue #108, 2026-12-24)
+
+**What was wrong.**  Both domains started the gm pulse at the sample, except
+one: with a kickback configured, the oversampled engine laid the pulse out
+behind it.  On `spll_100m_8g`, `kick_q_c = 1e-24` C with `kick_delay_s =
+4.3 ns` moved the noiseless transient by 2.1 % of its peak at
+`fine_oversample = 8`, by 0.0 % at the reference rate, and left
+`analyze()` at PM 68.5 deg.  Three descriptions of `kick_delay_s` also
+disagreed (form label: "kickback delay from the sampling instant"; the
+dataclass comment and the code: how long *before* the pulse it lands).
+
+**What it is now.**  One start time, `SamplerConfig.pulse_start_s() =
+max(pulse_delay_s, kick lead)`, kick lead = `max(kick_delay_s, 0.1
+pulse_width)` with a kickback and 0 without.  Layout in the period: wait,
+kickback, gap, pulse.  `kick_delay_s` keeps the engine's meaning -- the
+kickback's lead over the pulse (owner's decision; the issue proposed
+counting it from the sample, which would have changed every existing
+kickback run and spur prediction).  `0 < pulse_delay_s < lead` is refused,
+and so is a pulse that ends after the period, by the config and again by
+`analyze()` / `simulate()`.
+
+- `SPLL.analyze()`: open loop times `exp(-s T0)` (it is the continuous-time
+  loop).  `SSPLL.analyze()`: `charge_mean_tf_z(f, tau, t0)`, exact; with
+  `r = T - t0`, `beta = e^{w(r-tau)} phi1(w tau)`,
+  `g = (r^2 phi2(wr) - (r-tau)^2 phi2(w(r-tau))) / (tau T)`.
+- Reference-rate engine: one exact step `[wait, pulse]` through
+  `lf_drive_fine` when the start is > 0, `lf_pulse` as before when it is 0.
+  Oversampled engine: `pd_segments` leads with the wait.
+
+**Measured.**
+
+- Zero delay: 8 sampling presets x (analyze, reference rate, fine 8) hash
+  identical to main, compiled and interpreted; kickback fine runs too.
+  What moved is a kickback config's `analyze()` and reference-rate run
+  (1 fC / 300 ps on spll_100m: PM 68.4858 -> 68.3305, 208.05 -> 208.35 fs).
+- The issue's case: 2.1685 % in all of: `pulse_delay_s` or the kickback
+  route, reference rate or fine 8; PM 66.2632 either way.
+- `SSPLL.analyze()` against a sum over images (no shared code): 5e-7 for
+  delays from 0 to half a period.  Each engine's own open loop (two
+  noiseless runs, detector gain scaled 5 %): SSPLL within 4e-5 of that sum,
+  SPLL within 8e-4 and 0.03 deg, at 0.3 / 1 / 2.5 x UGB.
+- **Margin.**  SPLL model: exactly `360 f_ugb T0` (1 ns = 0.518 deg).  The
+  SSPLL's sampled loop loses 0.61-0.87 of that (1 ns: 0.272 of 0.448 deg on
+  sspll_19p2m, 0.635 of 0.994 on Gao, 0.414 of 0.504 on Markulic).  The
+  proportional step is finished before the next sample wherever in the
+  period the pulse lands; only what integrates over the rest of the period
+  sees the delay.  So "PM falls by 2 pi f_ugb T0" is the continuous-time
+  figure, an upper bound here.
+- With noise (200k, same seed): the delay moves the model by 2.1 dB around
+  the crossover (SSPLL, 0.6 T) / 0.8 dB (SPLL, 0.9 T) and the run/model
+  distance by at most 0.07 / 0.03 dB.
+
+**What is left, each measured:**
+
+- *A seam at zero delay on the reference-rate engine.*  `lf_pulse` treats a
+  pulse under 2 % of the period as an impulse at its start; the delayed
+  step does not.  The smallest delay moves the run by 2.3e-4 (sspll_19p2m)
+  / 7.8e-4 (Gao) of the transient -- the distance fine 8 already sat from
+  it.  Kept so no stock number moved; `test_zero_delay_keeps_the_step_it_had`.
+- *The SPLL's top band depends on the delay.*  12-25 MHz run over model:
+  +0.38 dB at zero delay, 0.00 at 0.3 T, +0.50 at 0.9 T.  The sampled
+  reading against a continuous model (already listed above); the aliased
+  sum's size depends on where in the period the charge lands.
+- *Exports carry neither the delay nor the kickback*; the report and the
+  README now say so when the start is not 0.  `design_sspll_filter` /
+  `design_spll_filter` and the synthesis pages do not know the delay.
+- The reference-rate record still leaves the kickback's charge out (as
+  before); it has the kickback's delay now.
+
+Pitfall (contains: pitfall): **an excitation that enters behind the element
+you are changing is not common to the two runs.**  Reading a loop as the
+ratio of two transients assumes one free response.  The stock pedestal
+steps into the detector at t = 0, through the very delay being varied, and
+the first ratio said the SPLL engine's delay was 10-17 % off.  With the
+pedestal at 0 it is 8e-4.  Zero every other excitation, or measure the
+loop by scaling a gain inside one configuration.
+
 ## The reference's close-in slope (issue #97, 2026-12-22)
 
 `ref_pn_slope` [dB/dec], default 10, on all six architectures:

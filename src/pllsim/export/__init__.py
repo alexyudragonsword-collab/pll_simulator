@@ -243,6 +243,17 @@ def export(pll, outdir, *, name: str | None = None,
     rep = ExportReport(name=name, kind=kind, outdir=outdir)
     rep.golden["f_lock_hz"] = float(pll.cfg.fout)
 
+    samp = getattr(pll.cfg, "sampler", None)
+    if samp is not None and samp.pulse_start_s() > 0.0 and (
+            "rnm" in flavors or "ams" in flavors):
+        # said rather than left out: the Python loop has this delay in both
+        # of its domains, so a testbench built from these files would be
+        # checking a slightly faster loop than the one that was analysed
+        rep.warnings.append(
+            f"the gm pulse starts {samp.pulse_start_s():.3g} s after the "
+            "sampling instant in the Python model (pulse_delay_s, or the "
+            "kickback's lead); the generated sampler starts it AT the sample "
+            "-- neither that delay nor the kickback is carried by these files")
     if "rtl" in flavors:
         _export_rtl(pll, kind, outdir, rep, n_vectors)
     if "rnm" in flavors:

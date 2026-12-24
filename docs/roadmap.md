@@ -75,7 +75,7 @@ the check named in it fails the day the behaviour changes.
 
 | form fields | read in both domains | conditional | one domain by design | refused by the config | findings | no notch | declared unused |
 |---|---|---|---|---|---|---|---|
-| 279 | 189 | 44 | 29 | 15 | 0 | 2 | 11 |
+| 281 | 193 | 42 | 29 | 15 | 0 | 2 | 11 |
 
 *Conditional* fields act only with a partner field or a run option;
 without it the same notch is checked to change nothing, bit for bit.

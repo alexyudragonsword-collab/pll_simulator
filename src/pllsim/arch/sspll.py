@@ -31,6 +31,7 @@ from ..blocks.sampler import (
     SamplerConfig,
     SamplingPD,
     pd_charge_det,
+    pd_pulse_start,
     pd_sample_det,
     pd_segments,
 )
@@ -108,6 +109,7 @@ class SSPLLConfig:
         return n
 
     def __post_init__(self):
+        self.sampler.check_fits(1.0 / self.fref)
         if self.frac is not None:
             if abs((self.fout / self.fref) % 1.0 - self.frac.frac) > 1e-6:
                 raise ValueError(
@@ -156,6 +158,7 @@ def sspll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
                  fll_hyst: int,
                  pd_amp: float, pd_pedestal: float, pd_ktc_sigma: float, pd_gm: float,
                  pd_pw: float, pd_sig_q: float, pd_kick_q: float, pd_kick_delay: float,
+                 pd_pulse_delay: float,
                  lf_x: np.ndarray, lf_ad: np.ndarray, lf_b: np.ndarray, lf_w: np.ndarray,
                  lf_v: np.ndarray, lf_vinv: np.ndarray, lf_vinv_b: np.ndarray,
                  lf_cm: np.ndarray,
@@ -184,6 +187,7 @@ def sspll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
     oscillator's step."""
     nlf = lf_x.shape[0]
     sub = tref / m_os
+    pd_t0 = pd_pulse_start(pd_kick_q, pd_kick_delay, pd_pulse_delay, pd_pw)
     prev_on = 0.0
     phi_frac = 0.0          # VCO phase modulo 2pi at the sampling instant
     phi_out = 0.0
@@ -273,14 +277,28 @@ def sspll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
         if has_mash:
             mash_step(mash_order, mash_bits, mash_st, frac_word)
         if m_os == 1:
-            v_mean = lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b, lf_cm,
-                              dq / max(pd_pw, 1e-12), pd_pw, tref, lf_tmp, lf_xe)
+            if pd_t0 > 0.0:
+                # the pulse starts late: the same step the oversampled branch
+                # takes, read once.  (Its kickback stays out of this record,
+                # as it always has: one sample per period cannot show it.)
+                seg_amp[0] = 0.0
+                seg_dur[0] = pd_t0
+                seg_amp[1] = dq / max(pd_pw, 1e-12)
+                seg_dur[1] = pd_pw
+                lf_drive_fine(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b, tref, seg_amp,
+                              seg_dur, 2, 1, 0.0, 0.0, vs_sub, vm_sub, lf_xe0, lf_xe)
+                v_mean = vm_sub[0]
+            else:
+                v_mean = lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b,
+                                  lf_cm, dq / max(pd_pw, 1e-12), pd_pw, tref, lf_tmp,
+                                  lf_xe)
             fm = max(osc_freq(v_mean, band, v_sup[nn], f_pull[nn], pushing, f0,
                               gain, nl1, nl2, band_step, n_bands, v_lo, v_hi), f_floor)
         else:
             # clock kickback and the gm pulse land at different instants;
             # that separation is the whole reference-spur mechanism here
-            nseg = pd_segments(dq, pd_kick_q, pd_kick_delay, pd_pw, seg_amp, seg_dur)
+            nseg = pd_segments(dq, pd_kick_q, pd_kick_delay, pd_pulse_delay, pd_pw,
+                               seg_amp, seg_dur)
             lf_drive_fine(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b, tref, seg_amp, seg_dur,
                           nseg, m_os, 0.0, 0.0, vs_sub, vm_sub, lf_xe0, lf_xe)
             # each sub-interval at the mean of its own control voltage; the
@@ -323,7 +341,12 @@ class SSPLL(PLLBase):
         # (Taking the voltage the period ends on instead read this preset's
         # UGB 30 % low: its ripple pole R2·C2 is about one period.)
         k_q = s.amp_v * s.gm * s.pulse_width            # charge per rad
-        hq = FreqResponse(f, lf.charge_mean_tf_z(f, s.pulse_width))   # V/C
+        # A pulse that starts late (pulse_start_s) leaves less of its charge
+        # in this period's mean and more in the state the next one starts
+        # from: the same exact transfer with the start time in it.
+        s.check_fits(1.0 / c.fref)
+        hq = FreqResponse(f, lf.charge_mean_tf_z(f, s.pulse_width,
+                                                 s.pulse_start_s()))   # V/C
         zinv = np.exp(-2j * np.pi * f / c.fref)
         acc = FreqResponse(f, zinv / (1.0 - zinv))
         # the tuning gain where the loop parks, as the CPPLL takes it: a
@@ -448,6 +471,7 @@ class SSPLL(PLLBase):
         highpass point: direct VCO frequency push scaled by mod_dp_gain
         (1.0 = matched two-point)."""
         c = self.cfg
+        c.sampler.check_fits(1.0 / c.fref)
         if c.frac is None or c.frac.dtc is None:
             reject_unusable("SSPLL", "needs a DTC (FracConfig with a dtc)",
                             dtc_gain_init_error=dtc_gain_init_error,
@@ -527,9 +551,10 @@ class SSPLL(PLLBase):
             float(c.sampler.ktc_sigma_v), float(c.sampler.gm),
             float(c.sampler.pulse_width), float(c.sampler.charge_sigma()),
             float(c.sampler.kick_q_c), float(c.sampler.kick_delay_s),
+            float(c.sampler.pulse_delay_s),
             lf.x, lf.ad, lf.b, lf._w, lf._v, lf._vinv, lf._vinv_b, lf.cm, lf._tmp,
             lf._xe, lf._xe0,
-            m_os, fine_rec, np.empty(m_os), np.empty(3), np.empty(3), np.empty(m_os),
+            m_os, fine_rec, np.empty(m_os), np.empty(4), np.empty(4), np.empty(m_os),
             np.empty(m_os),
             phase_err, freq_out, vctrl_rec, fll_state)
         sspll_kernel(*args)

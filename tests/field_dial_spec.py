@@ -202,10 +202,14 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("sampler.pedestal_v", None, "run", why="static"),
         D("sampler.gm_noise_a2hz", "total", "run"),
         D("sampler.temp_k", "total", "run"),
-        D("sampler.kick_q_c", "spurs", "run", ctx={"fine_oversample": 8}),
+        # the kickback lands first and the gm pulse after it, so a kickback
+        # is also a later pulse: a loop delay, which every run has (#108).
+        # Until then only the oversampled engine had it, and these two rows
+        # said so: ctx={"fine_oversample": 8}
+        D("sampler.kick_q_c", "spurs", "run"),
         D("sampler.kick_delay_s", "spurs", "run",
-          when={"sampler.kick_q_c": "1e-15"},
-          ctx={"fine_oversample": 8}),
+          when={"sampler.kick_q_c": "1e-15"}),
+        D("sampler.pulse_delay_s", "total", "run"),
         D("filt.c1", "total", "run"),
         D("filt.r2", "total", "run"),
         D("filt.c2", "total", "run"),
@@ -267,10 +271,14 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("sampler.pedestal_v", None, "run", why="static"),
         D("sampler.gm_noise_a2hz", "total", "run"),
         D("sampler.temp_k", "total", "run"),
-        D("sampler.kick_q_c", "spurs", "run", ctx={"fine_oversample": 8}),
+        # the kickback lands first and the gm pulse after it, so a kickback
+        # is also a later pulse: a loop delay, which every run has (#108).
+        # Until then only the oversampled engine had it, and these two rows
+        # said so: ctx={"fine_oversample": 8}
+        D("sampler.kick_q_c", "spurs", "run"),
         D("sampler.kick_delay_s", "spurs", "run",
-          when={"sampler.kick_q_c": "1e-15"},
-          ctx={"fine_oversample": 8}),
+          when={"sampler.kick_q_c": "1e-15"}),
+        D("sampler.pulse_delay_s", "total", "run"),
         D("filt.c1", "total", "run"),
         D("filt.r2", "total", "run"),
         D("filt.c2", "total", "run"),

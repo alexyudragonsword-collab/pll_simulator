@@ -40,6 +40,7 @@ TYPICAL = {
     "cp.dead_zone_s": 1e-11, "cp.mismatch_slope_pct_v": 5.0,
     "cp.leakage_slope_a_v": 1e-9, "cp.v_ref": 0.3, "cp.noise_a2hz": 1e-22,
     "sampler.kick_q_c": 1e-15, "sampler.kick_delay_s": 1e-10,
+    "sampler.pulse_delay_s": 1e-10,
     "sampler.gm_noise_a2hz": 1e-22, "ref_doubler_duty_err": 0.02,
     "retime_jitter_rms_s": 1e-12, "ftl_det_offset_s": 2e-12,
     "bb_meta_window_s": 5e-14, "kdco_est_error": 0.1, "tdc.gain_error": 0.05,
