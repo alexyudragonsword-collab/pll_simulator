@@ -19,6 +19,8 @@ This file records substantive progress in reverse-chronological order — newest
   The example they open with is a locked spectrum and now says so in
   Leeson mode.  20 mutations red; phone page broken by hand, red.
 - Tests 1921 -> 1962.  The table (`pn_table`) is the other half, not begun.
+- Pitfall: two new tests failed on the pinned floor stack only; the
+  floor can be built locally with `uv` (recipe in the note).
 - -> `cairn/fit-notes.md` (last section), `tests/test_fit_window.py`.
 
 ## 2026-12-24 · #108: the gm pulse starts after the sample, in all three places

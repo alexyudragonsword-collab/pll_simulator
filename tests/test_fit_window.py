@@ -20,6 +20,7 @@ Held here:
 """
 import numpy as np
 import pytest
+from scipy.integrate import trapezoid
 from scipy.optimize import nnls
 
 from pllsim.fit import (
@@ -240,7 +241,8 @@ def test_a_window_around_the_loop_bandwidth_is_the_one_to_trust():
         vco = pll.analyze(fa).pn_breakdown["vco"]
         true = vco * table / pll.cfg.osc.leeson().psd(fa)
         assert 2e6 < fa[np.argmax(true * fa)] < 3e6
-        return 10 * np.log10(np.trapezoid(vco, fa) / np.trapezoid(true, fa))
+        # scipy's: np.trapezoid does not exist on the numpy 1.24 floor
+        return 10 * np.log10(trapezoid(vco, fa) / trapezoid(true, fa))
 
     assert share() == pytest.approx(-1.98, abs=0.05)
     assert share(f_max=1e6) == pytest.approx(6.84, abs=0.05)
@@ -275,8 +277,11 @@ def test_the_curve_is_drawn_over_all_the_data_with_its_window_marked():
         assert np.allclose(line.get_ydata(), q.ldbc(f))
         assert len(ax.patches) == spans
         if spans:
-            (x0, x1) = ax.patches[0].get_x(), ax.patches[0].get_x() + ax.patches[0].get_width()
-            assert (x0, x1) == pytest.approx((q.f_lo, q.f_hi))
+            # axvspan is a Polygon before matplotlib 3.9 and a Rectangle
+            # from it; the path through the patch's own transform is both
+            (span,) = ax.patches
+            x = span.get_patch_transform().transform(span.get_path().vertices)[:, 0]
+            assert (x.min(), x.max()) == pytest.approx((q.f_lo, q.f_hi))
         plt.close(fig)
 
 

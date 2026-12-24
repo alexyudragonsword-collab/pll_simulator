@@ -193,5 +193,14 @@ Pitfalls (contains: pitfall):
   (`k2 = 0`) gives `pn_dbchz = -403` and `pn_f1f3 = 0` -- a triple that
   describes no oscillator, returned without a word until note 3.
 
+- **A new test can break the floor job and nothing local says so.**  The
+  first push of this file used `np.trapezoid` (numpy >= 2) and read
+  `axvspan`'s patch as a Rectangle (a Polygon before matplotlib 3.9); both
+  pass here and fail on the pinned floor (numpy 1.24.4 / scipy 1.8.1 /
+  matplotlib 3.7.5).  Caught before the PR by building that stack:
+  `uv venv --python 3.10 X && uv pip install --python X/bin/python
+  numpy==1.24.4 scipy==1.8.1 matplotlib==3.7.5 pytest`, then
+  `PYTHONPATH=src X/bin/python -m pytest <file>`.  Thirty seconds.
+
 Not done: the table itself (`OscConfig.pn_table`, the other half of
 #107); the bias above; ex16 does not demonstrate the window.
