@@ -2,6 +2,19 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-24 · polar_tx re-pinned to 59c3adf; told of `dco-dither-white`
+
+- polar_tx#38 closed by their PR #39 (main `bc18640`): 23 vendored files at
+  `59c3adf`, `adpll_rxband` reads `pn_breakdown` / `pn_sampled`, their
+  response engine's noise reads `pn_sampled`.  Checked in their tree.
+- Their independent bare-carrier table agrees with ours within 0.2 dB.
+- Owner: tell them of the flag.  Comment on polar_tx#38; #105 applied to a
+  scratch copy of `bc18640`: all six of their ADPLL presets fire the note
+  (word 0.289 / 0.084 / 0.121 LSB), every number bit-identical, their
+  tests 486 passed / 10 skipped both ways.
+- Their ROADMAP B3 keeps the fix (predict the colour) as upstream's.
+- `cairn/adpll-continuous-time.md`, "Downstream".
+
 ## 2026-12-23 · `dco-dither-white`: the limit is flagged (not fixed)
 
 - Owner: register the boundary and give a note first.
