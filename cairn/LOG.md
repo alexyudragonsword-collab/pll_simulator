@@ -18,6 +18,7 @@ This file records substantive progress in reverse-chronological order — newest
 - Pitfall recorded: a pedestal made my first transient ratio read 10-17 %
   off.  `cairn/cross-domain.md` "The gm pulse starts after the sampling
   instant"; `tests/test_pulse_delay.py` (90 tests, 19 break-checks red).
+- Merged as #109 (main `cb4033e`); CI 1751 / 1734 / 1733 + 1 skipped / 170 + 3.
 
 ## 2026-12-24 · v0.9.7: a release that only measures
 
