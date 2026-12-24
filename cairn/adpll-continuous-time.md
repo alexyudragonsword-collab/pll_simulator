@@ -64,6 +64,11 @@ ZOH (sinc with half a sample of delay), which is what a held *phase* gives.
 | adpll_bb_100m_10p05g | 141.83 | 107.72 |
 | bench_dartizio23 (band ends below fref/2) | 58.60 | 58.57 |
 
+Correction 2026-12-24, from the v0.9.7 measurement: the first row's "after" is
+105.7747 fs, so it rounds to 105.77, not 105.78.  The table above, the LOG
+entry of 2026-12-23 and the text of #104 all carry the slip; the release notes
+carry the measured figure.
+
 ## What the image had been hiding (open, not caused here)
 
 The bang-bang model reads *under* its own run: stock record +3.2 dB over
@@ -156,3 +161,22 @@ give a note first").**  `core.boundaries.dco_quant_not_white`, the note in
   (`adpll_rxband`, on the old pin) and the new `pn_breakdown` agree to
   0.02 dB at six offsets from 1 to 120 MHz -- two models written apart.
   Left as it is, `adpll_rxband` would apply the hold twice.
+
+## Downstream (2026-12-24)
+
+- polar_tx re-pinned to `59c3adf` (their PR #39, main `bc18640`; polar_tx#38
+  closed).  They chose `pn_sampled` for their response engine's synthesized
+  noise, which is this note's convention: that engine returns the sequence
+  at the update instants.
+- They reproduced the bare-carrier table on their own event engine, three
+  seeds: record - `pn_sampled` -1.45 / -2.09 / -2.18 dB at 30 / 45 / 55 MHz
+  (ours -1.35 / -2.05 / -2.16).
+- Told of `dco-dither-white` in a comment on polar_tx#38.  With #105 applied
+  to a scratch copy of their main, all six of their ADPLL presets fire the
+  note: BLE / EDR 0.289 LSB and 37 % (just under the 0.3 limit), LTE-20
+  0.084 LSB and 87 %, EDGE 0.121 LSB and 84 %.  Numbers bit-identical,
+  their suite 486 passed / 10 skipped with and without.
+- The note does not know about modulation.  Their transmitter is always
+  modulated, where they measured the assumption to hold within 0.7 dB, so
+  on their presets it reads as "not for a bare carrier".  Whether the flag
+  should take a caller's modulation into account is open; nobody asked.
