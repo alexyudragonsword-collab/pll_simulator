@@ -254,6 +254,16 @@ def export(pll, outdir, *, name: str | None = None,
             "sampling instant in the Python model (pulse_delay_s, or the "
             "kickback's lead); the generated sampler starts it AT the sample "
             "-- neither that delay nor the kickback is carried by these files")
+    tabulated = getattr(pll.cfg.osc, "pn_table", None) is not None
+    if tabulated and ("rnm" in flavors or "ams" in flavors):
+        # the RNM oscillator takes a walk and a floor (JIT_WFM_RAD,
+        # JIT_WPM_RAD), which nothing here sets from the configuration for
+        # a triple either; with a table there is not even a figure to offer
+        rep.warnings.append(
+            "the oscillator's phase noise is pn_table in the Python model; "
+            "these files carry no table, and the README's flicker figure "
+            "(the triple with and without its 1/f^3 corner) does not exist "
+            "for one, so it is left out")
     if "rtl" in flavors:
         _export_rtl(pll, kind, outdir, rep, n_vectors)
     if "rnm" in flavors:
@@ -262,7 +272,7 @@ def export(pll, outdir, *, name: str | None = None,
         _export_ams(pll, kind, name, outdir, rep)
 
     fl = None
-    if "rnm" in flavors:
+    if "rnm" in flavors and not tabulated:
         try:
             fl = flicker_delta_fs(pll)
         except Exception as e:                       # noqa: BLE001 -- reported

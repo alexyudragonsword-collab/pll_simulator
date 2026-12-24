@@ -204,3 +204,6 @@ Pitfalls (contains: pitfall):
 
 Not done: the table itself (`OscConfig.pn_table`, the other half of
 #107); the bias above; ex16 does not demonstrate the window.
+
+Correction, same day: the table is done -- `cairn/cross-domain.md`, "A
+tabulated oscillator".  The other two still stand.

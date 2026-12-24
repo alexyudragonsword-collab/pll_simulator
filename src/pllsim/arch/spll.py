@@ -64,6 +64,7 @@ from .base import (
     no_fine_note,
     operating_kvco,
     osc_law_args,
+    osc_table_notes,
     pull_hz,
     pull_notes,
     pull_spur,
@@ -339,7 +340,7 @@ class SPLL(PLLBase):
                                          i2=s.gm_i2(), tau=s.pulse_width,
                                          fs=c.fref),
                       h * (n / (s.amp_v * s.gm * s.pulse_width))),
-            NoisePath(c.osc.leeson("vco"), err),
+            NoisePath(c.osc.phase_source("vco"), err),
         ]
         # the filter resistors are on the same die as the sampler, so they
         # take the sampler's temperature rather than a default of their own.
@@ -405,7 +406,7 @@ class SPLL(PLLBase):
                 f"open loop crosses unity gain {m.n_crossings}x below "
                 "fref/2: conditionally stable — phase margin at the first "
                 "crossing does not describe the loop")
-        notes.extend(pull_notes(c.osc))
+        notes.extend(pull_notes(c.osc) + osc_table_notes(c.osc, f))
         if c.frac is not None:
             notes.extend(eps_notes)
         if i1 == 0.0:
@@ -550,6 +551,8 @@ class SPLL(PLLBase):
         sim = postprocess(sim, int_band=c.int_band, spur_offsets=spur_offsets,
                           flicker_corner_hz=flicker_corner_hz(c),
                           ref_rise=reference_rise(c))
+        if noise:
+            sim.notes.extend(osc_table_notes(c.osc, fs=c.fref, n=n_cycles))
         sim = tuning_sim_notes(sim, c.osc)
         sim.notes.extend(dtc_gain_notes)
         if fine is not None:

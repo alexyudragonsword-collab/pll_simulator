@@ -443,6 +443,22 @@ def test_every_refusal_is_a_checked_claim():
         for assigns, claim in claims:
             with pytest.raises(ValueError):
                 fd.build(preset, {k: repr(v) for k, v in assigns.items()})
+            if claim == "nowhere":
+                msg = next(d.refused for a_, _p, d in ROWS
+                           if a_ == arch and d.path in assigns and d.refused)
+                pll = _past_validation(preset, assigns)
+                for name, call in (("analyze()", pll.analyze),
+                                   ("simulate()", lambda p=pll: p.simulate(2000))):
+                    try:
+                        call()
+                    except ValueError as e:
+                        if msg not in str(e):
+                            problems.append(f"{arch} {sorted(assigns)}: past the "
+                                            f"constructor {name} refuses with {e}")
+                    else:
+                        problems.append(f"{arch} {sorted(assigns)}: refused at "
+                                        f"construction, and {name} runs on it")
+                continue
             for run in (_STIMULI if claim == "no-effect" else _STIMULI[:1]):
                 base = _both(fd.build(preset), **run)
                 a, s = _both(_past_validation(preset, assigns), **run)
@@ -839,8 +855,8 @@ def test_the_register_is_consistent():
 def test_summary_counts():
     """The numbers the roadmap and the PR quote."""
     s = summary()
-    assert s == {"fields": 281, "passes": 193, "conditional": 42, "single-domain": 29,
-                 "refused": 15, "finding": 0, "skipped": 2, "unused": 11}
+    assert s == {"fields": 288, "passes": 198, "conditional": 42, "single-domain": 29,
+                 "refused": 17, "finding": 0, "skipped": 2, "unused": 11}
     assert s["fields"] == sum(v for k, v in s.items() if k not in ("fields", "unused"))
     assert len(FINDINGS) == 2
 

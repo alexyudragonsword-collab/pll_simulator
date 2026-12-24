@@ -74,6 +74,7 @@ from .base import (
     no_fine_note,
     operating_kvco,
     osc_law_args,
+    osc_table_notes,
     pull_hz,
     pull_notes,
     pull_spur,
@@ -369,7 +370,7 @@ class CPPLL(PLLBase):
             NoisePath(reference_source(c),
                       h_lp * n),
             NoisePath(cp_blk.noise_source(), h_lp * (TWOPI * n / c.cp.icp)),
-            NoisePath(c.osc.leeson("vco"), err),
+            NoisePath(c.osc.phase_source("vco"), err),
         ]
         # the resistors sit at the loop's temperature (CPConfig.temp_k):
         # built without it they stayed at 290 K whatever a corner said.
@@ -475,7 +476,7 @@ class CPPLL(PLLBase):
         if dbl_dbc is not None:
             spurs[f"doubler_spur@{c.fref / 2:.0f}Hz"] = dbl_dbc
         spurs.update(pull_spur(c.osc, err))
-        notes.extend(pull_notes(c.osc))
+        notes.extend(pull_notes(c.osc) + osc_table_notes(c.osc, f))
         if c.frac is not None:
             fo = min(c.frac.frac, 1 - c.frac.frac) * c.fref
             spurs["frac_offset_hz"] = fo
@@ -741,6 +742,8 @@ class CPPLL(PLLBase):
                           spur_offsets=spur_offsets,
                           flicker_corner_hz=flicker_corner_hz(c),
                           ref_rise=reference_rise(c))
+        if noise:
+            sim.notes.extend(osc_table_notes(c.osc, fs=c.fref, n=n_cycles))
         sim = tuning_sim_notes(sim, c.osc)
         sim.notes.extend(dtc_gain_notes)
         if fine is not None:

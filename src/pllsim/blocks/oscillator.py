@@ -10,9 +10,62 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.colored import OscPhaseNoiseGen
+from ..core.colored import OscPhaseNoiseGen, TablePhaseNoiseGen
 from ..core.jit import kernel
-from ..core.noise import LeesonOscillator
+from ..core.noise import (
+    LeesonOscillator,
+    NoiseSource,
+    TabulatedPhase,
+    table_end_slopes,
+)
+
+
+def pn_table_pairs(raw) -> tuple[tuple[float, float], ...] | None:
+    """A phase-noise table as ``((offset_hz, l_dbchz), ...)``, sorted by
+    offset, from any of the three shapes it arrives in:
+
+    * pairs, ``((1e4, -95.2), (1e5, -118.0), ...)`` -- the stored form;
+    * two columns, ``(offsets, levels)``, which is what ``fit.load_pn_csv``
+      returns (three points or more: two columns of two are read as pairs);
+    * a flat run ``(1e4, -95.2, 1e5, -118.0, ...)``, which is what a form's
+      text box parses to.
+
+    Levels are L(f) in dBc/Hz, the single-sideband figure an analyzer shows
+    (S_phi/2).  Refuses anything that is not a table: fewer than two points,
+    a non-positive or repeated offset, a level that is not a number.
+    """
+    if raw is None:
+        return None
+    try:
+        cols = [np.asarray(c, dtype=float) for c in raw]
+    except (TypeError, ValueError):
+        raise ValueError("OscConfig pn_table must be (offset_hz, l_dbchz) "
+                         "pairs") from None
+    if len(cols) and all(c.ndim == 0 for c in cols):
+        flat = np.array([float(c) for c in cols])
+        if flat.size < 4 or flat.size % 2:
+            raise ValueError(
+                f"OscConfig pn_table: {flat.size} numbers do not make "
+                "(offset_hz, l_dbchz) pairs -- two points at least")
+        f, l = flat[0::2], flat[1::2]
+    elif len(cols) == 2 and all(c.ndim == 1 for c in cols) \
+            and cols[0].size == cols[1].size and cols[0].size >= 3:
+        f, l = cols
+    elif len(cols) >= 2 and all(c.shape == (2,) for c in cols):
+        f = np.array([c[0] for c in cols])
+        l = np.array([c[1] for c in cols])
+    else:
+        raise ValueError("OscConfig pn_table must be (offset_hz, l_dbchz) "
+                         "pairs, two points at least")
+    if not (np.all(np.isfinite(f)) and np.all(np.isfinite(l))):
+        raise ValueError("OscConfig pn_table holds a value that is not a number")
+    if not np.all(f > 0):
+        raise ValueError("OscConfig pn_table offsets must be positive [Hz]")
+    order = np.argsort(f)
+    f, l = f[order], l[order]
+    if np.any(np.diff(f) <= 0):
+        raise ValueError("OscConfig pn_table gives one offset twice")
+    return tuple((float(a), float(b)) for a, b in zip(f, l, strict=True))
 
 
 @dataclass
@@ -49,11 +102,24 @@ class OscConfig:
     # filter never works.
     pull_lock_range_hz: float = 0.0   # f_L = f0*(Iinj/Iosc)/(2Q)
     pull_offset_hz: float = 0.0       # |f0 - f_aggressor|
+    # ---- free-running phase noise as a table (issue #107) ----
+    # ((offset_hz, l_dbchz), ...), L(f) in dBc/Hz.  When set it *is* the
+    # oscillator's noise and pn_dbchz / pn_foffset / pn_f1f3 /
+    # pn_floor_dbchz are not read: a curve with a hump has no triple, and a
+    # fit to one is a choice of which part to get wrong.  See
+    # pn_table_pairs for the shapes accepted and phase_source for what the
+    # table means outside its range.  The field is kept as it was given
+    # (__post_init__ validates and writes nothing, like every other config
+    # here): read it through table_points() / table_points_pairs(), which
+    # give the one sorted form whatever shape went in.  Last in the class
+    # so that positional construction is what it was.
+    pn_table: tuple[tuple[float, float], ...] | None = None
 
     def __post_init__(self):
-        # Pure validation: guiutil._revalidate re-runs this after every form
+        # Validation only: guiutil._revalidate re-runs this after every form
         # edit, and until it existed the fifteen fields here -- the widest
         # part of every form -- reached the engine unchecked.
+        pn_table_pairs(self.pn_table)      # for its refusals; nothing stored
         if not self.f0 > 0:
             raise ValueError(f"OscConfig f0 must be positive, got {self.f0}")
         if not self.gain or not np.isfinite(self.gain):
@@ -108,9 +174,51 @@ class OscConfig:
         return self.pulled and self.pull_offset_hz <= self.pull_lock_range_hz
 
     def leeson(self, name: str = "vco") -> LeesonOscillator:
+        """The triple as a Leeson profile.  Refused when ``pn_table`` is
+        set: the triple is then not this oscillator, and a caller that asks
+        for it would be handed numbers nothing else uses."""
+        if self.pn_table is not None:
+            raise ValueError(
+                "this oscillator's noise is pn_table, which has no Leeson "
+                "coefficients: use OscConfig.phase_source()")
         return LeesonOscillator.from_spot(name, self.pn_dbchz, self.pn_foffset,
                                           f_1f3=self.pn_f1f3,
                                           floor_dbchz=self.pn_floor_dbchz)
+
+    def table_points_pairs(self) -> tuple[tuple[float, float], ...]:
+        """``pn_table`` as sorted pairs (empty without a table)."""
+        return pn_table_pairs(self.pn_table) or ()
+
+    def table_points(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """(offsets, levels) of ``pn_table``, sorted, or None without one.
+        Reads the field as it stands, so a table assigned after
+        construction in any accepted shape is the table."""
+        pairs = pn_table_pairs(self.pn_table)
+        if pairs is None:
+            return None
+        arr = np.asarray(pairs, dtype=float)
+        return arr[:, 0], arr[:, 1]
+
+    def phase_source(self, name: str = "vco") -> NoiseSource:
+        """The free-running phase noise both domains use: the table when
+        there is one, else the Leeson triple.
+
+        Inside its range the table is interpolated on the log-log plot.
+        Outside it is continued rather than held (a held low end
+        under-reports close-in noise): below, as a straight line with the
+        slope of its lowest points; above, as the floor and the 20
+        dB/decade walk its highest points are fitted with, or as their
+        straight line when they are still falling that fast
+        (``core.noise.table_end_slopes``, ``TabulatedPhase``).  analyze()
+        and simulate() say so when they read it out there.
+        """
+        pts = self.table_points()
+        if pts is None:
+            return self.leeson(name)
+        f, l = pts
+        lo, hi, _, _ = table_end_slopes(f, l)
+        return TabulatedPhase(name=name, unit="rad^2/Hz", f_pts=tuple(f),
+                              l_dbc_pts=tuple(l), slope_lo=lo, slope_hi=hi)
 
     def clamp_v(self, v: float) -> float:
         """Control voltage as the varactor actually sees it."""
@@ -243,7 +351,13 @@ class Oscillator:
                  noise: bool = True, name: str = "vco"):
         self.cfg = cfg
         self.noise_on = noise
-        self.gen = OscPhaseNoiseGen(cfg.leeson(name), fs, rng) if noise else None
+        # one interface, two processes: a Leeson profile is a walk plus a
+        # floor, a table is one sequence synthesized from its own spectrum
+        self.gen: OscPhaseNoiseGen | TablePhaseNoiseGen | None = None
+        if noise and cfg.pn_table is not None:
+            self.gen = TablePhaseNoiseGen(cfg.phase_source(name), fs, rng)
+        elif noise:
+            self.gen = OscPhaseNoiseGen(cfg.leeson(name), fs, rng)
         self.phi_acc_noise = 0.0     # accumulated (random-walk) phase noise [rad]
         self.band = (cfg.n_bands - 1) // 2 if cfg.n_bands > 1 else 0
 

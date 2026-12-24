@@ -138,6 +138,21 @@ class ADPLLConfig:
     def fcw(self) -> float:
         return self.fout / self.fref
 
+    def check_osc_noise(self) -> None:
+        """Refuse a tabulated DCO.  This loop's linear model is built on the
+        Leeson coefficients themselves -- the walk read once per period
+        (SampledOscillator), its images through the held correction
+        (HeldOscillatorImages) -- and a table has no coefficients to give
+        them.  Called at construction and again by analyze() and simulate(),
+        because a table can be assigned to a built configuration."""
+        if getattr(self.osc, "pn_table", None) is not None:
+            raise ValueError(
+                "OscConfig.pn_table is not supported on the ADPLL: its model "
+                "of the sampled DCO needs the Leeson coefficients (pn_dbchz, "
+                "pn_f1f3, pn_floor_dbchz), which a table does not have.  "
+                "Clear pn_table, or fit the table (pllsim.fit.fit_leeson "
+                "with f_min / f_max around the loop bandwidth) and compare")
+
     def unused_fields(self) -> dict[str, str]:
         """Form paths this configuration can never use, and why.
 
@@ -184,6 +199,7 @@ class ADPLLConfig:
             raise ValueError(
                 "div_pn_dbchz and div_pn_fc describe one divider: set both "
                 f"or neither (got {self.div_pn_dbchz}, {self.div_pn_fc})")
+        self.check_osc_noise()
         if self.frac is not None and \
                 abs((self.fout / self.fref) % 1.0 - self.frac.frac) > 1e-6:
             raise ValueError(
@@ -734,6 +750,7 @@ class ADPLL(PLLBase):
 
     def analyze(self, f: np.ndarray | None = None) -> AnalysisResult:
         c = self.cfg
+        c.check_osc_noise()
         if f is None:
             f = default_grid(1e2, 1e9)
         gol, kdet, h, paths, notes = self._noise_paths(f)
@@ -983,6 +1000,7 @@ class ADPLL(PLLBase):
         mode="dtc_bbpd": dtc_gain_init_error, dtc_gain_drift
         Both: noise, calibration, seed, f_start_offset.
         """
+        self.cfg.check_osc_noise()
         if self.cfg.mode == "tdc":
             self._reject("tdc", dtc_gain_init_error=dtc_gain_init_error,
                          dtc_gain_drift=dtc_gain_drift)

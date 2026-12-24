@@ -76,10 +76,18 @@ if overrides:
 
 # coarse-band sizing, shown only once the varactor has a range: with an
 # unlimited control voltage one band reaches everything and the bank is inert
+form_error = None
 try:
     bank = osc_bank_report(build(overrides).cfg)
-except Exception:                      # a half-typed override; the run reports it
+except Exception as e:
+    # a value the form cannot use.  This used to be left for "the run" to
+    # report, and the run never got the chance: the simulate column built
+    # the model on its way to drawing its options and the page ended in a
+    # traceback -- for one mistyped digit, and now for a phase-noise table
+    # with an odd number in it.  Said once, here, and nothing below runs.
+    form_error = e
     bank = []
+    st.error(f"{type(e).__name__}: {e}")
 if bank:
     with bank_slot:
         st.markdown("**" + L("粗调频段组 (osc.v_min / v_max)",
@@ -131,7 +139,7 @@ col_a, col_s = st.columns(2)
 # ------------------------------------------------------------- analyze
 with col_a:
     st.subheader("analyze() — " + L("线性模型", "linear model"))
-    if st.button("Run analyze", type="primary"):
+    if st.button("Run analyze", type="primary", disabled=form_error is not None):
         with st.spinner("analyze..."):
             pll = build(overrides)
             st.session_state["wb_ar"] = pll.analyze()
@@ -174,7 +182,7 @@ with col_s:
     dtc_err = float(c6.number_input(L("DTC 增益误差", "DTC gain error"),
                                     -0.5, 0.5, 0.0, 0.01))
     m_os = 0
-    if supports_fine(build(overrides)):
+    if form_error is None and supports_fine(build(overrides)):
         m_os = int(st.number_input(
             L("参考周期内细采样 M（0=引擎默认）",
               "intra-period samples M (0 = engine default)"),
@@ -193,7 +201,7 @@ with col_s:
                 st.warning(L(f"细采样记录约 {mb:.0f} MB，先降周期数或 M。",
                              f"the fine record is ~{mb:.0f} MB; lower the "
                              "cycle count or M first."))
-    if st.button("Run simulate", type="primary"):
+    if st.button("Run simulate", type="primary", disabled=form_error is not None):
         with st.spinner(L("时域仿真中…", "simulating...")):
             pll = build(overrides)
             kw = simulate_kwargs(pll, noise=noise, calibration=cal, seed=seed,

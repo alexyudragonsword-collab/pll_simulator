@@ -843,6 +843,39 @@ def test_config_form_offers_bool_fields_as_checkboxes(app):
     assert form.overrides() == {}
 
 
+def test_workbench_takes_a_phase_noise_table(app, tmp_path):
+    """Issue #107: the oscillator's table box drives the model, the notes
+    say the Leeson boxes are unread, and a config file brings the table
+    back as the same table."""
+    from PySide6.QtWidgets import QLabel
+
+    from pllsim.guiqt.page_workbench import WorkbenchPage
+    table = "10k -80, 100k -105, 1M -127, 10M -147, 100M -155"
+    page = WorkbenchPage()
+    page.preset.setCurrentText("spll_100m_8g")
+    base = page.compute_analyze()
+    assert page.form._initial["osc.pn_table"] == ""
+    page.form._edits["osc.pn_table"].setText(table)
+    ar = page.compute_analyze()
+    assert abs(ar.jitter_fs / base.jitter_fs - 1) > 0.02, (base.jitter_fs, ar.jitter_fs)
+    page.render_analyze(ar)
+    told = [w.text() for w in page.findChildren(QLabel)
+            if "read from pn_table" in w.text() and w.isVisibleTo(page)]
+    assert len(told) == 1 and "pn_floor_dbchz are not used" in told[0], told
+    # the Leeson box is dead while the table is set
+    page.form._edits["osc.pn_dbchz"].setText("-90")
+    assert page.compute_analyze().jitter_fs == ar.jitter_fs
+    page.form._edits["osc.pn_dbchz"].setText(page.form._initial["osc.pn_dbchz"])
+    path = str(tmp_path / "tab.pllsim.json")
+    assert page.save_config(path) == "spll_100m_8g"
+    page.preset.setCurrentText("cppll_19p2m_4p8g")
+    assert page.load_config_file(path) == "spll_100m_8g"
+    assert page._pll().cfg.osc.table_points_pairs() == (
+        (1e4, -80.0), (1e5, -105.0), (1e6, -127.0), (1e7, -147.0), (1e8, -155.0))
+    assert page.compute_analyze().jitter_fs == ar.jitter_fs
+    page.deleteLater()
+
+
 def test_workbench_saves_and_loads_a_config_file(app, tmp_path):
     """Save -> load must bring the edit back as an edit, through the same
     handoff path the selector uses, and name the preset it rebuilds from."""

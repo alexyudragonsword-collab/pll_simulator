@@ -40,7 +40,9 @@ assumptions (ex14), **deterministic fractional-spur prediction** (bit-true
 MASH-through-DTC tones referred through the loop NTF, 0.2 dB against the
 time domain; worst-channel law and INL spec extraction — ex15),
 **bench-data import** (`pllsim.fit`: Leeson fit, closed-loop estimators,
-NNLS budget attribution with identifiability groups — ex16), **two-point
+NNLS budget attribution with identifiability groups — ex16; or skip the fit:
+`OscConfig.pn_table` takes the measured curve as the oscillator, in both
+domains, for every loop but the ADPLL), **two-point
 GMSK modulation + EVM** (`pllsim.modulation`, ADPLL and SSPLL injection —
 ex17), an **architecture selector** (`pllsim.selector` ranks all seven
 architectures against a requirement with synthesized loops — ex18),
@@ -74,7 +76,7 @@ Coverage targets: fref = 19.2–500 MHz, fout up to 12 GHz, integrated jitter
 ```bash
 pip install -e .          # numpy, scipy, matplotlib
 pip install -e .[fast]    # + numba: the time-domain loops compile, 10-50x faster
-pytest tests/             # 1962 tests: closed-form math + architecture behavior
+pytest tests/             # 2025 tests: closed-form math + architecture behavior
 python examples/ex01_cppll_intn_19p2m_4p8g.py   # plots land in examples/out/
 ```
 

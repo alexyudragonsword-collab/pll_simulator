@@ -363,6 +363,7 @@ def drive(browser, shot: str | None) -> None:
     _hidden_fields(page)
     _adpll_record(page, shot)
     _dco_dither(page)
+    _pn_table(page)
 
     if shot:
         page.screenshot(path=shot, full_page=True)
@@ -470,6 +471,63 @@ def _dco_dither(page):
     assert len(seen[1]) == 1 and "moves 0.15 LSB RMS, under 0.3" in seen[1][0], seen
     print("dco dither: no note on the stock loop; with a 4x DCO step the page "
           "says the word moves 0.15 LSB and dco_quant is not white")
+
+
+def _pn_table(page):
+    """Issue #107: a phase-noise table typed into the oscillator's last box
+    becomes the oscillator in what the page computes, the page says the
+    Leeson boxes are unread, and the ADPLL -- which has no place for a
+    table -- answers with the reason instead of a result."""
+    table = "10k -80, 100k -105, 1M -127, 10M -147, 100M -155"
+
+    def type_table(v):
+        page.evaluate("""v => {
+          const e = document.querySelector('#form input[data-path="osc.pn_table"]');
+          e.value = v;
+          e.dispatchEvent(new Event('input', {bubbles: true}));
+          e.dispatchEvent(new Event('change', {bubbles: true})); }""", v)
+
+    def analyze():
+        page.evaluate("document.getElementById('analyze-out').innerHTML = ''")
+        page.click("#run-analyze")
+        page.wait_for_selector("#analyze-out img.plot, #analyze-out p.error",
+                               timeout=180_000)
+
+    open_section(page, "workbench")
+    page.select_option("#preset", "spll_100m_8g")
+    page.wait_for_selector('#form input[data-path="osc.pn_table"]',
+                           state="attached", timeout=60_000)
+    assert page.locator('#form input[data-path="osc.pn_table"]').input_value() == ""
+    seen = []
+    for typed in (None, table):
+        if typed is not None:
+            type_table(typed)
+        analyze()
+        notes = page.locator("#analyze-out p.note").all_inner_texts()
+        seen.append((page.locator("#analyze-out .metric b").first.inner_text(),
+                     [n for n in notes if "pn_table" in n]))
+    (base, none), (tabled, told) = seen
+    assert not none, none
+    assert float(tabled.split()[0]) != float(base.split()[0]), (base, tabled)
+    assert any("pn_floor_dbchz are not used" in n for n in told), told
+    assert any("starts at 1e+04 Hz" in n for n in told), told
+    type_table("10k -80 100k")                   # three numbers are not pairs
+    analyze()
+    err = page.locator("#analyze-out p.error").all_inner_texts()
+    assert err and "do not make (offset_hz, l_dbchz) pairs" in err[0], err
+    page.select_option("#preset", "adpll_100m_10p05g")
+    page.wait_for_selector('#form input[data-path="osc.pn_table"]',
+                           state="attached", timeout=60_000)
+    type_table(table)
+    analyze()
+    err = page.locator("#analyze-out p.error").all_inner_texts()
+    assert err and "pn_table is not supported on the ADPLL" in err[0], err
+    type_table("")
+    analyze()
+    assert page.locator("#analyze-out img.plot").count() >= 1
+    print(f"pn_table: a typed table moved {base} -> {tabled} and the page says "
+          "the Leeson boxes are unread; three numbers and the ADPLL are each "
+          "refused with the reason")
 
 
 def _hidden_fields(page):

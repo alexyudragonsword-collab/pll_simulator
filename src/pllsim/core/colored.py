@@ -115,3 +115,114 @@ class OscPhaseNoiseGen:
             d += out
         add = self.rng.normal(0.0, np.sqrt(self.s_pm), n) if self.s_pm > 0 else np.zeros(n)
         return d, add
+
+
+
+#: The image term of a tabulated profile is smooth across the band (the
+#: nearest image is fs/2 away), so it is summed on this many points and
+#: interpolated; and a tail that never ends -- a table still falling at
+#: 20 dB/decade or more -- is summed this many images out and integrated
+#: beyond.
+_FOLD_GRID = 2049
+_FOLD_IMAGES_MIN = 64
+
+#: TablePhaseNoiseGen synthesizes a whole record in one piece up to this many
+#: samples, so the record holds the table down to fs/n -- unlike the Leeson
+#: generator's flicker, which is drawn 65536 samples at a time and is not
+#: faithful below fs/65536 however long the run.  A longer record is drawn
+#: in pieces of this size (one transform of 2^24 samples is ~0.5 GB at its
+#: peak; of 10^8, 3 GB), which decorrelate at the joins: beyond it the table
+#: is not in the record below fs/TABLE_BLOCK, and simulate() says so.
+TABLE_BLOCK = 1 << 24
+
+
+class TablePhaseNoiseGen:
+    """Per-cycle oscillator phase noise for a tabulated profile.
+
+    The same interface as OscPhaseNoiseGen: ``steps(n)`` returns the phase
+    increments to accumulate and an additive part, which is zero here: the
+    table is synthesized as one process.  The increments get the PSD
+    S_rec(f) |1 - e^{-j 2 pi f/fs}|^2, whose running sum has S_rec.
+
+    S_rec is what a record of the phase at rate fs holds, by the rule the
+    Leeson generator follows: a walk read once per period carries all its
+    images, a floor is held to one band.
+
+        S_rec(f) = S(f) + sum_{k != 0} R(|f - k fs|),   R = max(S - floor, 0)
+
+    with ``floor`` the part of the table's last point that is not still
+    falling (``TabulatedPhase.floor``).  The images are not a correction to
+    taste: the phase a realigned loop accumulates over one period is
+    int S(f) 4 sin^2(pi f/fs) df over *all* f, and 23 % of that lies above
+    fs/2 for white FM.  Without them an MDLL read 10 % low in jitter on a
+    table sampled from its own triple.
+
+    ``steps(n)`` synthesizes the whole record at once (up to TABLE_BLOCK
+    samples), so its lowest frequency is fs/n; ``step()`` works from blocks
+    of ``chunk``.
+    """
+
+    def __init__(self, profile, fs: float, rng: np.random.Generator,
+                 chunk: int = 1 << 16):
+        self.profile = profile
+        self.fs = fs
+        self.rng = rng
+        self.chunk = chunk
+        self._buf = np.zeros(0)
+        self._idx = 0
+        self._x = np.linspace(0.0, fs / 2.0, _FOLD_GRID)
+        self._img = self._images(self._x)
+
+    def _images(self, x: np.ndarray) -> np.ndarray:
+        """sum_{k != 0} R(|x - k fs|) for x in [0, fs/2]."""
+        pr, fs = self.profile, self.fs
+        floor = float(pr.floor)
+
+        def rest(f: np.ndarray) -> np.ndarray:
+            return np.maximum(pr.psd(f) - floor, 0.0)
+        top = float(pr.psd(np.array([pr.f_hi]))[0])
+        tail = np.zeros_like(x)
+        if top - floor <= 0.0:
+            # the table ends flat (or is held): nothing of it is above f_hi
+            k_max = int(np.ceil(pr.f_hi / fs + 0.5))
+        else:
+            # what is left above the table is the power law f^-a, a >= 2:
+            # summed image by image this far, and beyond it the sum over
+            # images is the integral over 1/fs
+            k_max = max(int(np.ceil(8.0 * pr.f_hi / fs)), _FOLD_IMAGES_MIN)
+            a = -min(float(pr.slope_hi), -20.0) / 10.0
+            for edge in ((k_max + 0.5) * fs - x, (k_max + 0.5) * fs + x):
+                tail += rest(edge) * edge / (a - 1.0) / fs
+        img = tail
+        for k in range(1, k_max + 1):
+            img = img + rest(k * fs - x) + rest(k * fs + x)
+        return img
+
+    def record_psd(self, f: np.ndarray) -> np.ndarray:
+        """S_rec(f) [rad^2/Hz] for 0 < f <= fs/2: the table and its images."""
+        f = np.asarray(f, dtype=float)
+        return self.profile.psd(f) + np.interp(f, self._x, self._img)
+
+    def _increment_psd(self, f: np.ndarray) -> np.ndarray:
+        return self.record_psd(f) * 4.0 * np.sin(np.pi * f / self.fs) ** 2
+
+    def steps(self, n: int) -> tuple[np.ndarray, np.ndarray]:
+        if n < 2:
+            return np.zeros(n), np.zeros(n)
+        if n <= TABLE_BLOCK:
+            return synth_from_psd(self._increment_psd, self.fs, n, self.rng), np.zeros(n)
+        d = np.empty(n)
+        for i in range(0, n, TABLE_BLOCK):
+            m = min(TABLE_BLOCK, n - i)
+            # a last piece of one sample cannot be synthesized: borrow one
+            d[i:i + m] = synth_from_psd(self._increment_psd, self.fs, max(m, 2),
+                                        self.rng)[:m]
+        return d, np.zeros(n)
+
+    def step(self) -> tuple[float, float]:
+        if self._idx >= self._buf.size:
+            self._buf, _ = self.steps(self.chunk)
+            self._idx = 0
+        d = float(self._buf[self._idx])
+        self._idx += 1
+        return d, 0.0

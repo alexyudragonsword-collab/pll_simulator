@@ -115,6 +115,13 @@ def _scaled(sub, axes: dict, corner: Corner, owner: str = ""):
         d = getattr(corner, axis)
         if field_name in have and d != 0.0:
             changes[field_name] = getattr(sub, field_name) + d
+    if owner == "osc" and getattr(sub, "pn_table", None) is not None \
+            and corner.pn_db != 0.0:
+        # the same axis, on the noise this oscillator actually has: with a
+        # table the triple above is not read, and shifting only it would
+        # leave the oscillator at nominal in every corner
+        changes["pn_table"] = tuple((fo, l + corner.pn_db)
+                                    for fo, l in sub.table_points_pairs())
     if "temp_k" in have and corner.temp_k != TT.temp_k:
         # A deviation from nominal like every other axis, so a ratio: the
         # block's own temperature is what the design runs at when the corner
