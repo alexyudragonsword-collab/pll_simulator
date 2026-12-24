@@ -17,7 +17,14 @@ import numpy as np
 
 from pllsim import presets
 from pllsim.core.jitter import ldbc_from_sphi
-from pllsim.fit import attribute_budget, fit_closed_loop, fit_leeson, load_pn_csv
+from pllsim.fit import (
+    LEESON_CAVEAT,
+    attribute_budget,
+    fit_closed_loop,
+    fit_leeson,
+    load_pn_csv,
+    parse_window,
+)
 
 st.title(L("实测相噪导入与拟合", "Measured phase-noise fitting"))
 up = st.file_uploader(L("上传 (offset_hz, dBc/Hz) CSV（E5052/FSWP 导出均可）",
@@ -43,18 +50,37 @@ if f is not None and l is not None:
                     [L("自由振荡 (Leeson)", "free-running (Leeson)"),
                      L("闭环频谱", "locked spectrum"),
                      L("预算归因", "budget attribution")], horizontal=True)
+    wl, wh = st.columns(2)
+    w_lo = wl.text_input(L("Leeson 拟合窗口下限 f_min [Hz]（留空 = 不限）",
+                           "Leeson fit window f_min [Hz] (empty = no limit)"),
+                         key="fit_f_min")
+    w_hi = wh.text_input(L("Leeson 拟合窗口上限 f_max [Hz]（留空 = 不限）",
+                           "Leeson fit window f_max [Hz] (empty = no limit)"),
+                         key="fit_f_max")
     if st.button("Fit", type="primary"):
         fig, ax = plt.subplots(figsize=(8, 4.5))
         ax.semilogx(f, l, ".", ms=3, alpha=0.5, label="data")
         if mode.startswith(("自由", "free")):
-            lee = fit_leeson(f, l)
+            try:
+                lo, hi = parse_window(w_lo, w_hi)
+                lee = fit_leeson(f, l, f_min=lo, f_max=hi)
+            except ValueError as e:
+                # a window that cannot be fitted: said where the result
+                # would have been, not as a traceback
+                plt.close(fig)
+                st.error(str(e))
+                st.stop()
             st.json({"L(1MHz) 1/f^2": f"{lee.pn_dbchz:.1f} dBc/Hz",
                      "1/f^3 corner": f"{lee.pn_f1f3 / 1e3:.0f} kHz",
                      "floor": f"{lee.pn_floor_dbchz:.1f} dBc/Hz",
-                     "residual": f"{lee.residual_db_rms:.2f} dB rms"})
-            k3, k2, fl = lee.k
-            ax.semilogx(f, 10 * np.log10((k3 / f**3 + k2 / f**2 + fl) / 2),
-                        "r", lw=1.8, label="Leeson fit")
+                     "residual": f"{lee.residual_db_rms:.2f} dB rms",
+                     **dict(lee.deviation_rows())})
+            # what the fit found about its own data (issue #107), then what
+            # every such fit carries
+            for note in lee.notes:
+                st.warning(note)
+            st.caption(L(*LEESON_CAVEAT))
+            lee.draw(ax, f)
         elif mode.startswith(("闭环", "locked")):
             cl = fit_closed_loop(f, l)
             st.json({"in-band": f"{cl.inband_dbchz:.1f} dBc/Hz",

@@ -5,6 +5,9 @@ established 2026-12-23 for issue #98 with `tests/test_fit_notes.py`.  The
 estimators themselves (onset, plateau, f_3db, peaking -> zeta -> UGB, skirt
 as seen) did not change: every figure they return is the one main returned.
 
+The last section is about the other fit, `fit_leeson`: its window and its
+own notes (issue #107, 2026-12-24).
+
 ## What was wrong
 
 The estimators need a flat plateau and a visible peak and return numbers
@@ -109,3 +112,95 @@ UGB with nothing said.
 - The peaking estimate is biased low on a noisy spectrum and the 2nd-order
   zeta -> PM relation is systematically off for third-order loops.  Neither
   is new and neither is touched here.
+
+## `fit_leeson`: a window, and what the data does around the fit (issue #107, 2026-12-24)
+
+The part of #107 that does not need the table.  `tests/test_fit_window.py`.
+
+**What changed.**  `fit_leeson(f, ldbc, pn_foffset, *, f_min=None,
+f_max=None)` fits the points with `f_min <= f <= f_max` (inclusive; at
+least 4, else refused) and reports the deviation over *everything it was
+given*: `worst_db/worst_f` inside the window, `outside_db/outside_f`
+outside it, `f_lo/f_hi/n_points/n_given`, and `notes`.  Without a window
+the returned numbers are the old ones exactly (held against a copy of the
+old eight lines).  `LeesonFit.ldbc(f)` is the fitted curve.
+
+**Why a window is not a convenience.**  The issue's table (Leeson + a
++4.8 dB hump at 3 MHz) on `spll_100m_8g`, oscillator's share of the output
+phase power, fit against table:
+
+| fitted on | share | residual in window | outside |
+|---|---|---|---|
+| everything | -1.98 dB | 1.42 dB rms, +4.3 dB at 2.81 MHz | -- |
+| `f_max=1e6` (below the hump) | +6.84 dB | 0.03 dB rms | -30.4 dB at 100 MHz |
+| `f_min=1e6, f_max=1e7` | -0.28 dB | 1.54 dB rms | +4.7 dB at 10 kHz |
+
+The oscillator's part of the output peaks at 2.4 MHz.  The fit with the
+*best* residual is the worst of the three, and the one that is right where
+it matters is 4.7 dB off close in.  Hence the sentence in the docstring and
+on all three front ends (`LEESON_CAVEAT`): compare with the data around
+the loop bandwidth.
+
+**The notes.**
+1. Window left points out: how many, the range, the worst deviation
+   outside -- "the triple describes the window, not the curve".
+2. *Not a Leeson shape*: some stretch of the curve (a third of a decade,
+   widened up to a decade on a sparse table so it holds 3 points) stands
+   more than `max(1.5 dB, 4.5 sigma/sqrt(n))` from the curve's own median
+   deviation.  sigma is read from point-to-point differences.
+3. Only a 1/f^3 term found (`k3 > 0, k2 == 0`): `OscConfig` holds flicker
+   as a corner on the 1/f^2 term, so the triple silently carried neither.
+
+Calibration of note 2 (400 seeds per cell before the thresholds were set):
+false alarms on Leeson + scatter: none at 0.3 and 0.5 dB for 12-800
+points; at 1 dB at most 4 of 400; at 2 dB up to 13 of 400 on 12 points.
+A +3 dB hump is found from 5 points a decade up on clean data and 100/100
+through 0.5 dB of scatter at 50 and 200 points (79/100 at 20 points); a
++1.0 or +1.8 dB hump is not reported, by design (`SHAPE_MIN_DB = 1.5`
+is on the stretch's mean, which a narrow hump only partly fills).
+
+**Finding (not fixed): the estimator reads low under scatter.**  NNLS on
+the relative error sits under log-normal scatter by 1.5 sigma^2 nepers:
+-0.09 dB at 0.5 dB of scatter, -0.35 dB at 1 dB, -1.39 dB at 2 dB
+(200 seeds, 400 points; held in the test file as a known figure).  It is
+older than this change and independent of the window.  A fit in log
+space would remove it and would also move every number this fit has ever
+returned; that is a separate decision.
+
+**Front ends.**  Web, Qt and the phone each have two boxes (empty or 0 =
+no limit; `fit.parse_window` reads all three), show the window and both
+deviations as rows (`LeesonFit.deviation_rows`), the fit's notes, then
+the caveat, and draw the curve over all the data with the window shaded
+(`LeesonFit.draw`).  An unusable window is refused in all three.  The
+synthetic example every page opens with is a *locked* spectrum; in Leeson
+mode it is 21.9 dB rms from its fit and said nothing before -- it now
+opens with the shape note.  Parity, deliberate: the caveat is bilingual on
+the web page only; Qt and the phone show notes in English, as they
+already did for the locked fit.
+
+Pitfalls (contains: pitfall):
+
+- **Measure a deviation against its own level, not against zero.**  The
+  first shape criterion compared the stretch's mean deviation with zero and
+  fired on plain Leeson + 2 dB scatter 400 times in 400 -- the fit sits
+  1.4 dB under such data everywhere (the bias above), which is a level,
+  not a shape.  Found by the false-alarm table, not by reading.
+- **A fixed span never fires on a sparse table.**  A third of a decade
+  holds one point of a 12-point table; the span now widens until it holds
+  three, up to a decade.
+- **A window with only the flicker slope hands over nothing.**  The
+  issue's table fitted on 0.3-30 MHz gives `k3 = 0`; the mirror case
+  (`k2 = 0`) gives `pn_dbchz = -403` and `pn_f1f3 = 0` -- a triple that
+  describes no oscillator, returned without a word until note 3.
+
+- **A new test can break the floor job and nothing local says so.**  The
+  first push of this file used `np.trapezoid` (numpy >= 2) and read
+  `axvspan`'s patch as a Rectangle (a Polygon before matplotlib 3.9); both
+  pass here and fail on the pinned floor (numpy 1.24.4 / scipy 1.8.1 /
+  matplotlib 3.7.5).  Caught before the PR by building that stack:
+  `uv venv --python 3.10 X && uv pip install --python X/bin/python
+  numpy==1.24.4 scipy==1.8.1 matplotlib==3.7.5 pytest`, then
+  `PYTHONPATH=src X/bin/python -m pytest <file>`.  Thirty seconds.
+
+Not done: the table itself (`OscConfig.pn_table`, the other half of
+#107); the bias above; ex16 does not demonstrate the window.

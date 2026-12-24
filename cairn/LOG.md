@@ -2,6 +2,27 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-24 · #107 (first half): `fit_leeson` takes a window and says what it left out
+
+- `f_min` / `f_max`; the deviation is reported over everything given
+  (in the window and outside it), with notes.  No window: old numbers
+  exactly.
+- Issue's table on `spll_100m_8g`, oscillator's share of the output, fit
+  vs table: -1.98 dB fitted on everything, +6.84 dB below the hump (the
+  fit with the best residual), -0.28 dB on the decade around where the
+  oscillator reaches the output.
+- New note "not a Leeson shape"; no false alarm at <= 0.5 dB scatter for
+  12-800 points (400 seeds each).  Also said: a window with only 1/f^3.
+- Finding, not fixed: the fit reads low by 1.5 sigma^2 nepers under
+  scatter (-0.35 dB at 1 dB).  Older than this change.
+- Three front ends: two boxes, the rows, the notes, the window shaded.
+  The example they open with is a locked spectrum and now says so in
+  Leeson mode.  20 mutations red; phone page broken by hand, red.
+- Tests 1921 -> 1962.  The table (`pn_table`) is the other half, not begun.
+- Pitfall: two new tests failed on the pinned floor stack only; the
+  floor can be built locally with `uv` (recipe in the note).
+- -> `cairn/fit-notes.md` (last section), `tests/test_fit_window.py`.
+
 ## 2026-12-24 · #108: the gm pulse starts after the sample, in all three places
 
 - `SamplerConfig.pulse_delay_s`; one start time `pulse_start_s()` for
@@ -18,6 +39,7 @@ This file records substantive progress in reverse-chronological order — newest
 - Pitfall recorded: a pedestal made my first transient ratio read 10-17 %
   off.  `cairn/cross-domain.md` "The gm pulse starts after the sampling
   instant"; `tests/test_pulse_delay.py` (90 tests, 19 break-checks red).
+- Merged as #109 (main `cb4033e`); CI 1751 / 1734 / 1733 + 1 skipped / 170 + 3.
 
 ## 2026-12-24 · v0.9.7: a release that only measures
 

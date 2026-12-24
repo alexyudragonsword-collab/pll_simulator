@@ -658,19 +658,28 @@ def _fit_data(text: str):
 
 
 def _fit(text: str = "", mode: str = "leeson",
-         preset: str = "spll_frac_52m_6p253g") -> dict:
+         preset: str = "spll_frac_52m_6p253g",
+         f_min: Any = None, f_max: Any = None) -> dict:
     """Measured phase-noise fitting: the web/Qt Fit page over pasted CSV.
 
     A phone has no file picker worth wiring (zero permissions), but every
     analyzer exports (offset, dBc/Hz) rows that paste into a text box.
     Empty text runs the same synthetic example the desktop pages offer, so
     the tab demonstrates itself.  ``mode``: leeson | locked | budget.
+    ``f_min`` / ``f_max`` (Hz; empty or 0 = no limit) are the Leeson fit's
+    window; the other two modes do not take one.
     """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from .fit import attribute_budget, fit_closed_loop, fit_leeson
+    from .fit import (
+        LEESON_CAVEAT,
+        attribute_budget,
+        fit_closed_loop,
+        fit_leeson,
+        parse_window,
+    )
     f, l, demo = _fit_data(text)
     fig, ax = plt.subplots(figsize=(6.4, 4.0))
     ax.semilogx(f, l, ".", ms=3, alpha=0.5, label="data")
@@ -678,14 +687,17 @@ def _fit(text: str = "", mode: str = "leeson",
                            "f_hi_hz": float(f[-1]), "demo": demo, "mode": mode,
                            "rows": [], "notes": []}
     if mode == "leeson":
-        lee = fit_leeson(f, l)
+        lo, hi = parse_window(f_min, f_max)
+        lee = fit_leeson(f, l, f_min=lo, f_max=hi)
         out["result"] = {"L(1MHz) 1/f^2 [dBc/Hz]": round(float(lee.pn_dbchz), 1),
                          "1/f^3 corner [kHz]": round(float(lee.pn_f1f3 / 1e3), 1),
                          "floor [dBc/Hz]": round(float(lee.pn_floor_dbchz), 1),
-                         "residual [dB rms]": round(float(lee.residual_db_rms), 2)}
-        k3, k2, fl = lee.k
-        ax.semilogx(f, 10 * np.log10((k3 / f**3 + k2 / f**2 + fl) / 2), "r",
-                    lw=1.8, label="Leeson fit")
+                         "residual [dB rms]": round(float(lee.residual_db_rms), 2),
+                         **dict(lee.deviation_rows())}
+        # the fit's own notes first, then what every such fit carries
+        out["notes"].extend(lee.notes)
+        out["notes"].append(LEESON_CAVEAT[1])
+        lee.draw(ax, f)
     elif mode == "locked":
         cl = fit_closed_loop(f, l)
         out["result"] = {"in-band [dBc/Hz]": round(float(cl.inband_dbchz), 1),

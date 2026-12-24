@@ -69,42 +69,220 @@ def _ldbc(sphi: np.ndarray) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- Leeson
+#: A deviation from the fit counts as a shape, not as scatter, when its mean
+#: over this much of a decade stands this far from the rest (dB), or this
+#: many standard errors when the data is noisy.  Measured on Leeson curves
+#: with up to 2 dB of scatter and on humps of 1-5 dB: tests/test_fit_window.py.
+SHAPE_SPAN_DECADES = 1.0 / 3.0
+SHAPE_MIN_DB = 1.5
+SHAPE_MIN_POINTS = 3
+SHAPE_SIGMAS = 4.5
+
+
 @dataclass
 class LeesonFit:
     pn_dbchz: float          # L at pn_foffset (1/f^2 component)
     pn_foffset: float
     pn_f1f3: float           # 1/f^3 corner [Hz]
     pn_floor_dbchz: float
-    residual_db_rms: float
+    residual_db_rms: float   # over the points the fit was made on
     k: tuple = ()            # (k3, k2, floor) raw DSB coefficients
+    # the offsets the fit was made on, and how many of the points given
+    f_lo: float = 0.0
+    f_hi: float = 0.0
+    n_points: int = 0
+    n_given: int = 0
+    # data minus fit where it is largest in size: inside the window, and
+    # over the points the window left out (0 at 0 Hz when it left none out)
+    worst_db: float = 0.0
+    worst_f: float = 0.0
+    outside_db: float = 0.0
+    outside_f: float = 0.0
+    notes: list[str] = field(default_factory=list)
 
     def as_oscconfig_kwargs(self) -> dict:
         return dict(pn_dbchz=self.pn_dbchz, pn_foffset=self.pn_foffset,
                     pn_f1f3=self.pn_f1f3, pn_floor_dbchz=self.pn_floor_dbchz)
 
+    def ldbc(self, f: np.ndarray) -> np.ndarray:
+        """The fitted curve, L(f) in dBc/Hz."""
+        f = np.asarray(f, dtype=float)
+        k3, k2, floor = self.k
+        return _ldbc(k3 / f**3 + k2 / f**2 + floor)
+
+    def deviation_rows(self) -> list[tuple[str, str]]:
+        """How far the data is from the fit, as (label, text) rows.  One
+        wording for the three front ends."""
+        rows = [("worst deviation in the fit window",
+                 f"{self.worst_db:+.1f} dB at {self.worst_f:.3g} Hz")]
+        if self.n_points < self.n_given:
+            rows.insert(0, ("fit window",
+                            f"{self.f_lo:.3g} to {self.f_hi:.3g} Hz, "
+                            f"{self.n_points} of {self.n_given} points"))
+            rows.append(("worst deviation outside it",
+                         f"{self.outside_db:+.1f} dB at {self.outside_f:.3g} Hz"))
+        return rows
+
+    def draw(self, ax, f: np.ndarray) -> None:
+        """The fitted curve over all of ``f`` on a matplotlib axis, with the
+        window it was fitted on shaded when that is not all of the data."""
+        f = np.asarray(f, dtype=float)
+        ax.semilogx(f, self.ldbc(f), "r", lw=1.8, label="Leeson fit")
+        if self.n_points < self.n_given:
+            ax.axvspan(self.f_lo, self.f_hi, color="r", alpha=0.07, lw=0,
+                       label="fit window")
+
+
+#: What every Leeson fit carries beside its numbers, in both languages.
+LEESON_CAVEAT = (
+    "三元组要在环路带宽附近与数据对照：自由振荡噪声是在那里到达输出的。"
+    "曲线不是 Leeson 形状时（例如有鼓包），没有哪个三元组能描述它。",
+    "compare the triple with the data around the loop bandwidth: that is "
+    "where a free-running oscillator's noise reaches the output.  A curve "
+    "that is not a Leeson shape (a hump, say) has no triple.")
+
+
+def parse_window(lo: object = None, hi: object = None) -> tuple[float | None, float | None]:
+    """(f_min, f_max) from what a form holds: a number, text, or nothing.
+    Empty text, None and 0 all mean "no limit on this side"."""
+    out: list[float | None] = []
+    for name, v in (("f_min", lo), ("f_max", hi)):
+        if v is None or (isinstance(v, str) and not v.strip()):
+            out.append(None)
+            continue
+        try:
+            x = float(v)            # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            raise ValueError(f"{name}: {v!r} is not a frequency in Hz") from None
+        if not np.isfinite(x) or x < 0.0:
+            raise ValueError(f"{name}: {v!r} is not a frequency in Hz")
+        out.append(x if x > 0.0 else None)
+    return out[0], out[1]
+
+
+def _shape_deviation(f: np.ndarray, d: np.ndarray) -> tuple[float, float, float, float]:
+    """(how far a stretch of the curve stands from the rest, offset, what
+    scatter alone would allow, span in decades) for the stretch that stands
+    out most against its own allowance; zeros when none does, or when no
+    stretch holds SHAPE_MIN_POINTS points.  ``d`` is data minus fit in dB;
+    the first figure is the stretch's mean of it minus the curve's median.
+
+    Three things keep scatter from reading as shape.  The deviation is taken
+    against its own median, because this fit sits under noisy data as a
+    whole (by 1.5 sigma^2 in nepers: 0.09 dB at 0.5 dB of scatter, 1.4 dB at
+    2 dB) and a level is not a shape.  Scatter is read from point-to-point
+    differences, which a smooth shape hardly enters, so a hump does not
+    raise the bar it has to clear.  And the stretch widens on a sparse
+    table until it holds three points, up to a decade."""
+    if f.size < SHAPE_MIN_POINTS + 1:
+        return 0.0, 0.0, 0.0, 0.0
+    lf = np.log10(f)
+    span = float(min(max(SHAPE_SPAN_DECADES, 2.2 * np.median(np.diff(lf))), 1.0))
+    sigma = 1.4826 * float(np.median(np.abs(np.diff(d)))) / np.sqrt(2.0)
+    level = float(np.median(d))
+    best = (0.0, 0.0, 0.0, span)
+    score = 0.0
+    for i in range(f.size):
+        m = np.abs(lf - lf[i]) <= span / 2.0
+        n = int(m.sum())
+        if n < SHAPE_MIN_POINTS:
+            continue
+        mean = float(np.mean(d[m]))
+        allow = max(SHAPE_MIN_DB, SHAPE_SIGMAS * sigma / np.sqrt(n))
+        if abs(mean - level) / allow > score:
+            score = abs(mean - level) / allow
+            best = (mean - level, float(f[i]), allow, span)
+    return best if score >= 1.0 else (0.0, 0.0, 0.0, span)
+
 
 def fit_leeson(f: np.ndarray, ldbc: np.ndarray,
-               pn_foffset: float = 1e6) -> LeesonFit:
+               pn_foffset: float = 1e6, *,
+               f_min: float | None = None,
+               f_max: float | None = None) -> LeesonFit:
     """Nonnegative LS of S = k3/f^3 + k2/f^2 + floor on relative error.
 
     Weighting by 1/S makes the fit relative (each decade counts equally),
     which is how phase-noise plots are read.
+
+    ``f_min`` / ``f_max`` fit only the offsets between them (inclusive).
+    The deviation of the data from the fit is still reported over all the
+    points given -- ``outside_db`` at ``outside_f`` for the ones left out.
+
+    **Compare the result with the data around the loop bandwidth.**  That
+    is where a free-running oscillator's noise reaches the output of a
+    locked loop: far below it the loop removes it, far above it there is
+    little left to integrate.  A curve that is not a Leeson shape -- a hump
+    from a supply or a control network with its own bandwidth -- has no
+    triple: a fit over all of it averages the hump away, a fit below it
+    extrapolates past it, and on issue #107's example the two are 8.8 dB
+    apart in the oscillator's share of the output.  ``notes`` says when the data does
+    that; ``worst_db`` and ``outside_db`` say by how much.
     """
     f = np.asarray(f, dtype=float)
-    s = _sphi(ldbc)
-    basis = np.stack([1.0 / f**3, 1.0 / f**2, np.ones_like(f)], axis=1)
+    ldbc = np.asarray(ldbc, dtype=float)
+    if f.shape != ldbc.shape or f.ndim != 1:
+        raise ValueError("fit_leeson: f and ldbc must be 1-D and the same length")
+    lo = float(f_min) if f_min is not None else -np.inf
+    hi = float(f_max) if f_max is not None else np.inf
+    if not lo < hi:
+        raise ValueError(f"fit_leeson: f_min {lo:g} must be below f_max {hi:g}")
+    windowed = f_min is not None or f_max is not None
+    sel = (f >= lo) & (f <= hi) if windowed else np.ones(f.shape, dtype=bool)
+    if windowed and int(sel.sum()) < 4:
+        raise ValueError(
+            f"fit_leeson: {int(sel.sum())} of {f.size} points lie between "
+            f"f_min {lo:g} and f_max {hi:g} Hz; three coefficients need at "
+            "least 4")
+    fw = f[sel]
+    s = _sphi(ldbc[sel])
+    basis = np.stack([1.0 / fw**3, 1.0 / fw**2, np.ones_like(fw)], axis=1)
     w = 1.0 / s
     coef, _ = nnls(basis * w[:, None], s * w)
     k3, k2, floor = coef
     fit = basis @ coef
     resid = float(np.sqrt(np.mean((_ldbc(fit) - _ldbc(s)) ** 2)))
-    return LeesonFit(
+    out = LeesonFit(
         pn_dbchz=float(_ldbc(np.array([k2 / pn_foffset**2]))[0]),
         pn_foffset=pn_foffset,
         pn_f1f3=float(k3 / k2) if k2 > 0 else 0.0,
         pn_floor_dbchz=float(_ldbc(np.array([floor]))[0]) if floor > 0
         else -400.0,
-        residual_db_rms=resid, k=(float(k3), float(k2), float(floor)))
+        residual_db_rms=resid, k=(float(k3), float(k2), float(floor)),
+        f_lo=float(fw.min()), f_hi=float(fw.max()),
+        n_points=int(fw.size), n_given=int(f.size))
+    dev = ldbc - out.ldbc(f)
+    i = int(np.argmax(np.abs(dev[sel])))
+    out.worst_db, out.worst_f = float(dev[sel][i]), float(fw[i])
+    if not sel.all():
+        rest = np.flatnonzero(~sel)
+        j = int(rest[np.argmax(np.abs(dev[rest]))])
+        out.outside_db, out.outside_f = float(dev[j]), float(f[j])
+        out.notes.append(
+            f"fitted on {out.n_points} of {out.n_given} points, "
+            f"{out.f_lo:.3g} to {out.f_hi:.3g} Hz.  Outside that the data is "
+            f"up to {abs(out.outside_db):.1f} dB "
+            f"{'over' if out.outside_db > 0 else 'under'} the fit "
+            f"(at {out.outside_f:.3g} Hz): the triple describes the window, "
+            "not the curve")
+    order = np.argsort(fw)
+    stands, at, allow, span = _shape_deviation(fw[order], dev[sel][order])
+    if allow > 0.0:
+        out.notes.append(
+            f"not a Leeson shape: the data's distance from the fit is not "
+            f"level.  Around {at:.3g} Hz it is {abs(stands):.1f} dB "
+            f"{'higher' if stands > 0 else 'lower'} than over the rest of the "
+            f"curve (mean over {span:.2g} of a decade; the threshold for "
+            f"this data is {allow:.1f} dB).  No triple describes that, and the fit "
+            "averages it away.  Fit a window (f_min, f_max) around the loop "
+            "bandwidth, where the oscillator's noise reaches the output, "
+            "and compare")
+    if k3 > 0.0 and k2 == 0.0:
+        out.notes.append(
+            "only a 1/f^3 term was found (no 1/f^2).  OscConfig holds 1/f^3 "
+            "noise as a corner on the 1/f^2 term, so the triple this fit "
+            "hands over has lost it: pn_f1f3 = 0 and no 1/f^2 level.  Widen "
+            "the window until the 1/f^2 region is in it")
+    return out
 
 
 # ------------------------------------------------------------ closed loop
