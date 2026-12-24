@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -17,7 +18,14 @@ from PySide6.QtWidgets import (
 
 from .. import presets
 from ..core.jitter import ldbc_from_sphi
-from ..fit import attribute_budget, fit_closed_loop, fit_leeson, load_pn_csv
+from ..fit import (
+    LEESON_CAVEAT,
+    attribute_budget,
+    fit_closed_loop,
+    fit_leeson,
+    load_pn_csv,
+    parse_window,
+)
 from ..guiutil import (
     fine_oversample_note,
     fine_record_mb,
@@ -240,6 +248,16 @@ class FitPage(Page):
         row.addWidget(self.mode)
         row.addWidget(tr(QLabel(), "预算基准", "budget baseline"))
         row.addWidget(self.baseline)
+        # the Leeson fit's window (issue #107); empty = no limit on that side
+        self.f_min = QLineEdit()
+        self.f_max = QLineEdit()
+        for w in (self.f_min, self.f_max):
+            w.setPlaceholderText("Hz")
+            w.setMaximumWidth(110)
+        row.addWidget(tr(QLabel(), "Leeson 窗口 f_min", "Leeson window f_min"))
+        row.addWidget(self.f_min)
+        row.addWidget(QLabel("f_max"))
+        row.addWidget(self.f_max)
         row.addWidget(self.btn_fit)
         row.addStretch(1)
         lay.addLayout(row)
@@ -283,7 +301,8 @@ class FitPage(Page):
         mode = self.mode.currentText()
         base = self.baseline.currentText()
         if mode.startswith("free"):
-            return ("leeson", fit_leeson(f, l))
+            lo, hi = parse_window(self.f_min.text(), self.f_max.text())
+            return ("leeson", fit_leeson(f, l, f_min=lo, f_max=hi))
         if mode.startswith("locked"):
             return ("closed", fit_closed_loop(f, l))
         return ("attr", attribute_budget(presets.ALL_PRESETS[base](), f, l))
@@ -305,10 +324,9 @@ class FitPage(Page):
                      "value": f"{r.pn_floor_dbchz:.1f} dBc/Hz"},
                     {"parameter": "residual",
                      "value": f"{r.residual_db_rms:.2f} dB rms"}]
-            k3, k2, fl = r.k
-            ax.semilogx(f, 10 * np.log10(
-                (k3 / f**3 + k2 / f**2 + fl) / 2), "r", lw=1.8,
-                label="Leeson fit")
+            rows += [{"parameter": k, "value": v} for k, v in r.deviation_rows()]
+            notes = [*r.notes, LEESON_CAVEAT[1]]
+            r.draw(ax, f)
         elif kind == "closed":
             rows = [{"parameter": "in-band",
                      "value": f"{r.inband_dbchz:.1f} dBc/Hz"},

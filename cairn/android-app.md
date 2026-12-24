@@ -318,6 +318,13 @@ tested on the *rounded* abscissa, where 6 significant digits at 100 MHz is
 reason as before — Streamlit offers no matplotlib interaction short of
 swapping the plotting backend.
 
+**Parity, deliberate (2026-12-24, #107):** the Leeson fit's window is two
+text boxes on all three surfaces and the same rows and notes come back
+(`LeesonFit.deviation_rows`, `fit.parse_window`). The phone and Qt show the
+fit's notes and its caveat in English, as they already did for the locked
+fit; the web page shows the caveat in the page's language. The fit's own
+notes are English everywhere. → `cairn/fit-notes.md`, last section.
+
 ### Kernels: the phone interprets them (2026-09-10)
 
 `core/jit.py` compiles the per-cycle kernels with numba on the desktop;

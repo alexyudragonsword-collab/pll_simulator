@@ -1330,6 +1330,8 @@ async function runFit() {
     const r = await call("fit", {
       text: $("fit-text").value, mode: $("fit-mode").value,
       preset: $("fit-preset").value,
+      // the Leeson fit's window; the bridge reads empty text as "no limit"
+      f_min: $("fit-fmin").value, f_max: $("fit-fmax").value,
     });
     let html = `<p class="muted">${r.n_points} ${lang === "zh" ? "点" : "points"}, ` +
       `${(+r.f_lo_hz).toPrecision(3)} Hz - ${(+r.f_hi_hz).toPrecision(3)} Hz` +

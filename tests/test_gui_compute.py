@@ -302,11 +302,41 @@ def test_fit_page_says_what_the_locked_fit_did_not_find():
     (warning,) = at.warning
     assert warning.value.startswith("no peaking above the plateau")
     assert "is that limit, not a measurement" in warning.value
-    # the free-running fit has no such notes and shows none
+    # the free-running fit of the same example carries its own note and
+    # not the locked fit's.  (Until #107 it showed none: the example is a
+    # locked spectrum, 22 dB rms from any Leeson curve, and the fit said
+    # nothing about that.)
     radio = mode(at)
     at = radio.set_value(next(o for o in radio.options if "Leeson" in o)).run()
     at = _press(at, "Fit")
-    assert not at.warning
+    (warning,) = at.warning
+    assert warning.value.startswith("not a Leeson shape")
+
+
+def test_fit_page_takes_a_window_for_the_leeson_fit():
+    """Issue #107: f_min / f_max reach the library, and the page shows what
+    the window left out -- the same rows and note the library returns."""
+    from pllsim.appbridge import _fit_data
+    from pllsim.fit import LEESON_CAVEAT, fit_leeson
+    f, l, _ = _fit_data("")                     # the example every page opens with
+    want = fit_leeson(f, l, f_min=2e6)
+    at = _run("5_Fit.py", minimal=False)
+    at.text_input(key="fit_f_min").set_value("2e6").run()
+    at = _press(at, "Fit")
+    (shown,) = at.json
+    for label, text in want.deviation_rows():
+        assert label in shown.value and text in shown.value, (label, shown.value)
+    assert f"{want.pn_dbchz:.1f} dBc/Hz" in shown.value
+    assert [w.value for w in at.warning] == want.notes
+    assert want.notes[0].startswith("fitted on 78 of 248 points")
+    # in whichever language the page is showing
+    assert [c.value for c in at.caption if c.value in LEESON_CAVEAT]
+    # a window that cannot be fitted is said on the page, not swallowed
+    at.text_input(key="fit_f_min").set_value("3e7").run()
+    at.text_input(key="fit_f_max").set_value("1e6").run()
+    at = _press(at, "Fit")                      # _press refuses an exception
+    (err,) = at.error
+    assert "must be below f_max" in err.value and not at.json
 
 
 def test_pn_units_page_converts_and_shows_both_conventions():

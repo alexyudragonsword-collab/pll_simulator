@@ -148,6 +148,51 @@ def test_workbench_says_what_a_coarse_m_costs_and_hides_what_it_misses(app):
     page.deleteLater()
 
 
+def test_fit_page_takes_a_window_for_the_leeson_fit(app):
+    """Issue #107: the two boxes reach the library; the table carries the
+    window and both deviations, the labels the fit's note and the caveat."""
+    from PySide6.QtWidgets import QLabel, QTableWidget
+
+    from pllsim.appbridge import _fit_data
+    from pllsim.fit import LEESON_CAVEAT, fit_leeson
+    from pllsim.guiqt.page_analysis import FitPage
+    f, l, _ = _fit_data("")
+    want = fit_leeson(f, l, f_min=2e6)
+    page = FitPage()
+    page.f_min.setText("2e6")
+    kind, fit = res = page.compute_fit()
+    assert kind == "leeson" and fit.k == want.k and fit.n_points == 78
+    page.render_fit(res)
+    widgets = [page._body.itemAt(i).widget() for i in range(page._body.count())]
+    (table,) = [w for w in widgets if isinstance(w, QTableWidget)]
+    cells = {table.item(r, 0).text(): table.item(r, 1).text()
+             for r in range(table.rowCount())}
+    for label, text in want.deviation_rows():
+        assert cells[label] == text
+    labels = [w.text() for w in widgets if isinstance(w, QLabel)]
+    assert labels == ["note: " + n for n in [*want.notes, LEESON_CAVEAT[1]]]
+    assert labels[0].startswith("note: fitted on 78 of 248 points")
+    # the curve is drawn over all the data, the window shaded
+    from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+    (canvas,) = page.findChildren(FigureCanvasQTAgg)
+    (ax,) = canvas.figure.axes
+    (line,) = [ln for ln in ax.get_lines() if ln.get_label() == "Leeson fit"]
+    assert line.get_xdata()[0] == f[0] and len(ax.patches) == 1
+    # without a window: no window row, and the example says what it is
+    page.f_min.setText("")
+    page.render_fit(page.compute_fit())
+    widgets = [page._body.itemAt(i).widget() for i in range(page._body.count())]
+    (table,) = [w for w in widgets if isinstance(w, QTableWidget)]
+    assert "fit window" not in [table.item(r, 0).text() for r in range(table.rowCount())]
+    labels = [w.text() for w in widgets if isinstance(w, QLabel)]
+    assert labels[0].startswith("note: not a Leeson shape")
+    page.f_min.setText("3e7")
+    page.f_max.setText("1e6")
+    with pytest.raises(ValueError, match="must be below f_max"):
+        page.compute_fit()
+    page.deleteLater()
+
+
 def test_fit_page_says_what_the_locked_fit_did_not_find(app):
     """Issue #98.  The same example the web page and the phone open with:
     the locked fit's residual (this page did not show one) and its note."""

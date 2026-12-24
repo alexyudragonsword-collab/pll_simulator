@@ -218,6 +218,34 @@ def _fit(page):
       const t = document.querySelectorAll('#fit-out table.rows td');
       return t.length; }""")
     assert rows >= 8, rows
+    # issue #107: the example is a locked spectrum, and the Leeson fit now
+    # says it is no Leeson shape; with a window typed in, the table carries
+    # the window and what it left out, the fit's note ahead of the caveat
+    notes = page.evaluate("""() => Array.from(
+      document.querySelectorAll('#fit-out .note')).map(e => e.textContent)""")
+    assert notes and "not a Leeson shape" in notes[0], notes
+    assert "around the loop bandwidth" in notes[-1], notes
+    level = page.locator("#fit-out table.rows td").nth(1).inner_text()
+    page.fill("#fit-fmin", "2e6")
+    page.evaluate("document.getElementById('fit-out').innerHTML = ''")
+    page.click("#fit-run")
+    page.wait_for_selector("#fit-out img.plot", timeout=120_000)
+    txt = page.locator("#fit-out").inner_text()
+    assert "fit window" in txt and "78 of 248 points" in txt, txt[:400]
+    assert "worst deviation outside it" in txt and "-67.1 dB" in txt, txt[:400]
+    assert page.locator("#fit-out table.rows td").nth(1).inner_text() != level
+    notes = page.evaluate("""() => Array.from(
+      document.querySelectorAll('#fit-out .note')).map(e => e.textContent)""")
+    assert "fitted on 78 of 248 points" in notes[0], notes
+    page.fill("#fit-fmin", "3e7")
+    page.fill("#fit-fmax", "1e6")
+    page.evaluate("document.getElementById('fit-out').innerHTML = ''")
+    page.click("#fit-run")
+    page.wait_for_function(
+        "document.getElementById('fit-out').textContent.includes('must be below f_max')",
+        timeout=60_000)
+    page.fill("#fit-fmin", "")
+    page.fill("#fit-fmax", "")
     csv = "offset_hz;dBc/Hz\n" + "\n".join(
         f"{f:.4g};{l:.2f}" for f, l in ((1e3, -92.0), (3e3, -101.5), (1e4, -109.0),
                                         (3e4, -112.5), (1e5, -113.0), (3e5, -113.5),
@@ -242,8 +270,10 @@ def _fit(page):
     page.wait_for_function(
         "document.getElementById('fit-out').textContent.includes('no parseable')",
         timeout=60_000)
-    print("fit: synthetic Leeson fit, an 11-point pasted CSV in locked mode, "
-          "and junk refused in-band")
+    print("fit: synthetic Leeson fit (which says the example is no Leeson shape), "
+          "the same with a window typed in, a window that cannot be fitted "
+          "refused in-band, an 11-point pasted CSV in locked mode, and junk "
+          "refused in-band")
 
 
 def _fom(page):

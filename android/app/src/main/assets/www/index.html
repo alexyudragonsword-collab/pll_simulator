@@ -393,6 +393,14 @@
       <label><span data-zh="归因用的预算基准 preset" data-en="budget baseline preset">归因用的预算基准 preset</span>
         <select id="fit-preset"></select></label>
     </div>
+    <div class="grid3">
+      <label><span data-zh="Leeson 拟合窗口下限 f_min [Hz]（留空 = 不限）" data-en="Leeson fit window f_min [Hz] (empty = no limit)">Leeson 拟合窗口下限 f_min [Hz]（留空 = 不限）</span>
+        <input id="fit-fmin" type="text" inputmode="decimal" autocapitalize="off"
+               autocorrect="off" placeholder="Hz"></label>
+      <label><span data-zh="Leeson 拟合窗口上限 f_max [Hz]（留空 = 不限）" data-en="Leeson fit window f_max [Hz] (empty = no limit)">Leeson 拟合窗口上限 f_max [Hz]（留空 = 不限）</span>
+        <input id="fit-fmax" type="text" inputmode="decimal" autocapitalize="off"
+               autocorrect="off" placeholder="Hz"></label>
+    </div>
     <button id="fit-run" class="primary" data-zh="拟合" data-en="Fit">拟合</button>
     <div id="fit-out"></div>
   </section>

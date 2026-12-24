@@ -470,6 +470,34 @@ def test_fit_demo_is_the_library_fit_of_the_same_synthetic():
     assert r["result"]["L(1MHz) 1/f^2 [dBc/Hz]"] == pytest.approx(lee.pn_dbchz, abs=0.05)
 
 
+def test_fit_window_reaches_the_leeson_fit():
+    """Issue #107: the phone's two boxes arrive as text; empty is no limit."""
+    from pllsim.appbridge import _fit_data
+    from pllsim.fit import LEESON_CAVEAT, fit_leeson
+    f, l, _ = _fit_data("")
+    want = fit_leeson(f, l, f_min=2e6)
+    r = call("fit", text="", mode="leeson", f_min="2e6", f_max="")
+    assert r["result"]["L(1MHz) 1/f^2 [dBc/Hz]"] == pytest.approx(want.pn_dbchz, abs=0.05)
+    for label, text in want.deviation_rows():
+        assert r["result"][label] == text
+    assert r["notes"] == [*want.notes, LEESON_CAVEAT[1]]
+    assert r["notes"][0].startswith("fitted on 78 of 248 points")
+    # no window: no window row, the fit's own note about the example first
+    r0 = call("fit", text="", mode="leeson", f_min="", f_max="")
+    assert "fit window" not in r0["result"]
+    assert r0["notes"][0].startswith("not a Leeson shape") and r0["notes"][-1] == LEESON_CAVEAT[1]
+    assert r0["result"] == call("fit", text="", mode="leeson")["result"]
+    assert r0["result"]["L(1MHz) 1/f^2 [dBc/Hz]"] != r["result"]["L(1MHz) 1/f^2 [dBc/Hz]"]
+    for kw, why in (({"f_min": "3e7", "f_max": "1e6"}, "must be below f_max"),
+                    ({"f_min": "abc"}, "is not a frequency in Hz"),
+                    ({"f_min": "3.9e7"}, "three coefficients need at least 4")):
+        bad = json.loads(appbridge.call("fit", json.dumps({"text": "", **kw})))
+        assert bad["ok"] is False and why in bad["error"], bad
+    # the other two modes take no window and are not disturbed by one
+    assert call("fit", text="", mode="locked", f_min="2e6")["result"] == \
+        call("fit", text="", mode="locked")["result"]
+
+
 def test_fit_reads_pasted_csv_in_any_separator():
     from pllsim.appbridge import _fit_data
     f, l, _ = _fit_data("")
