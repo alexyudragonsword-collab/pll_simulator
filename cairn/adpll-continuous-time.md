@@ -64,6 +64,11 @@ ZOH (sinc with half a sample of delay), which is what a held *phase* gives.
 | adpll_bb_100m_10p05g | 141.83 | 107.72 |
 | bench_dartizio23 (band ends below fref/2) | 58.60 | 58.57 |
 
+Correction 2026-12-24, from the v0.9.7 measurement: the first row's "after" is
+105.7747 fs, so it rounds to 105.77, not 105.78.  The table above, the LOG
+entry of 2026-12-23 and the text of #104 all carry the slip; the release notes
+carry the measured figure.
+
 ## What the image had been hiding (open, not caused here)
 
 The bang-bang model reads *under* its own run: stock record +3.2 dB over

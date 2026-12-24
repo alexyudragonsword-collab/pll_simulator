@@ -2,6 +2,22 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-24 · v0.9.7: a release that only measures
+
+- Owner: cut v0.9.7 so the libraries pinning a commit have a point to cite.
+  No code; `src` is `9b80010`.  Notes written for someone comparing versions.
+- The table is measured, not collected: v0.9.6 and the release commit side by
+  side through one script, plus a lighter pass on each of the 23 commits that
+  touch `src/pllsim`.  Four changes move every stock number (#90, #95, #99,
+  #104); 14 of 18 linear headlines, 11 of 18 runs; ILCM / MDLL bit-identical.
+- Found by measuring, in no PR text: fine-mode runs with noise on (1011 ->
+  163 fs on the SSPLL), v0.9.6's ex03 / ex04 no longer lock (FLL bound), the
+  selector's fractional recommendation, lock times, an ADPLL clock profile
+  from before #104 integrating to 443 fs where the output has 117.
+- Slip of ours corrected: #104's 105.78 fs is 105.77.
+- `cairn/releasing.md` (new): what a release has to get right, and how the
+  table was made.  `docs/release-notes/v0.9.7.md`.
+
 ## 2026-12-24 · polar_tx re-pinned to 59c3adf; told of `dco-dither-white`
 
 - polar_tx#38 closed by their PR #39 (main `bc18640`): 23 vendored files at
