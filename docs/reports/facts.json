@@ -3,8 +3,8 @@
   "architectures": 6,
   "presets": 18,
   "examples": 22,
-  "tests": 1831,
-  "releases": 18,
+  "tests": 1921,
+  "releases": 19,
   "benchmarks": [
     {
       "paper": "Gao'09 SSPLL 2.21G int-N (10k-100M)",

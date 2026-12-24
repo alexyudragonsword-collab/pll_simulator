@@ -641,36 +641,48 @@ class LoopFilter:
             z[i] = self.c @ np.linalg.solve(wi * eye - self.a, self.b)
         return z
 
-    def charge_mean_tf_z(self, f: np.ndarray, tau: float = 0.0) -> np.ndarray:
+    def charge_mean_tf_z(self, f: np.ndarray, tau: float = 0.0,
+                         t0: float = 0.0) -> np.ndarray:
         """Exact discrete transfer [V/C] at z = e^{j2πf·tstep} from the charge
         of a cycle to the control voltage's MEAN over that cycle.
 
         The charge arrives as a rectangular pulse of width ``tau`` starting
-        at the sample (tau = 0: an impulse).  The mean is what the loop
-        closes through: the oscillator's phase at the next sample is ahead
-        by 2 pi Kvco tstep times it.  In the eigenbasis, per unit charge,
+        ``t0`` after the sample (tau = 0: an impulse; t0 = 0: at the sample).
+        The mean is what the loop closes through: the oscillator's phase at
+        the next sample is ahead by 2 pi Kvco tstep times it.  In the
+        eigenbasis, per unit charge, with r = T - t0 what is left of the
+        period when the pulse starts,
 
-            s[n+1] = e^{wT} s[n] + vinv_b e^{w(T-tau)} phi1(w tau)
+            s[n+1] = e^{wT} s[n] + vinv_b e^{w(r-tau)} phi1(w tau)
             mean[n] = sum_k V[-1,k] (phi1(wT) s[n] + vinv_b g_k)
-            g_k = (T^2 phi2(wT) - (T-tau)^2 phi2(w(T-tau))) / (tau T)
+            g_k = (r^2 phi2(wr) - (r-tau)^2 phi2(w(r-tau))) / (tau T)
 
-        which is lf_pulse's arithmetic, so the engine and the model cannot
-        drift apart.  Against charge_tf_z, which takes the voltage the cycle
-        ENDS on: equal when every time constant is long against tstep, and
-        up to tens of percent apart when the ripple pole (R2 C2) is about
-        one period.
+        (a unit step in current from time a leaves the time integral
+        (T-a)^2 phi2(w(T-a)) behind it at T; the pulse is two of them).  At
+        t0 = 0 this is lf_pulse's arithmetic, and for a delayed pulse it is
+        lf_drive_fine's, so the engine and the model cannot drift apart: a
+        delay moves charge out of the mean of its own period and into the
+        state the next one starts from, which is all a loop delay is here.
+        Against charge_tf_z, which takes the voltage the cycle ENDS on: equal
+        when every time constant is long against tstep, and up to tens of
+        percent apart when the ripple pole (R2 C2) is about one period.
         """
         t = self.tstep
-        tau = min(max(float(tau), 0.0), t)
+        t0 = min(max(float(t0), 0.0), t)
+        r = t - t0
+        tau = min(max(float(tau), 0.0), r)
         z = np.exp(2j * np.pi * np.asarray(f, dtype=float) * t)
         out = np.zeros(z.shape, dtype=complex)
         for k, wk in enumerate(self._w):
             wk = complex(wk)
             p1 = cphi1(wk * t)
             if tau > 0.0:
-                beta = np.exp(wk * (t - tau)) * cphi1(wk * tau)
-                g = (t * t * cphi2(wk * t)
-                     - (t - tau) ** 2 * cphi2(wk * (t - tau))) / (tau * t)
+                beta = np.exp(wk * (r - tau)) * cphi1(wk * tau)
+                g = (r * r * cphi2(wk * r)
+                     - (r - tau) ** 2 * cphi2(wk * (r - tau))) / (tau * t)
+            elif t0 > 0.0:
+                beta = np.exp(wk * r)
+                g = (r / t) * cphi1(wk * r)
             else:
                 beta = np.exp(wk * t)
                 g = p1

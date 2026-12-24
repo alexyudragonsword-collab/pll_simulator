@@ -2,6 +2,23 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-24 · #108: the gm pulse starts after the sample, in all three places
+
+- `SamplerConfig.pulse_delay_s`; one start time `pulse_start_s()` for
+  `analyze()`, the reference-rate engine and the oversampled one.  Before,
+  a kickback of any size delayed the pulse in the oversampled run only.
+- Owner: `kick_delay_s` keeps the engine's layout (kickback first, pulse
+  that long after it), not the issue's proposal.  Form label corrected.
+- Zero delay hash-identical on 8 presets x 3 readings, both kernel builds.
+- SSPLL model exact against an image sum (5e-7); both engines' own loops
+  read from transients agree with it (4e-5 SSPLL, 8e-4 SPLL).
+- Found: the sampled SSPLL loses 0.61-0.87 of `2 pi f_ugb T0`, not all of
+  it; a seam at zero delay on the reference-rate engine (`lf_pulse`'s
+  impulse branch, 2e-4 to 8e-4); the SPLL's top band depends on the delay.
+- Pitfall recorded: a pedestal made my first transient ratio read 10-17 %
+  off.  `cairn/cross-domain.md` "The gm pulse starts after the sampling
+  instant"; `tests/test_pulse_delay.py` (90 tests, 19 break-checks red).
+
 ## 2026-12-24 · v0.9.7: a release that only measures
 
 - Owner: cut v0.9.7 so the libraries pinning a commit have a point to cite.

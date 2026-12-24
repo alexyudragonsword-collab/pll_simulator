@@ -171,7 +171,11 @@ def test_a_variant_top_reproduces_its_golden_table(case, tmp_path):
 #: and 1 fewer since 2026-12; tests/test_dial_audit_forms.py holds the
 #: export bit-identical with each of them set)
 #: (one more each since ref_pn_slope, issue #97)
-ROWS_RUN = {"CPPLL": 54, "SSPLL": 49, "SPLL": 51, "ADPLL:tdc": 29,
+#: (one more on the two sampling loops since sampler.pulse_delay_s, issue
+#: #108.  That row passes because neither the golden engine nor the top
+#: carries the delay -- the export's report says so; it is not evidence
+#: that the delay is exported)
+ROWS_RUN = {"CPPLL": 54, "SSPLL": 50, "SPLL": 52, "ADPLL:tdc": 29,
             "ADPLL:dtc_bbpd": 36, "ILCM": 24, "MDLL": 19}
 
 

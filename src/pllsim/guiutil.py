@@ -141,8 +141,13 @@ FIELD_INFO = {
     "pull_lock_range_hz": ("Hz", "注入锁定范围 f_L", "injection lock range f_L"),
     "pull_offset_hz": ("Hz", "干扰源频偏", "aggressor offset"),
     "kick_q_c": ("C", "采样时钟馈通电荷", "sampling-clock kickback charge"),
-    "kick_delay_s": ("s", "馈通相对采样时刻的延迟",
-                     "kickback delay from the sampling instant"),
+    # what the engine does, and has always done: the kickback lands first and
+    # the gm pulse this long after it.  The label used to say the opposite
+    # ("kickback delay from the sampling instant").
+    "kick_delay_s": ("s", "馈通比 gm 脉冲提前的时间",
+                     "kickback lead over the gm pulse"),
+    "pulse_delay_s": ("s", "gm 脉冲相对采样时刻的延迟（环路延迟）",
+                      "gm pulse delay from the sampling instant (loop delay)"),
     "temp_k": ("K", "温度（环路各热噪声源：鉴相器与滤波电阻）",
                "temperature (the loop's thermal sources: detector and "
                "filter resistors)"),

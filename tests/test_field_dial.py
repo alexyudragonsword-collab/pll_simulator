@@ -839,7 +839,7 @@ def test_the_register_is_consistent():
 def test_summary_counts():
     """The numbers the roadmap and the PR quote."""
     s = summary()
-    assert s == {"fields": 279, "passes": 189, "conditional": 44, "single-domain": 29,
+    assert s == {"fields": 281, "passes": 193, "conditional": 42, "single-domain": 29,
                  "refused": 15, "finding": 0, "skipped": 2, "unused": 11}
     assert s["fields"] == sum(v for k, v in s.items() if k not in ("fields", "unused"))
     assert len(FINDINGS) == 2
