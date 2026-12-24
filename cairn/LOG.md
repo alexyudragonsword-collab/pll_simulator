@@ -17,6 +17,8 @@ This file records substantive progress in reverse-chronological order — newest
 - Slip of ours corrected: #104's 105.78 fs is 105.77.
 - `cairn/releasing.md` (new): what a release has to get right, and how the
   table was made.  `docs/release-notes/v0.9.7.md`.
+- Merged as #106 (main `9f9c967`).  Checked after: tag `v0.9.7` (annotated)
+  and the release both point at `9f9c967`; release body = the notes file.
 
 ## 2026-12-24 · polar_tx re-pinned to 59c3adf; told of `dco-dither-white`
 
