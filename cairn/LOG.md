@@ -21,6 +21,7 @@ This file records substantive progress in reverse-chronological order — newest
 - 33 mutations red (one was green first: `np.allclose` atol on 1e-17).
 - Tests 1962 -> 2025.  #107 has both halves now.
 - -> `cairn/cross-domain.md` ("A tabulated oscillator"), `tests/test_pn_table.py`.
+- Merged as #111 (main `2699caa`); the owner accepted all three decisions.
 
 ## 2026-12-24 · #107 (first half): `fit_leeson` takes a window and says what it left out
 

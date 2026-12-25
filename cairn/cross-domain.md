@@ -908,6 +908,10 @@ form box parses to).  The field keeps what it was given;
 **Three decisions taken without the owner's word** (asked twice, no answer;
 flagged in the PR):
 
+> Update 2026-12-25: the owner accepted all three when merging #111 (main
+> `2699caa`).  They are decisions now, not open questions; ADPLL support
+> for a table would be new work, not a pending answer.
+
 1. *The ADPLL refuses a table* -- at construction, and again in `analyze()`
    and `simulate()`.  Its sampled-DCO model (`SampledOscillator`,
    `HeldOscillatorImages`) is written on `k2`, `f_1f3`, `floor`.  Without the
