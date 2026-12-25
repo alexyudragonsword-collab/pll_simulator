@@ -50,6 +50,7 @@ from .base import (
     flicker_corner_hz,
     free_error_notes,
     no_fine_note,
+    osc_table_notes,
     pull_hz,
     pull_notes,
     pull_spur,
@@ -266,7 +267,7 @@ class ILCM(PLLBase):
         h_osc_eff = FreqResponse(f, np.where(f < c.fref / 2, h_osc.h, 1.0))
 
         paths = [
-            NoisePath(c.osc.leeson("osc"), h_osc_eff),
+            NoisePath(c.osc.phase_source("osc"), h_osc_eff),
             NoisePath(reference_source(c),
                       h_inj * n),
             NoisePath(FlickerFloorPhase(name="inj_jitter", unit="rad^2/Hz",
@@ -290,7 +291,7 @@ class ILCM(PLLBase):
                  if resid else {})
         spurs.update(pull_spur(c.osc, h_osc_eff))
         notes = [f"lock range |f_free-N·fref| < {c.lock_range_hz() / 1e6:.1f} MHz "
-                 f"(realignment bound)"] + pull_notes(c.osc)
+                 f"(realignment bound)"] + pull_notes(c.osc) + osc_table_notes(c.osc, f)
         alr = c.adler_lock_range_hz()
         if alr is not None:
             notes.append(f"Adler LC cross-check lock range: {alr / 1e6:.1f} MHz")
@@ -381,6 +382,8 @@ class ILCM(PLLBase):
                           spur_offsets=add_pull_offset(None, c.osc, c.fref),
                           flicker_corner_hz=flicker_corner_hz(c),
                           ref_rise=reference_rise(c))
+        if noise:
+            sim.notes.extend(osc_table_notes(c.osc, fs=c.fref, n=n_cycles))
         # realignment resets the accumulated phase once per reference period,
         # so ref-rate sampling sees only the residual AT the edge and misses
         # what built up in between

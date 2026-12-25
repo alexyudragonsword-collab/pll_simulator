@@ -141,6 +141,38 @@ def test_workbench_shows_when_the_dco_dither_is_not_white():
     assert "moves 0.15 LSB RMS, under 0.3" in shown
 
 
+def test_workbench_takes_a_phase_noise_table():
+    """Issue #107: a table typed into the oscillator's last box replaces the
+    Leeson triple in the model the page runs, and the page says so."""
+    table = "10k -80, 100k -105, 1M -127, 10M -147, 100M -155"
+
+    def jitter(out):
+        return next(m.value for m in out.metric if "fs" in str(m.value))
+
+    at = _run("1_Workbench.py")
+    at.selectbox[0].select("spll_100m_8g").run()
+    out = _press(at, "Run analyze")
+    base = jitter(out)
+    shown = " ".join(str(getattr(e, "value", "")) for e in out.main)
+    assert "pn_table" not in shown
+    at.text_input(key="spll_100m_8g:osc.pn_table").set_value(table).run()
+    out = _press(at, "Run analyze")
+    assert jitter(out) != base, base
+    shown = " ".join(str(getattr(e, "value", "")) for e in out.main)
+    assert "oscillator noise is read from pn_table (5 points" in shown
+    assert "pn_floor_dbchz are not used" in shown
+    # a table that is not one is refused with the reason, in place of the
+    # traceback any unusable form value used to end this page in
+    out = at.text_input(key="spll_100m_8g:osc.pn_table").set_value("10k -80 100k").run()
+    assert not out.exception, [e.message for e in out.exception]
+    assert any("do not make (offset_hz, l_dbchz) pairs" in e.value for e in out.error), \
+        [e.value for e in out.error]
+    assert all(b.disabled for b in out.button if str(b.label).startswith("Run "))
+    out = at.text_input(key="spll_100m_8g:osc.pn_table").set_value(table).run()
+    assert not out.error and not any(
+        b.disabled for b in out.button if str(b.label).startswith("Run "))
+
+
 def test_synthesis_solves_every_family():
     at = _run("2_Synthesis.py")
     for key in ("cp", "ss", "sp"):

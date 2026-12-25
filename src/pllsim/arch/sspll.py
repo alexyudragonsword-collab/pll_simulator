@@ -65,6 +65,7 @@ from .base import (
     no_fine_note,
     operating_kvco,
     osc_law_args,
+    osc_table_notes,
     pull_hz,
     pull_notes,
     pull_spur,
@@ -376,7 +377,7 @@ class SSPLL(PLLBase):
                                          i2=s.gm_i2(), tau=s.pulse_width,
                                          fs=c.fref),
                       h_loop * (1.0 / (s.amp_v * s.gm * s.pulse_width))),
-            NoisePath(c.osc.leeson("vco"), err_vco),
+            NoisePath(c.osc.phase_source("vco"), err_vco),
         ]
         # the filter resistors are on the same die as the sampler, so they
         # take the sampler's temperature rather than a default of their own.
@@ -426,7 +427,7 @@ class SSPLL(PLLBase):
                     c.fref, c.fout, ntf=h, gain_eps=eps).items():
                 spurs[f"frac_spur@{off:.0f}Hz"] = dbc
         notes = [f"PD gain referred to output phase: CP/LF noise not multiplied "
-                 f"by N={n} (the SSPLL advantage)"] + pull_notes(c.osc)
+                 f"by N={n} (the SSPLL advantage)"] + pull_notes(c.osc) + osc_table_notes(c.osc, f)
         if c.frac is not None:
             notes.extend(eps_notes)
         from ..core.boundaries import conditionally_stable
@@ -584,6 +585,8 @@ class SSPLL(PLLBase):
                           flicker_corner_hz=flicker_corner_hz(c),
                           ref_rise=reference_rise(c),
                           mod_freq=mod_freq)
+        if noise:
+            sim.notes.extend(osc_table_notes(c.osc, fs=c.fref, n=n_cycles))
         sim = tuning_sim_notes(sim, c.osc)
         sim.notes.extend(dtc_gain_notes)
         if fine is not None:

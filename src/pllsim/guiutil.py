@@ -63,6 +63,9 @@ FIELD_INFO = {
     "pn_foffset": ("Hz", "相噪偏移点", "PN spot offset"),
     "pn_f1f3": ("Hz", "1/f^3 拐角", "1/f^3 corner"),
     "pn_floor_dbchz": ("dBc/Hz", "相噪底", "PN floor"),
+    "pn_table": ("Hz, dBc/Hz",
+                 "相噪表：10k -95, 100k -118 …（替代上面四项）",
+                 "PN table: 10k -95, 100k -118 ... (replaces the four above)"),
     "nl1": ("1/V", "Kvco 一阶非线性", "Kvco 1st-order nonlinearity"),
     "nl2": ("1/V^2", "Kvco 二阶非线性", "Kvco 2nd-order nonlinearity"),
     "n_bands": ("", "粗调频段数", "coarse bands"),
@@ -318,6 +321,11 @@ def _enumerate(cfg, prefix: str = "") -> list[FieldSpec]:
         if dataclasses.is_dataclass(v):
             out += _enumerate(v, prefix=f"{path}.")
             continue
+        if f.name == "pn_table" and v is not None:
+            # the field holds whatever shape it was given -- two columns
+            # from fit.load_pn_csv, a flat run from a form box: the forms
+            # and the config file show it one way, as sorted pairs
+            v = cfg.table_points_pairs()
         if _is_calibrator(v):
             for p in ("mu", "gear_shift_n", "mu_final"):
                 pv = getattr(v, p, None)
@@ -408,8 +416,10 @@ def parse_value(text: str, kind: str):
     if kind == "int":
         return int(round(parse_number(text)))
     if kind == "tuple":
+        # ';' too: a table pasted from a CSV comes with whatever the
+        # instrument separates columns by
         parts = [p for p in text.replace("(", "").replace(")", "")
-                 .replace(",", " ").split() if p]
+                 .replace(",", " ").replace(";", " ").split() if p]
         return tuple(parse_number(p) for p in parts)
     return text
 
@@ -626,10 +636,19 @@ def config_to_dict(pll, preset: str) -> dict:
     fields = {}
     for s in enumerate_fields(pll.cfg):
         v = s.value
-        fields[s.path] = list(v) if isinstance(v, tuple) else v
+        fields[s.path] = _jsonable(v) if isinstance(v, tuple) else v
     return {"format": CONFIG_FORMAT, "pllsim": _version(),
             "preset": presets.canonical_name(preset),
             "arch": arch_kind(pll), "fields": fields}
+
+
+def _jsonable(v):
+    """A tuple as JSON lists, pairs kept as pairs (osc.pn_table)."""
+    return [_jsonable(x) if isinstance(x, (tuple, list)) else x for x in v]
+
+
+def _is_pairs(v) -> bool:
+    return len(v) > 0 and all(isinstance(x, (tuple, list)) for x in v)
 
 
 def config_to_json(pll, preset: str) -> str:
@@ -645,6 +664,9 @@ def _as_text(v) -> str:
         return "true" if v else "false"
     if isinstance(v, (list, tuple)):
         # an empty tuple must not read as a blank box, which means None
+        if _is_pairs(v):          # a table: "f l, f l, ..." (parse_value
+            return ", ".join(     # reads it back as the flat run it is)
+                " ".join(repr(float(x)) for x in pair) for pair in v)
         return "()" if len(v) == 0 else ", ".join(repr(float(x)) for x in v)
     if isinstance(v, float):
         return repr(v)
@@ -992,6 +1014,9 @@ def fmt_value(v) -> str:
     if isinstance(v, tuple):
         # "()" rather than "": a blank box means None, and an empty INL
         # polynomial is a value, not an absence
+        if _is_pairs(v):
+            return ", ".join(" ".join(fmt_number(float(x)) for x in pair)
+                             for pair in v)
         return "()" if len(v) == 0 else ", ".join(fmt_number(float(x)) for x in v)
     return str(v)
 

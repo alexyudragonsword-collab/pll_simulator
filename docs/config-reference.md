@@ -31,7 +31,7 @@ loads.
 
 ## CPPLL
 
-charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 54 fields.
+charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 55 fields.
 
 ### Top level
 
@@ -68,6 +68,7 @@ charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 54 f
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
 | `osc.pull_offset_hz` | Hz | `0` | aggressor offset / 干扰源频偏 |
+| `osc.pn_table` | Hz, dBc/Hz | `_unset_` | PN table: 10k -95, 100k -118 ... (replaces the four above) / 相噪表：10k -95, 100k -118 …（替代上面四项） |
 
 ### cp — charge pump / PFD (`blocks.chargepump.CPConfig`)
 
@@ -132,7 +133,7 @@ charge-pump PLL, fractional-N with DTC — `presets.cppll_frac_38p4m_6g()`, 54 f
 
 ## SSPLL
 
-sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 51 fields.
+sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 52 fields.
 
 ### Top level
 
@@ -168,6 +169,7 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 51 fields.
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
 | `osc.pull_offset_hz` | Hz | `0` | aggressor offset / 干扰源频偏 |
+| `osc.pn_table` | Hz, dBc/Hz | `_unset_` | PN table: 10k -95, 100k -118 ... (replaces the four above) / 相噪表：10k -95, 100k -118 …（替代上面四项） |
 
 ### sampler — sampling PD (`blocks.sampler.SamplerConfig`)
 
@@ -229,7 +231,7 @@ sub-sampling PLL with FLL — `presets.sspll_frac_19p2m_4p806g()`, 51 fields.
 
 ## SPLL
 
-reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 53 fields.
+reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 54 fields.
 
 ### Top level
 
@@ -267,6 +269,7 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 53 fields.
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
 | `osc.pull_offset_hz` | Hz | `0` | aggressor offset / 干扰源频偏 |
+| `osc.pn_table` | Hz, dBc/Hz | `_unset_` | PN table: 10k -95, 100k -118 ... (replaces the four above) / 相噪表：10k -95, 100k -118 …（替代上面四项） |
 
 ### sampler — sampling PD (`blocks.sampler.SamplerConfig`)
 
@@ -328,7 +331,7 @@ reference-sampling PLL — `presets.spll_frac_52m_6p253g()`, 53 fields.
 
 ## ADPLL (TDC)
 
-all-digital PLL, counter + TDC — `presets.adpll_100m_10p05g()`, 34 fields.
+all-digital PLL, counter + TDC — `presets.adpll_100m_10p05g()`, 35 fields.
 
 ### Top level
 
@@ -363,6 +366,7 @@ all-digital PLL, counter + TDC — `presets.adpll_100m_10p05g()`, 34 fields.
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
 | `osc.pull_offset_hz` | Hz | `0` | aggressor offset / 干扰源频偏 |
+| `osc.pn_table` | Hz, dBc/Hz | `_unset_` | PN table: 10k -95, 100k -118 ... (replaces the four above) / 相噪表：10k -95, 100k -118 …（替代上面四项） |
 
 ### dlf — digital loop filter (`arch.adpll.DLFConfig`)
 
@@ -396,7 +400,7 @@ all-digital PLL, counter + TDC — `presets.adpll_100m_10p05g()`, 34 fields.
 
 ## ADPLL (BBPD)
 
-all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10p05g()`, 40 fields.
+all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10p05g()`, 41 fields.
 
 ### Top level
 
@@ -433,6 +437,7 @@ all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10p05g()`, 40 fields
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
 | `osc.pull_offset_hz` | Hz | `0` | aggressor offset / 干扰源频偏 |
+| `osc.pn_table` | Hz, dBc/Hz | `_unset_` | PN table: 10k -95, 100k -118 ... (replaces the four above) / 相噪表：10k -95, 100k -118 …（替代上面四项） |
 
 ### dlf — digital loop filter (`arch.adpll.DLFConfig`)
 
@@ -480,7 +485,7 @@ all-digital PLL, DTC + bang-bang — `presets.adpll_bb_100m_10p05g()`, 40 fields
 
 ## ILCM
 
-injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 28 fields.
+injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 29 fields.
 
 ### Top level
 
@@ -519,6 +524,7 @@ injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 28 fie
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
 | `osc.pull_offset_hz` | Hz | `0` | aggressor offset / 干扰源频偏 |
+| `osc.pn_table` | Hz, dBc/Hz | `_unset_` | PN table: 10k -95, 100k -118 ... (replaces the four above) / 相噪表：10k -95, 100k -118 …（替代上面四项） |
 
 ### Not on the form
 
@@ -530,7 +536,7 @@ injection-locked clock multiplier with FTL — `presets.ilcm_250m_12g()`, 28 fie
 
 ## MDLL
 
-multiplying DLL — `presets.mdll_150m_2p4g()`, 21 fields.
+multiplying DLL — `presets.mdll_150m_2p4g()`, 22 fields.
 
 ### Top level
 
@@ -562,6 +568,7 @@ multiplying DLL — `presets.mdll_150m_2p4g()`, 21 fields.
 | `osc.v_max` | V | `_unset_` | control-voltage max (blank = none) / 控制电压上限（空=不限） |
 | `osc.pull_lock_range_hz` | Hz | `0` | injection lock range f_L / 注入锁定范围 f_L |
 | `osc.pull_offset_hz` | Hz | `0` | aggressor offset / 干扰源频偏 |
+| `osc.pn_table` | Hz, dBc/Hz | `_unset_` | PN table: 10k -95, 100k -118 ... (replaces the four above) / 相噪表：10k -95, 100k -118 …（替代上面四项） |
 
 ### Not on the form
 

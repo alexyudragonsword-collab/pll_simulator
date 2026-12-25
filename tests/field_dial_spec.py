@@ -125,6 +125,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
+        D("osc.pn_table", "total", "run"),
         D("cp.icp", "total", "run"),
         D("cp.mismatch_pct", "spurs", "run"),
         D("cp.leakage_a", "spurs", "run"),
@@ -195,6 +196,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
+        D("osc.pn_table", "total", "run"),
         D("sampler.amp_v", "total", "run"),
         D("sampler.c_samp", "total", "run"),
         D("sampler.gm", "total", "run"),
@@ -264,6 +266,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
+        D("osc.pn_table", "total", "run"),
         D("sampler.amp_v", "total", "run"),
         D("sampler.c_samp", "total", "run"),
         D("sampler.gm", "total", "run"),
@@ -328,6 +331,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
+        D("osc.pn_table", refused="OscConfig.pn_table is not supported on the ADPLL"),
         D("dlf.alpha", "total", "run"),
         D("dlf.rho", "total", "run"),
         D("dlf.iir_lambdas", "total", "run"),
@@ -367,6 +371,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
+        D("osc.pn_table", refused="OscConfig.pn_table is not supported on the ADPLL"),
         D("dlf.alpha", "total", "run"),
         D("dlf.rho", "total", "run"),
         D("dlf.iir_lambdas", "total", "run"),
@@ -415,6 +420,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.v_max", refused="ILCM does not evaluate a tuning law, so"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
+        D("osc.pn_table", "total", "run"),
         D("beta", "total", "run"),
         D("q_tank", "notes", None, why="crosscheck"),
         D("i_ratio", "notes", None, why="crosscheck"),
@@ -451,6 +457,7 @@ SPEC: dict[str, tuple[str, list[D]]] = {
         D("osc.v_max", "notes", "run"),
         D("osc.pull_lock_range_hz", "spurs", "run", when={"osc.pull_offset_hz": "5e6"}),
         D("osc.pull_offset_hz", "spurs", "run", when={"osc.pull_lock_range_hz": "2e6"}),
+        D("osc.pn_table", "total", "run"),
         D("mux_jitter_rms_s", "total", "run"),
         D("ref_pn_dbchz", "total", "run"),
         D("ref_pn_fc", "total", "run"),
@@ -615,7 +622,14 @@ NOT_IN_FORMS = {
 #   "acts"       the message says the engine would compute something wrong:
 #                the run must change past the check (what it changes to is
 #                in the comment; the refusal exists because it is wrong)
+#   "nowhere"    the message says the model has no place for the value at
+#                all: past the constructor, analyze() and simulate() must
+#                each refuse it too, with the same message.  (Added for
+#                osc.pn_table on the ADPLL, 2026-12-24: without the two
+#                guards simulate() ran on the table while analyze() stopped
+#                inside leeson() -- one domain on a different oscillator.)
 # arch -> [(assignments made past validation, claim)]
+_PN_TABLE = {"osc.pn_table": ((1e4, -80.0), (1e5, -105.0), (1e6, -127.0), (1e7, -147.0), (1e8, -155.0))}
 REFUSAL_CLAIMS: dict[str, list[tuple[dict, str]]] = {
     "SSPLL": [
         # 136 -> 3177 fs: the MASH-2 residue spans 2 UI, the DTC 1.23 UI;
@@ -639,12 +653,14 @@ REFUSAL_CLAIMS: dict[str, list[tuple[dict, str]]] = {
         # the message said "never acted on" until 2026-12: the word moved
         # 2515 -> 12515 LSB to pull in from band 0
         ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "acts"),
+        (_PN_TABLE, "nowhere"),
     ],
     "ADPLL:dtc_bbpd": [
         ({"kdco_est_error": 0.1}, "no-effect"),
         ({"osc.nl1": 1e-5}, "acts"),                  # never locks, 377 kHz off
         ({"osc.nl2": 1e-9}, "acts"),
         ({"osc.n_bands": 3, "osc.band_step_hz": 2e8}, "acts"),   # 188 MHz off
+        (_PN_TABLE, "nowhere"),
     ],
     "ILCM": [
         ({"osc.nl1": 0.1}, "no-effect"),

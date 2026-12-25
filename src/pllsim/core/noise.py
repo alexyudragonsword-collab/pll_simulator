@@ -350,18 +350,149 @@ class DcoQuantPhase(NoiseSource):
             * two_sin ** (2 * self.order - 2)
 
 
+#: A table is continued past its ends from the points within this much of a
+#: decade of each end (three points at least, when it has them), with a
+#: slope held between these limits [dB/decade]: phase noise does not rise
+#: with offset, and nothing falls faster than 1/f^4.  Two points are not
+#: used because on a measured curve they are scatter: 0.5 dB between two
+#: points 1/50 of a decade apart is 25 dB/decade.
+TABLE_END_SPAN_DECADES = 0.5
+TABLE_END_MIN_POINTS = 3
+TABLE_SLOPE_LIMITS = (-40.0, 0.0)
+
+
+def _end_points(lf: np.ndarray, end: int) -> np.ndarray:
+    near = np.abs(lf - lf[end]) <= TABLE_END_SPAN_DECADES
+    if int(near.sum()) < TABLE_END_MIN_POINTS:
+        order = np.argsort(np.abs(lf - lf[end]))[:TABLE_END_MIN_POINTS]
+        near = np.zeros(lf.size, dtype=bool)
+        near[order] = True
+    return near
+
+
+def table_end_slopes(f_pts, l_dbc_pts) -> tuple[float, float, int, int]:
+    """(slope below the first point, slope at the last point, points used
+    for each) of an (offset, L dBc/Hz) table, in dB/decade.
+
+    The low end is the least-squares line through its points.
+
+    The high end is where a table is usually on the knee between the
+    oscillator's walk and its floor, and there a line through half a decade
+    reads the *average* slope of a curve that is flattening: on a Leeson
+    curve ending a third of the way onto its floor it said -9.0 dB/decade
+    where the curve's own slope was -4.0, which put 2.2 times too much of
+    the last point into the walk -- and the walk is the part whose images a
+    sampled record carries (+1.0 dB at fref/2).  So the high end is fitted
+    with what is there, ``F + W (f_hi/f)^2``, and the slope returned is
+    that curve's at the last point, ``-20 W/(F + W)``.  When the fit leaves
+    no floor the table is still falling at 20 dB/decade or faster, and the
+    line's slope is used.
+    """
+    lf = np.log10(np.asarray(f_pts, dtype=float))
+    l = np.asarray(l_dbc_pts, dtype=float)
+    lo_pts, hi_pts = _end_points(lf, 0), _end_points(lf, -1)
+
+    def line(near: np.ndarray) -> float:
+        return float(np.polyfit(lf[near], l[near], 1)[0]) if int(near.sum()) >= 2 else 0.0
+
+    lo = float(np.clip(line(lo_pts), *TABLE_SLOPE_LIMITS))
+    hi = line(hi_pts)
+    if int(hi_pts.sum()) >= 2:
+        s_lin = 10.0 ** (l[hi_pts] / 10.0)
+        u = 10.0 ** (-2.0 * (lf[hi_pts] - lf[-1]))          # (f_hi/f)^2
+        # relative errors, which is what a fit in dB weighs
+        (fl, wk), *_ = np.linalg.lstsq(np.column_stack([1.0 / s_lin, u / s_lin]),
+                                       np.ones(s_lin.size), rcond=None)
+        if wk <= 1e-9 * abs(fl):
+            hi = 0.0                    # not falling: all floor
+        elif fl > 1e-9 * wk:
+            hi = -20.0 * wk / (fl + wk)
+        else:
+            hi = min(hi, -20.0)         # no floor in sight
+    hi = float(np.clip(hi, *TABLE_SLOPE_LIMITS))
+    return lo, hi, int(lo_pts.sum()), int(hi_pts.sum())
+
+
 @dataclass
 class TabulatedPhase(NoiseSource):
-    """Piecewise log-log interpolated S_phi from (f, L_dbc) pairs."""
+    """Piecewise log-log interpolated S_phi from (f, L_dbc) pairs.
+
+    Outside the table the end values are held, unless ``slope_lo`` /
+    ``slope_hi`` [dB/decade] say how it continues.  A held low end
+    under-reports the close-in noise of anything that is still rising there,
+    which every oscillator is.
+
+    Below the table: a straight line on the log-log plot through the first
+    point, at ``slope_lo``.
+
+    Above it, ``slope_hi`` is how fast the table was still falling at its
+    last point, and what follows is what an oscillator does from there:
+
+    * at 20 dB/decade or steeper, it goes on as that straight line;
+    * flat (0), it stays flat;
+    * in between it is on the knee between its walk and its floor, and it
+      continues as both -- ``floor + (last - floor) (f_hi/f)^2``, with the
+      split read off the slope (see ``floor``).  A straight line at, say,
+      -9 dB/decade would sink 9 dB below the last point a decade on, and
+      nothing measured does that; a table sampled from a Leeson curve
+      continues as that curve.
+    """
 
     f_pts: tuple = field(default_factory=tuple)
     l_dbc_pts: tuple = field(default_factory=tuple)
+    slope_lo: float | None = None
+    slope_hi: float | None = None
 
     def psd(self, f: np.ndarray) -> np.ndarray:
-        lf = np.log10(np.asarray(f, dtype=float))
-        li = np.interp(lf, np.log10(np.asarray(self.f_pts, dtype=float)),
-                       np.asarray(self.l_dbc_pts, dtype=float))
-        return sphi_from_ldbc(li)
+        f = np.asarray(f, dtype=float)
+        lf = np.log10(f)
+        lt = np.log10(np.asarray(self.f_pts, dtype=float))
+        l = np.asarray(self.l_dbc_pts, dtype=float)
+        li = np.interp(lf, lt, l)
+        if self.slope_lo is not None:
+            li = np.where(lf < lt[0], l[0] + self.slope_lo * (lf - lt[0]), li)
+        out = sphi_from_ldbc(li)
+        if self.slope_hi is not None:
+            above = lf > lt[-1]
+            if np.any(above):
+                out = np.where(above, self.above(np.where(above, f, self.f_hi)), out)
+        return out
+
+    def above(self, f: np.ndarray) -> np.ndarray:
+        """The continuation past the last point [rad^2/Hz], for f >= f_hi."""
+        top = float(sphi_from_ldbc(float(self.l_dbc_pts[-1])))
+        s = 0.0 if self.slope_hi is None else float(self.slope_hi)
+        floor = self.floor
+        return floor + (top - floor) * (np.asarray(f, dtype=float)
+                                        / self.f_hi) ** (min(s, -20.0) / 10.0)
+
+    @property
+    def floor(self) -> float:
+        """The part of the table's last point that is floor [rad^2/Hz].
+
+        Where a table is flattening, what it flattens towards is white PM;
+        what is still falling is the oscillator's walk, at 20 dB/decade.  A
+        sum of the two with a local slope of -s dB/decade has s/20 of its
+        level in the walk, so the rest is floor: all of the last point when
+        the table ends flat, none of it when it ends at 20 dB/decade or
+        steeper.  For a Leeson curve this is its floor, exactly.
+
+        The time domain needs the split as well (colored.TablePhaseNoiseGen):
+        a walk read once per period carries all its images, a floor is held
+        to one band.
+        """
+        top = float(sphi_from_ldbc(float(self.l_dbc_pts[-1])))
+        if self.slope_hi is None:
+            return top
+        return top * float(np.clip(1.0 + self.slope_hi / 20.0, 0.0, 1.0))
+
+    @property
+    def f_lo(self) -> float:
+        return float(self.f_pts[0])
+
+    @property
+    def f_hi(self) -> float:
+        return float(self.f_pts[-1])
 
 
 # ------------------------------------------------------------------ budgeting

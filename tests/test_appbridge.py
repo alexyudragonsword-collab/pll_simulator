@@ -77,6 +77,45 @@ def test_an_override_moves_the_number():
     assert worse > base * 1.5, (base, worse)
 
 
+PN_TABLE = "10k -80, 100k -105, 1M -127, 10M -147, 100M -155"
+
+
+def test_a_phase_noise_table_typed_on_the_phone_is_the_oscillator():
+    """Issue #107: osc.pn_table is a form box like any other, so the bridge
+    must carry it into both domains -- and must carry the notes, which are
+    the only thing saying the four Leeson boxes above it are now unread."""
+    name = "spll_100m_8g"
+    row = next(f for f in call("fields", preset=name)["fields"]
+               if f["path"] == "osc.pn_table")
+    assert row["value"] == "" and row["optional"] and row["unit"] == "Hz, dBc/Hz"
+    base = call("analyze", preset=name)
+    tab = call("analyze", preset=name, overrides={"osc.pn_table": PN_TABLE})
+    want = make_pll(name, {"osc.pn_table": PN_TABLE}).analyze()
+    assert tab["jitter_fs"] == pytest.approx(want.jitter_fs, rel=1e-12)
+    assert abs(tab["jitter_fs"] / base["jitter_fs"] - 1) > 0.02, (base["jitter_fs"],
+                                                               tab["jitter_fs"])
+    assert not [n for n in base["notes"] if "pn_table" in n]
+    told = [n for n in tab["notes"] if "pn_table" in n]
+    assert any("pn_dbchz, pn_foffset, pn_f1f3 and pn_floor_dbchz are not used" in n
+               for n in told), told
+    assert any("starts at 1e+04 Hz" in n for n in told), told
+    # with a table the triple is dead: the box that moved the number in
+    # test_an_override_moves_the_number moves nothing
+    dead = call("analyze", preset=name,
+                overrides={"osc.pn_table": PN_TABLE, "osc.pn_dbchz": "-90"})
+    assert dead["jitter_fs"] == tab["jitter_fs"]
+    sim = call("simulate", preset=name, n_cycles=20000,
+               overrides={"osc.pn_table": PN_TABLE})
+    quiet = call("simulate", preset=name, n_cycles=20000)
+    assert sim["jitter_fs"] != quiet["jitter_fs"]
+    assert any("read from pn_table" in n for n in sim["notes"]), sim["notes"]
+    # the ADPLL has no place for one, and says so instead of ignoring it
+    reply = json.loads(appbridge.call("analyze", json.dumps(
+        {"preset": "adpll_100m_10p05g", "overrides": {"osc.pn_table": PN_TABLE}})))
+    assert not reply["ok"]
+    assert "pn_table is not supported on the ADPLL" in reply["error"], reply["error"]
+
+
 def test_simulate_round_trip_short():
     got = call("simulate", preset="cppll_19p2m_4p8g", n_cycles=12_000,
                seed=1)

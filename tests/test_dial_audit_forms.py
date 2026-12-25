@@ -152,8 +152,13 @@ def test_a_config_file_written_before_still_loads(old):
     # fields that did not exist when the file was written take their default,
     # which is the behaviour the file was written under (issue #97: the
     # reference rises 10 dB/dec below its corner unless told otherwise)
+    # (issue #107: no phase-noise table, so the triple the file holds is
+    # still the oscillator -- and the ADPLL, which refuses a table, loads a
+    # file that says "none")
     added = set(again["fields"]) - set(old["fields"])
-    assert added == {"ref_pn_slope"} and again["fields"]["ref_pn_slope"] == 10.0
+    assert added == {"ref_pn_slope", "osc.pn_table"}
+    assert again["fields"]["ref_pn_slope"] == 10.0
+    assert again["fields"]["osc.pn_table"] is None
     assert all(again["fields"][k] == old["fields"][k]
                for k in again["fields"] if k not in added)
     # through the CLI's loader and the phone's

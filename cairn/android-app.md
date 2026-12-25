@@ -362,6 +362,20 @@ that reads as hung, and the WebView bridge is one synchronous call with
 no streaming, so a progress channel would have to be built first.  Export
 stays out for good: its product is a file tree for EDA tools.
 
+### The phase-noise table: a form box, same as the desktops (2026-12-24)
+
+`osc.pn_table` (issue #107) needed no page code: it is the oscillator
+group's last box on all three surfaces, typed as `10k -80, 100k -105, ...`
+(commas, semicolons and brackets all read).  The harness's `_pn_table`
+step types one, reads the number move and the "not used" note, and checks
+that three numbers and the ADPLL are each refused in-band.
+
+**Parity, deliberate:** none of the three offers "use the fitted curve as
+the table" on the Fit page; the table is pasted into the form.  The web
+workbench alone changed behaviour: an unusable form value is one error and
+disabled Run buttons there (it was a traceback); Qt and the phone already
+reported it in place.
+
 ### Config files: a text box, not a file dialog (2026-09-09)
 
 The three surfaces save and load the same JSON (`guiutil.config_to_json` /

@@ -46,6 +46,7 @@ from .base import (
     free_error_notes,
     no_fine_note,
     osc_law_args,
+    osc_table_notes,
     pull_hz,
     pull_notes,
     pull_spur,
@@ -195,7 +196,7 @@ class MDLL(PLLBase):
         zoh = FreqResponse.zoh(f, c.fref)
 
         paths = [
-            NoisePath(c.osc.leeson("ring"), ntf_osc),
+            NoisePath(c.osc.phase_source("ring"), ntf_osc),
             NoisePath(reference_source(c), zoh * n),
             NoisePath(NoiseSource(name="mux_jitter", unit="rad^2/Hz",
                                   level=2.0 * (TWOPI * c.fout
@@ -217,7 +218,7 @@ class MDLL(PLLBase):
         spurs.update(pull_spur(c.osc, ntf_osc))
         notes = [f"edge replacement: oscillator noise highpassed with corner "
                  f"~fref/pi = {f_c / 1e6:.1f} MHz (beta=1 limit of the ILCM)"] \
-            + pull_notes(c.osc)
+            + pull_notes(c.osc) + osc_table_notes(c.osc, f)
         if c.tune_ki_lsb > 0:
             # the word the loop needs is the one that cancels the error; if
             # it rails, that note says so and the spur is what is left over
@@ -276,6 +277,8 @@ class MDLL(PLLBase):
                           spur_offsets=add_pull_offset(None, c.osc, c.fref),
                           flicker_corner_hz=flicker_corner_hz(c),
                           ref_rise=reference_rise(c))
+        if noise:
+            sim.notes.extend(osc_table_notes(c.osc, fs=c.fref, n=n_cycles))
         # edge replacement zeroes the error every Tref, so a ref-rate record
         # sees only the mux/ref term and misses the whole intra-period build-up
         if fine is not None:

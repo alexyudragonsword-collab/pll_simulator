@@ -892,3 +892,120 @@ identical.**  The first bit-for-bit comparison against main printed
 IDENTICAL: the script raised the same AttributeError in both trees and
 `diff` compared two tracebacks.  Count the lines before believing a diff
 (18 presets, 18 lines), and make the comparison script fail loudly.
+
+## A tabulated oscillator: `OscConfig.pn_table` (issue #107 second half, 2026-12-24)
+
+**What it is.**  `osc.pn_table = ((offset_hz, l_dbchz), ...)`, L(f) in
+dBc/Hz.  When set it is the oscillator's free-running noise in `analyze()`
+and in `simulate()` on the CPPLL, SPLL, SSPLL, ILCM and MDLL, and the four
+Leeson fields are not read (bit for bit, both domains; both say so in a
+note).  `OscConfig.phase_source(name)` is what the architectures call now;
+`leeson()` refuses with a table set.  Accepted shapes: pairs, two columns
+(what `fit.load_pn_csv` returns, three points or more), a flat run (what a
+form box parses to).  The field keeps what it was given;
+`table_points()` / `table_points_pairs()` read it as sorted pairs.
+
+**Three decisions taken without the owner's word** (asked twice, no answer;
+flagged in the PR):
+
+1. *The ADPLL refuses a table* -- at construction, and again in `analyze()`
+   and `simulate()`.  Its sampled-DCO model (`SampledOscillator`,
+   `HeldOscillatorImages`) is written on `k2`, `f_1f3`, `floor`.  Without the
+   two later guards `simulate()` ran on the table while `analyze()` stopped
+   inside `leeson()`.
+2. *The Leeson boxes stay on the form* with a table set; the note says they
+   are unread.  No form hides a box on another box's value.
+3. *How a table continues outside its range* (next paragraph).  The issue
+   asked for "end slopes"; the top end is not a slope.
+
+**Outside the table.**  Below: the least-squares line of the points within
+half a decade of the first (three at least), slope held to [-40, 0]
+dB/decade.  Above: those points are fitted with `F + W (f_hi/f)^2`, and the
+table continues as that floor and walk through its last point.  A line was
+tried first and is wrong on a knee: over the last half decade of a Leeson
+curve ending a third of the way onto its floor it reads -9.0 dB/decade where
+the curve's own slope is -4.0.  Continued, it is 1.4-3.8 dB under the curve
+a decade on; used to split the last point into walk and floor, it puts 2.2x
+too much into the walk and the record comes out +1.0 dB at fref/2.  With the
+fit: 0.25 dB out to 1 GHz, floor found within 0.3 dB, on three presets.
+When the fit leaves no floor (still falling at >= 20 dB/decade) the line is
+used; flat stays flat.  0.5 dB of scatter moves the top slope by under 2
+dB/decade in 90 % of 400 draws.
+
+**analyze().**  A table sampled from the preset's own triple, oscillator
+term against the triple's: +0.0064 dB worst at 20 points/decade, +0.029 at
+10, +0.11 at 5 (a chord of a convex curve: always above).  Jitter +0.001 %
+to +0.011 % at 20/decade.  Nothing else in the budget moves.
+
+**simulate(): the record carries images.**  `colored.TablePhaseNoiseGen`
+synthesizes increments with `S_rec(f) 4 sin^2(pi f/fs)`, where `S_rec = S +
+sum_k R(|f - k fs|)`, `R = max(S - floor, 0)`: the walk's images folded in,
+the floor held to one band -- what `OscPhaseNoiseGen` does for the triple
+by construction.  For a Leeson table this equals `SampledOscillator.psd`
+within 0.05 dB wherever the table stops (100 MHz, 1 GHz, 10 GHz).
+
+- The first generator folded nothing (reasoning: "a table has no walk/floor
+  split").  The four PLLs hid it -- CPPLL top band +1.63 dB against the
+  triple's +2.25 -- and **the MDLL found it**: 253.5 fs on a table of its
+  own triple against 280.8.  An MDLL's jitter is what the ring accumulates
+  in one period, `int S 4 sin^2(pi f/fref) df` over all f, and 23 % of that
+  is above fref/2 for white FM.  Now 280.9.
+- A +10 dB hump at 0.03 fref, one seed both sides: what it adds to the
+  record is what it adds to `analyze()` within 0.15 dB per octave (two
+  seeds, four loops), 0.2 % in the jitter ratio.  The ILCM is compared at
+  the reference rate: its default 4x record includes what the oscillator
+  does between injections, and that is not `analyze()`'s figure for the
+  triple either (+3 dB on `pn_dbchz`: 1.0121 in the run, 1.0060 in the
+  model, 1.0059 at `fine_oversample=1`).  Not new, not fixed here.
+- The whole record is one synthesis (to `TABLE_BLOCK` = 2^24 cycles), so
+  the table is in it down to fref/n.  The triple's flicker is drawn 65536
+  at a time; a table is therefore *not* under the flicker-floor boundary or
+  its note, and `flicker_corner_hz` / `_has_flicker` ignore the dead
+  corner.  Drawn in pieces of 2^15 instead, the band under fref/65536
+  read 15.0 dB low (whole: -0.46 dB on its 12 bins, the five bands above
+  within 0.06 dB) -- which is what a record longer than 2^24 says in its
+  note.
+
+**Periphery.**  Corner axis `pn_db` shifts the table (+3.000 dB on the
+oscillator's term; applied to the triple alone it would have left a
+tabulated oscillator at nominal in every corner).  `export()` warns that the
+files carry no table and leaves out the README's flicker figure, which is
+the triple with and without its corner.  Config files store pairs; a file
+from before the field loads with no table (the triple it holds is still the
+oscillator).  The export co-simulation runs one more row on five loops and
+it passes for the old reason: the golden run is noiseless.
+
+**Pitfalls (contains: pitfall).**
+
+- **`np.allclose` has an absolute tolerance of 1e-8.**  PSDs here are
+  1e-17 rad^2/Hz; the test of the image sum's tail passed with the tail
+  deleted.  Mutation 2 of 33 came back green; `atol=0`.
+- **A scripted insertion landed in the wrong function and the tests could
+  not tell.**  "First `c = self.cfg` after `def simulate`" was in
+  `_ref_jitter`.  simulate() did refuse, by accident of call order.  Seen
+  only because the mutation script found its pattern twice.
+- **`__post_init__` writes nothing, and a test walks the source for it.**
+  The first version stored the table normalised (`self.pn_table = ...`),
+  with a comment explaining why that one write was safe.
+  `test_post_init_is_a_pure_validator_everywhere` failed in the full run:
+  `_revalidate` re-runs every `__post_init__` on each form edit.  The
+  config validates and the readers normalise; no exception was carved.
+  Found by the full suite only -- none of the files run while iterating
+  holds that invariant.
+- **The unusable-value traceback on the web workbench was old.**  Any form
+  value the config refuses (`osc.pn_dbchz = abc` on main) ended the page in
+  an exception from the simulate column, under a comment saying "the run
+  reports it".  A table makes that an everyday event; now one `st.error`
+  and the Run buttons disabled.
+
+**Not done.**  The ADPLL (needs `SampledOscillator` / `HeldOscillatorImages`
+on a general profile).  A table for the reference (`ref_pn_table`).  The
+exported models carry no oscillator phase noise at all, table or triple
+(`JIT_WFM_RAD` / `JIT_WPM_RAD` are never set from the config) -- older than
+this, now said in the export warning for a table only.  The fit page has no
+"use this curve as the table" button: paste it into the form.  FINEINTERP
+applies to a table exactly as to the triple.
+
+Held by `tests/test_pn_table.py` (60), the dial audit (`osc.pn_table`: five
+rows read in both domains, two refused with a new claim kind, "nowhere"),
+and one table test on each front end.

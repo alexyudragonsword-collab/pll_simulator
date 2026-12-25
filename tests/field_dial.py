@@ -78,6 +78,9 @@ EXPLICIT = {
     "frac.dtc.inl_sin": lambda v: "(2e-13, 1, 0)",
     "frac.dtc.inl_poly": lambda v: "(0, 5e-13, -5e-13)",
     "dlf.iir_lambdas": lambda v: "(0.1,)",
+    # unset in every preset, and the generic tuple notch is not a table:
+    # five points a decade apart, steeper close in, flattening at the top
+    "osc.pn_table": lambda v: "10k -80, 100k -105, 1M -127, 10M -147, 100M -155",
 }
 
 

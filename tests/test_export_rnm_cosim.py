@@ -175,8 +175,12 @@ def test_a_variant_top_reproduces_its_golden_table(case, tmp_path):
 #: #108.  That row passes because neither the golden engine nor the top
 #: carries the delay -- the export's report says so; it is not evidence
 #: that the delay is exported)
-ROWS_RUN = {"CPPLL": 54, "SSPLL": 50, "SPLL": 52, "ADPLL:tdc": 29,
-            "ADPLL:dtc_bbpd": 36, "ILCM": 24, "MDLL": 19}
+#: (one more on the five loops that take osc.pn_table, issue #107.  That
+#: row passes for the reason the oscillator's four Leeson rows always did:
+#: the golden run is noiseless and the top is given no oscillator phase
+#: noise at all.  With a table the export's report says so)
+ROWS_RUN = {"CPPLL": 55, "SSPLL": 51, "SPLL": 53, "ADPLL:tdc": 29,
+            "ADPLL:dtc_bbpd": 36, "ILCM": 25, "MDLL": 20}
 
 
 @pytest.mark.parametrize("arch", sorted(SPEC))

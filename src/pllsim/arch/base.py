@@ -131,6 +131,70 @@ def pull_spur(osc_cfg, err_fr=None) -> dict[str, float]:
     return {"pull_spur": osc_cfg.pull_spur_dbc(gain)}
 
 
+def osc_table_notes(osc_cfg, f=None, fs: float | None = None,
+                    n: int | None = None) -> list[str]:
+    """What a reader of a result must know when the oscillator's noise came
+    from ``pn_table``: that it did, that the triple was not read, and --
+    when the result reaches outside the table -- how the table was continued
+    there.  ``f`` is an analysis grid; ``fs`` and ``n`` a record's sampling
+    rate and length, whose spectrum runs from fs/n to fs/2.  Empty without
+    a table.
+    """
+    pts = osc_cfg.table_points() if hasattr(osc_cfg, "table_points") else None
+    if pts is None:
+        return []
+    from ..core.colored import TABLE_BLOCK
+    from ..core.jitter import ldbc_from_sphi
+    from ..core.noise import TABLE_SLOPE_LIMITS, table_end_slopes
+    ft, lt = pts
+    lo, hi, n_lo, n_hi = table_end_slopes(ft, lt)
+    notes = [f"oscillator noise is read from pn_table ({ft.size} points, "
+             f"{ft[0]:.3g} to {ft[-1]:.3g} Hz); pn_dbchz, pn_foffset, pn_f1f3 "
+             "and pn_floor_dbchz are not used"]
+    reach_lo = reach_hi = None
+    if f is not None and np.size(f):
+        reach_lo, reach_hi = float(np.min(f)), float(np.max(f))
+    if fs is not None:
+        reach_hi = fs / 2.0 if reach_hi is None else max(reach_hi, fs / 2.0)
+        if n:
+            reach_lo = fs / min(n, TABLE_BLOCK)
+
+    limit = ", the limit a table is continued with"
+    if reach_lo is not None and reach_lo < ft[0]:
+        notes.append(f"pn_table starts at {ft[0]:.3g} Hz: below that, down to "
+                     f"{reach_lo:.3g} Hz, it is continued at {lo:.1f} "
+                     f"dB/decade, the slope of its lowest {n_lo} points"
+                     + (limit if lo in TABLE_SLOPE_LIMITS else "")
+                     + "; not measured")
+    if reach_hi is not None and reach_hi > ft[-1]:
+        if -20.0 < hi < 0.0:
+            floor = float(ldbc_from_sphi(osc_cfg.phase_source().floor))
+            cont = (f"as a floor of {floor:.1f} dBc/Hz plus a 20 dB/decade "
+                    f"fall, fitted to its highest {n_hi} points")
+        elif hi == 0.0:
+            cont = (f"flat at its last value: its highest {n_hi} points do "
+                    "not fall")
+        else:
+            cont = (f"at {hi:.1f} dB/decade, the slope of its highest {n_hi} "
+                    "points" + (limit if hi in TABLE_SLOPE_LIMITS else ""))
+        notes.append(f"pn_table ends at {ft[-1]:.3g} Hz: above that, up to "
+                     f"{reach_hi:.3g} Hz, it is continued {cont}; not measured")
+    if fs is not None:
+        floor = float(osc_cfg.phase_source().floor)
+        held = (f"its floor ({float(ldbc_from_sphi(floor)):.1f} dBc/Hz, the "
+                "part of its last point that is no longer falling) is held "
+                "to one band" if floor > 0.0 else
+                "it has no floor to hold to one band: it ends still falling "
+                "at 20 dB/decade or more")
+        notes.append("the record carries the table's images from above "
+                     "fref/2, as the triple's random walk does; " + held)
+        if n and n > TABLE_BLOCK:
+            notes.append(f"the table is synthesized {TABLE_BLOCK} cycles at a "
+                         f"time: below fref/{TABLE_BLOCK} = "
+                         f"{fs / TABLE_BLOCK:.3g} Hz it is not in this record")
+    return notes
+
+
 def pull_notes(osc_cfg) -> list[str]:
     if not getattr(osc_cfg, "pulled", False):
         return []
@@ -484,6 +548,12 @@ def flicker_corner_hz(c) -> float:
     Zero when the configuration carries no flicker at all, which is what
     lets postprocess keep its synthesis-floor note quiet for white-only runs.
     """
+    # a tabulated oscillator has no corner to give, and needs none here:
+    # its record is synthesized whole, so it has no floor at fref/65536
+    # (colored.TABLE_BLOCK) -- and the triple beside it is not read
+    if getattr(c.osc, "pn_table", None) is not None:
+        return max(float(getattr(c, "ref_pn_fc", 0.0) or 0.0),
+                   float(getattr(c, "div_pn_fc", 0.0) or 0.0))
     return max(float(getattr(c, "ref_pn_fc", 0.0) or 0.0),
                float(getattr(c, "div_pn_fc", 0.0) or 0.0),   # ADPLL: None = no divider
                float(getattr(c.osc, "pn_f1f3", 0.0)))

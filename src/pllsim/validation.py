@@ -157,7 +157,10 @@ def _tuning_flag(pll: Any) -> bool:
 
 def _has_flicker(pll: Any) -> bool:
     osc = getattr(pll.cfg, "osc", None)
-    return bool(osc is not None and getattr(osc, "pn_f1f3", 0.0) > 0.0)
+    # the corner is the triple's: with a table it is not read, and the
+    # table's own record has no chunk floor (colored.TABLE_BLOCK)
+    return bool(osc is not None and getattr(osc, "pn_table", None) is None
+                and getattr(osc, "pn_f1f3", 0.0) > 0.0)
 
 
 BOUNDARIES: tuple[Boundary, ...] = (

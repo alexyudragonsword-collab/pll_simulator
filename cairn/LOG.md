@@ -2,6 +2,26 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-24 · #107 (second half): `OscConfig.pn_table`, a curve as the oscillator
+
+- A table of (offset, L dBc/Hz) replaces the Leeson triple in `analyze()`
+  and `simulate()` on five loops; the ADPLL refuses it in three places.
+  Without a table nothing moves, bit for bit.
+- A table of a preset's own triple: +0.0064 dB on the oscillator's term at
+  20 points/decade.  The issue's humped curve runs without a fit: 815.3 fs.
+- The record carries the table's images (walk folded, floor held).  The
+  first generator folded nothing; the MDLL found it (253.5 fs against
+  280.8; now 280.9).
+- Above its last point a table continues as fitted floor + walk, not as
+  its end slope: a line through a knee read -9.0 dB/decade for -4.0.
+- Decided without the owner's word, flagged in the PR: ADPLL refused; the
+  Leeson boxes stay visible; the top continuation.
+- Old, fixed here: the web workbench ended in a traceback on any form
+  value the config refuses.  Old, not fixed: ILCM fine-record jitter ratio.
+- 33 mutations red (one was green first: `np.allclose` atol on 1e-17).
+- Tests 1962 -> 2025.  #107 has both halves now.
+- -> `cairn/cross-domain.md` ("A tabulated oscillator"), `tests/test_pn_table.py`.
+
 ## 2026-12-24 · #107 (first half): `fit_leeson` takes a window and says what it left out
 
 - `f_min` / `f_max`; the deviation is reported over everything given
@@ -19,8 +39,8 @@ This file records substantive progress in reverse-chronological order — newest
   The example they open with is a locked spectrum and now says so in
   Leeson mode.  20 mutations red; phone page broken by hand, red.
 - Tests 1921 -> 1962.  The table (`pn_table`) is the other half, not begun.
-- Pitfall: two new tests failed on the pinned floor stack only; the
-  floor can be built locally with `uv` (recipe in the note).
+- Pitfall: two new tests failed on the pinned floor only; build it with `uv`.
+- Merged as #110 (main `f084b6f`); CI 1792 / 1775 / 1774 + 1 skipped / 170 + 3.
 - -> `cairn/fit-notes.md` (last section), `tests/test_fit_window.py`.
 
 ## 2026-12-24 · #108: the gm pulse starts after the sample, in all three places
