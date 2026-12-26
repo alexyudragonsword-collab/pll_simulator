@@ -20,8 +20,8 @@ This file records substantive progress in reverse-chronological order — newest
 - Two tests had compared the shortcut with itself.  8 mutations red.
 - CI's 3.11 leg failed one new bound: it sat on a rounding floor that
   moves 100x with the numpy/scipy build.  Larger excitation, three stacks.
-- Tests 2025 -> 2052.  -> `cairn/cross-domain.md` ("One filter step per period, loop by loop"),
-  `tests/test_ref_rate_step.py`.
+- Tests 2025 -> 2052.  Merged as #112.  -> `cairn/cross-domain.md` ("One
+  filter step per period, loop by loop"), `tests/test_ref_rate_step.py`.
 
 ## 2026-12-24 · #107 (second half): `OscConfig.pn_table`, a curve as the oscillator
 
