@@ -3,7 +3,7 @@
   "architectures": 6,
   "presets": 18,
   "examples": 22,
-  "tests": 2052,
+  "tests": 2166,
   "releases": 19,
   "benchmarks": [
     {
