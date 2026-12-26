@@ -20,8 +20,8 @@ This file records substantive progress in reverse-chronological order — newest
   x0.5-0.7 on Da Dalt, the others inside timing noise.  State in real
   modes, constants in one packed array (13 array arguments: 143 ns; one: 40).
 - Found, older: two CPPLL runs sit 4-8 ulp of absolute time apart.  26
-  mutations red.  Tests 2166 -> 2425.  -> `cairn/cross-domain.md` ("The
-  charge pump takes its waveform ..."), `tests/test_pump_once.py`.
+  mutations red.  Tests 2166 -> 2425.  Merged as #114.  ->
+  `cairn/cross-domain.md` ("The charge pump takes ..."), `tests/test_pump_once.py`.
 
 ## 2026-12-26 · Sampling loops: the period's filter step is built once
 
