@@ -1,16 +1,15 @@
 """What one filter step per reference period is, loop by loop.
 
 ``lf_pulse`` used to decide for its callers that a pulse under 2 % of the
-period was an impulse at the start of it.  It no longer does, and the two
-kinds of loop came out differently:
+period was an impulse at the start of it.  It no longer does, and each kind
+of loop now drives the filter with its own waveform, so that the
+reference-rate run is the oversampled run read once a period:
 
-* the sampling loops (SSPLL, SPLL) drive the filter with one gm pulse, so
-  the pulse at its width IS their waveform.  Taking it exactly makes the
-  reference-rate run the oversampled run read once a period;
-* the charge pump's waveform is two parts -- one source for |dt|, then both
-  for t_reset -- and neither an impulse nor one wide pulse is that.  It
-  keeps the impulse near lock, and the distance that leaves is held here so
-  that it is a decision and not an accident.
+* the sampling loops (SSPLL, SPLL) with their one gm pulse, at its width;
+* the charge pump with its two parts -- one source for |dt|, then both for
+  t_reset.  Neither an impulse nor one wide pulse is that, and for a while
+  the CPPLL kept the impulse; the distances that left are the "was" figures
+  below.
 """
 import numpy as np
 import pytest
@@ -70,20 +69,39 @@ def test_and_with_noise_it_is_the_same_record(name):
     assert np.std(a) * to_fs > 100.0
 
 
-@pytest.mark.parametrize("name,apart", [
-    ("cppll_19p2m_4p8g", 1.44e-3),
-    ("cppll_frac_38p4m_6g", 3.92e-4),
-    ("bench_dadalt03_cppll_311m_2p488g", 4.84e-4),
-])
-def test_the_charge_pump_keeps_its_impulse_near_lock(name, apart):
-    """A known approximation, held.  The reference-rate charge pump puts its
-    net charge at the start of the period (pulses under 2 % of it; one pulse
-    of width |dt| + t_reset beyond, which is what Da Dalt's 311 MHz reference
-    always takes).  One wide pulse in lock instead reads 1.15e-3 on the
-    first row -- a different approximation, not a better one.  The pump's
-    own waveform taken once reads 2e-8, 4e-13 and 6e-10: if the engine ever
-    does that this goes red and should go with it."""
-    assert _apart(name) == pytest.approx(apart, rel=0.05)
+CHARGE_PUMPS = ["cppll_19p2m_4p8g", "cppll_frac_38p4m_6g",
+                "bench_dadalt03_cppll_311m_2p488g"]
+
+
+@pytest.mark.parametrize("name", CHARGE_PUMPS)
+@pytest.mark.parametrize("off", [2e5, 2e7])
+def test_the_charge_pump_takes_the_oversampled_step_read_once(name, off):
+    """Measured on three library stacks: 2e-12 to 7e-9.  With the net charge
+    as an impulse at the start of the period these were 4e-4 to 1e-3 (one
+    wide pulse instead: 1.2e-3 on the first preset -- a different
+    approximation, not a better one).  2e7 Hz off is far enough for the
+    error pulse to fill a good part of the period."""
+    assert _apart(name, off) < 1e-6
+
+
+def test_and_with_noise_the_charge_pump_keeps_the_same_record():
+    """Da Dalt's loop, same seed, plain and 8x: 7e-5 to 1.4e-4 fs apart on
+    three library stacks; it was 0.255 fs, because at 311 MHz the pump's pulse is a tenth of the period and
+    where its charge lands matters most.
+
+    Only this preset, because of what the distance is made of afterwards:
+    the CPPLL kernel carries absolute time, and two runs that differ by any
+    rounding at all drift 4 to 8 units in the last place of that time apart
+    (measured, and it doubles when the time's exponent does).  After 60k
+    periods of 52 ns that is ~2e-3 fs -- the size of what the other two
+    presets had to lose (6e-3) -- and after 60k of 3.2 ns it is 1e-4."""
+    name = "bench_dadalt03_cppll_311m_2p488g"
+    r1 = make_pll(name).simulate(60_000, seed=2)
+    r8 = make_pll(name).simulate(60_000, seed=2, fine_oversample=8)
+    to_fs = 1e15 / (2 * np.pi * r1.f0)
+    a, b = r1.phase_err_out[20_000:], r8.phase_err_out[20_000:]
+    assert np.std(a - b) * to_fs < 5e-3
+    assert np.std(a) * to_fs > 100.0
 
 
 def _edges_db(x):
@@ -93,38 +111,85 @@ def _edges_db(x):
     return 20 * np.log10(abs(np.mean(x * (-1.0) ** np.arange(len(x)))) / 2)
 
 
-def test_the_charge_pumps_half_rate_reading_under_a_doubler():
-    """The same approximation where it shows most plainly: the phase at the
+@pytest.mark.parametrize("name,fine_db,was", [
+    ("cppll_19p2m_4p8g", -23.8252, -23.809),
+    ("bench_dadalt03_cppll_311m_2p488g", -120.5845, -126.41),
+])
+def test_the_charge_pumps_half_rate_reading_under_a_doubler(name, fine_db, was):
+    """Where the old approximation showed most plainly: the phase at the
     edges alternates at fref/2 under a doubler's duty error, and how far it
-    alternates depends on when in the period the charge lands.  -23.809 dBc
-    with the impulse against -23.825 from the pump's waveform; one wide
-    pulse reads -23.856, twice as far the other way."""
+    alternates depends on when in the period the charge lands.  The
+    reference-rate run now reads what the oversampled one reads, to four
+    decimals; with the impulse it read ``was`` (6 dB off on Da Dalt's
+    loop)."""
     def run(m):
-        p = make_pll("cppll_19p2m_4p8g", {"ref_doubler_duty_err": "0.002"})
+        p = make_pll(name, {"ref_doubler_duty_err": "0.002"})
         return _edges_db(p.simulate(20_000, seed=1, noise=False,
                                     fine_oversample=m).phase_err_out)
-    assert run(4) == pytest.approx(-23.8252, abs=1e-3)
-    assert run(1) - run(4) == pytest.approx(0.0164, abs=2e-3)
+    assert run(4) == pytest.approx(fine_db, abs=1e-3)
+    assert run(1) == pytest.approx(run(4), abs=1e-3)
+    assert abs(was - fine_db) > 0.01
+
+
+@pytest.mark.parametrize("name,err,first_order", [
+    ("cppll_19p2m_4p8g", 2e-3, True),
+    ("cppll_frac_38p4m_6g", 5e-3, False),
+    ("bench_dadalt03_cppll_311m_2p488g", 5e-3, True),
+])
+def test_the_edge_reading_meets_the_model_as_the_duty_error_shrinks(name, err, first_order):
+    """The same reading against analyze()'s own picture of the edges,
+    a L/(1+L) at z = -1 -- which takes the charge as an impulse, as a linear
+    model must.  The pump's error pulse is as wide as the error, so its
+    charge lands half that late: a difference of second order, which should
+    go as the duty error and vanish with it.  Mismatch and leakage off
+    (with them the pump runs on one source while the error keeps its sign,
+    and the loop gain is 1 % off: 0.09 dB, in every engine).
+
+    Measured, identical on three library stacks, at 1, 1/10 and 1/100 of
+    the duty error: 0.0165 / 0.0017 / 0.0002 dB, 0.0455 / 0.0039 / 0.0013,
+    0.4659 / 0.0456 / 0.0045 (Da Dalt's loop).  The fractional-N preset
+    stops at 0.001: its modulator is in the record and not in that
+    expression.
+
+    The impulse the engine used to take was the expression itself (0.0000
+    at any size) on the two narrow-pulse presets, and the one wide pulse it
+    took on Da Dalt's loop was 5.6 dB off however small the error.
+    """
+    def gap(scale):
+        pll = make_pll(name, {"ref_doubler_duty_err": repr(err * scale),
+                              "cp.mismatch_pct": "0", "cp.leakage_a": "0"})
+        c = pll.cfg
+        _, dt_pfd = pll._doubler_line(LoopFilter(c.filt, 1 / c.fref), c.osc.gain)
+        edges = 2 * np.pi * c.fout * abs(abs(c.ref_doubler_duty_err) / c.fref - dt_pfd)
+        run = pll.simulate(40_000, seed=1, noise=False).spurs_fft[c.fref / 2]
+        return run - 20 * np.log10(edges / 2)
+    full, tenth, hundredth = gap(1.0), gap(0.1), gap(0.01)
+    assert abs(hundredth) < 0.01
+    assert abs(tenth) < abs(full) and abs(full) > 0.01
+    if first_order:
+        assert full / tenth == pytest.approx(10.0, rel=0.05)
+        assert tenth / hundredth == pytest.approx(10.0, rel=0.05)
 
 
 @pytest.mark.parametrize("dt", [2e-11, 1e-10, -1e-10])
 def test_one_pulse_is_not_the_pumps_waveform(dt):
-    """One step of the stock filter under the pump's two segments (drive_fine,
-    exact) and under each one-pulse picture of the same charge.  Measured on
-    the mean the oscillator integrates, as a fraction of what the step moves
-    it: the impulse +5e-4 to +9e-4 (early), the wide pulse -1.3e-3 to
-    -1.7e-3 (late).  Neither is small against the 1e-9 the sampling loops'
-    pulse is good to."""
+    """Why the engine takes the two segments.  One step of the stock filter
+    under them (drive_fine, exact) and under each one-pulse picture of the
+    same charge, measured on the mean the oscillator integrates, as a
+    fraction of what the step moves it: the impulse +5e-4 to +9e-4 (early),
+    the wide pulse -1.3e-3 to -1.7e-3 (late).  The step the engine uses
+    (drive_once) is the first to 1e-12."""
     c = make_pll("cppll_19p2m_4p8g").cfg
     cp, tref, v0 = c.cp, 1 / c.fref, 0.6
     amp, dur = np.empty(2), np.empty(2)
     n = cp_segments(dt, v0, cp.icp, cp.mismatch_pct, 0.0, cp.v_ref, cp.t_reset, 0.0,
                     amp, dur)
     dq = float(amp[:n] @ dur[:n])
-    real, imp, wide = (LoopFilter(c.filt, tref) for _ in range(3))
-    for lf in (real, imp, wide):
+    real, imp, wide, once = (LoopFilter(c.filt, tref) for _ in range(4))
+    for lf in (real, imp, wide, once):
         lf.reset(v0)
     real.drive_fine([(amp[i], dur[i]) for i in range(n)], 1)
+    once.drive_once([(amp[i], dur[i]) for i in range(n)], fixed=cp.t_reset)
     imp.update_impulse(dq)
     wide.update_pulse(dq / (abs(dt) + cp.t_reset), abs(dt) + cp.t_reset)
     moved = real.vmean_fine[0] - v0
@@ -132,3 +197,4 @@ def test_one_pulse_is_not_the_pumps_waveform(dt):
     late = (wide.vmean - v0) / moved - 1.0
     assert 3e-4 < early < 1.2e-3
     assert -2e-3 < late < -1e-3
+    assert abs((once.vmean - v0) / moved - 1.0) < 1e-11

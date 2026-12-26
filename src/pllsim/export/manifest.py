@@ -77,10 +77,10 @@ def emit_readme(name: str, kind: str, files: dict[str, list[str]],
     lines += ["## RNM vs Python engine — known deltas", "",
               "* the RNM loop filter always uses the impulse update "
               "(the cycle's charge at the start of the period).  The Python "
-              "engine takes a sampling loop's gm pulse at its width in "
-              "every period, and a charge pump's net pulse at its width "
-              "once that exceeds 2 % of the period, i.e. during "
-              "acquisition (goldens are generated with impulse semantics "
+              "engine drives the filter with the loop's own waveform in "
+              "every period: a sampling loop's gm pulse at its width, a "
+              "charge pump's two parts (one source for |dt|, then both "
+              "for t_reset) (goldens are generated with impulse semantics "
               "and pytest-locked to agree with simulate() in lock)",
               "* band-select / supply-ripple / doubler side features are "
               "not in the RNM top", ""]

@@ -3,9 +3,9 @@
 Differences vs the arch simulate() methods (documented, deliberate):
   * noise off, reference jitter off (goldens are deterministic)
   * loop filter uses the impulse update only (the RNM model does too).
-    Python simulate() takes a sampling loop's gm pulse at its width in every
-    period, and a charge pump's net pulse at its width once that is over
-    2 % of the period -- during acquisition
+    Python simulate() drives the filter with the loop's own waveform in
+    every period: a sampling loop's gm pulse at its width, a charge pump's
+    two parts (one source for |dt|, then both for t_reset)
   * no band-select / supply-ripple / doubler side features
 Each engine returns a dict of per-cycle numpy arrays (the golden CSV
 columns).  test_export_golden.py asserts locked-state agreement with the

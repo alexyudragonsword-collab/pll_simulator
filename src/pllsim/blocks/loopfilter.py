@@ -440,6 +440,168 @@ def lf_drive_fine(x: np.ndarray, w: np.ndarray, v: np.ndarray, vinv: np.ndarray,
         x[i] = s.real
 
 
+@kernel
+def late_integral(lam: float, ewt: float, u: float, tstep: float) -> float:
+    """e^{lam T} F(u) for one real mode, F(u) = u^2 phi2(-lam u) being the
+    integral of (u - s) e^{-lam s} over [0, u]: what a unit step in the
+    current at time u, instead of at 0, takes off the mode's integral over
+    the period (lf_drive_once).
+
+    Three ranges of z = -lam u, each for a reason.  In lock z is a few
+    thousandths at most and six terms are all of it (the seventh is under
+    1e-19 of the first).  Below 0.5 the closed form is mostly cancellation
+    and the series is used, as in cphi2.  Above, expm1(z) - z -- until z is
+    large enough that e^{lam T} and e^z could not be multiplied (a fast pole
+    makes the first tiny and the second its reciprocal's size), where the
+    product is taken as e^{lam (T - u)} and the other two terms no longer
+    matter.  That last form is not used lower down because there it is a
+    difference of two separately rounded exponentials: measured at z = 0.51
+    it was |lam T| times less accurate (2e-14 for |lam T| = 20, 8e-14 for
+    260) where this is 2e-15.
+    """
+    z = -lam * u
+    if -4e-3 < z < 4e-3:
+        return ewt * u * u * (0.5 + z * (1.0 / 6.0 + z * (1.0 / 24.0 + z * (
+            1.0 / 120.0 + z * (1.0 / 720.0 + z * (1.0 / 5040.0))))))
+    if abs(z) < 0.5:
+        term = 0.5
+        acc = 0.5
+        for k in range(3, 23):
+            term = term * z * (1.0 / k)
+            nxt = acc + term
+            if nxt == acc:
+                break
+            acc = nxt
+        return ewt * u * u * acc
+    if z < 30.0:
+        return ewt * (math.expm1(z) - z) / (lam * lam)
+    return (math.exp(lam * (tstep - u)) - ewt * (1.0 + z)) / (lam * lam)
+
+
+@kernel
+def lf_to_modes(x: np.ndarray, vri: np.ndarray, y: np.ndarray) -> None:
+    """The state in the real mode coordinates lf_drive_once works in."""
+    n = x.shape[0]
+    for k in range(n):
+        s = 0.0
+        for j in range(n):
+            s += vri[k, j] * x[j]
+        y[k] = s
+
+
+@kernel
+def lf_from_modes(y: np.ndarray, vr: np.ndarray, x: np.ndarray) -> None:
+    """And back: the capacitor voltages a mode-coordinate state stands for."""
+    n = x.shape[0]
+    for i in range(n):
+        s = 0.0
+        for k in range(n):
+            s += vr[i, k] * y[k]
+        x[i] = s
+
+
+# What lf_drive_once keeps per mode, in the order it is packed (one flat
+# array, MODE_N numbers per mode; the kernel indexes it by these positions).
+MODE_FIELDS = ("beta", "ewt", "bl", "lam", "jt", "cmy", "smy", "vrow", "fa", "fb", "fe")
+MODE_N = len(MODE_FIELDS)
+
+
+@kernel
+def lf_drive_once(y: np.ndarray, mc: np.ndarray, tstep: float, a1: float, d1: float,
+                  a2: float, d2: float, i_bias: float, dq_impulse: float,
+                  h_fix: float) -> tuple[float, float]:
+    """One tstep driven by a current of at most two segments, read once.
+    Returns (the mean of the output over the step, the output it ends on);
+    the state is ``y``, in mode coordinates (lf_to_modes / lf_from_modes),
+    and is left where the step ends.
+
+    The same step as lf_drive_fine with m = 1: ``a1`` for ``d1`` from the
+    start, then ``a2`` for ``d2``, clipped to the step the same way (and an
+    empty first segment drops the second, as it does there), ``i_bias``
+    throughout and ``dq_impulse`` at t = 0.  It costs what the impulse step
+    cost, a seventeenth of that kernel in interpreted mode, which is what
+    lets a reference-rate engine afford the pump's own waveform every
+    period.
+
+    How.  Put ALL the charge at the start of the step.  What is left is that
+    the charge actually arrived later, and for one mode with eigenvalue lam
+    that is a single number,
+
+        J = sum over the segments of  a (F(start) - F(end)),
+
+    F being late_integral's.  The mode ends the period lam e^{lam T} J above
+    the all-at-the-start answer and its integral over the period e^{lam T} J
+    above.  (One pulse of height a and width h from the start:
+    J = -a h^2 phi2(-lam h), and 1 - lam h phi2(-lam h) = phi1(-lam h) turns
+    the impulse into the pulse.)  For the integrator, lam = 0, the state
+    correction vanishes -- charge is charge whenever it arrives -- and J is
+    minus the charge times its mean arrival time.
+
+    Real modes, and the state kept in them.  A passive RC ladder is similar
+    to a symmetric matrix, so its modes are real and LoopFilter builds them
+    from that symmetric form.  In those coordinates a step is a handful of
+    multiplications per mode where the capacitor voltages need a matrix
+    product each way; an engine converts once before its loop and once
+    after.
+
+    ``mc`` is LoopFilter.modal's: MODE_N numbers per mode, in MODE_FIELDS
+    order --
+
+        0 beta  what a unit charge does to the mode
+        1 ewt   e^{lam T}
+        2 bl    beta lam
+        3 lam
+        4 jt    the bias's J, per amp
+        5 cmy   what the mode contributes to the mean output
+        6 smy   what its J contributes to the mean output
+        7 vrow  what the mode contributes to the output
+        8 fa, 9 fb, 10 fe   a segment whose length is the same every period
+
+    A segment of fixed length -- the pump's reset pulse -- costs no function
+    evaluation: F(u + h) = F(h) + u G(h) + e^{-lam h} F(u), and those three
+    are built once for h = ``h_fix`` (LoopFilter.fixed_segment; h_fix < 0
+    for none).
+
+    Two things here are for speed and change no value.  One flat array
+    rather than eleven: a compiled kernel pays for every array it is handed
+    (143 ns a call with thirteen of them, 40 with two -- less than
+    lf_impulse).  And float() on every read: the interpreted path gets
+    numpy scalars out of an array, whose arithmetic costs three times a
+    Python float's; compiled code does not see the call.
+    """
+    n = y.shape[0]
+    d1 = min(max(d1, 0.0), tstep)
+    d2 = 0.0 if d1 <= 0.0 else min(max(d2, 0.0), tstep - d1)
+    q = dq_impulse + i_bias * tstep + a1 * d1 + a2 * d2
+    fix1 = d1 == h_fix
+    fix2 = d2 == h_fix
+    mean = 0.0
+    vend = 0.0
+    o = 0
+    for k in range(n):
+        ek = float(mc[o + 1])
+        je = -i_bias * float(mc[o + 4])
+        if d1 > 0.0:
+            if fix1:
+                f1 = float(mc[o + 8])
+            else:
+                f1 = late_integral(float(mc[o + 3]), ek, d1, tstep)
+            je -= a1 * f1
+            if d2 > 0.0:
+                if fix2:
+                    f2 = float(mc[o + 8]) + d1 * float(mc[o + 9]) + float(mc[o + 10]) * f1
+                else:
+                    f2 = late_integral(float(mc[o + 3]), ek, d1 + d2, tstep)
+                je += a2 * (f1 - f2)
+        yk = float(y[k]) + float(mc[o]) * q
+        mean += float(mc[o + 5]) * yk + float(mc[o + 6]) * je
+        yk = ek * yk + float(mc[o + 2]) * je
+        y[k] = yk
+        vend += float(mc[o + 7]) * yk
+        o += 11
+    return mean, vend
+
+
 def pulse_response(f: np.ndarray, tau: float) -> np.ndarray:
     """(1 - e^{-s tau}) / (s tau) at s = j2πf: a unit charge delivered as a
     rectangular pulse of width tau instead of an impulse.  Unity at DC, a
@@ -449,6 +611,11 @@ def pulse_response(f: np.ndarray, tau: float) -> np.ndarray:
     nz = np.abs(x) > 1e-12
     out[nz] = -np.expm1(-x[nz]) / x[nz]
     return out
+
+
+def _phi1(z: float) -> float:
+    """(e^z - 1) / z for a real argument, 1 at 0."""
+    return math.expm1(z) / z if z != 0.0 else 1.0
 
 
 def _psd_factor(q: np.ndarray) -> np.ndarray:
@@ -478,6 +645,7 @@ class LoopFilter:
             ])
             b = np.array([0.0, 1.0 / d.c2])       # per amp of input current
             c = np.array([0.0, 1.0])              # vctrl = v2 (node voltage)
+            caps = np.array([d.c1, d.c2])
         else:
             # states: v1 (C1), v2 (C2 node), v3 (C3 node = vctrl)
             a = np.array([
@@ -487,6 +655,7 @@ class LoopFilter:
             ])
             b = np.array([0.0, 1.0 / d.c2, 0.0])
             c = np.array([0.0, 0.0, 1.0])
+            caps = np.array([d.c1, d.c2, d.c3])
         self.a, self.b, self.c = a, b, c
         self.ad = expm(a * self.tstep)
         n = a.shape[0]
@@ -504,6 +673,30 @@ class LoopFilter:
         phi = np.array([cphi1(complex(wk) * self.tstep) for wk in self._w])
         self.cm = np.ascontiguousarray(((self._v[n - 1] * phi) @ self._vinv).real)
         self.vmean = 0.0
+        # The same dynamics in a real basis, for lf_drive_once.  A is
+        # C^-1 (-G) with C the capacitors and G a conductance matrix, so
+        # sqrt(C) A / sqrt(C) is symmetric: real modes, an orthogonal basis,
+        # and no way for two close poles to come back from eig() as a
+        # complex pair.  G's rows sum to zero -- charge has nowhere to go --
+        # so one mode is exactly the integrator; eigh returns it as ~1e-10
+        # and it is put back at 0.
+        dsq = np.sqrt(caps)
+        sym = a * dsq[:, None] / dsq[None, :]
+        lam, u = np.linalg.eigh(0.5 * (sym + sym.T))
+        lam[np.abs(lam) < 1e-12 * np.max(np.abs(lam))] = 0.0
+        t = self.tstep
+        self._lam = np.ascontiguousarray(lam)
+        self._vr = np.ascontiguousarray(u / dsq[:, None])
+        self._vri = np.ascontiguousarray(u.T * dsq[None, :])
+        self._beta = np.ascontiguousarray(u.T @ (dsq * b))
+        self._ewt = np.exp(lam * t)
+        self._bl = self._beta * lam
+        self._jt = np.array([late_integral(float(lam[k]), float(self._ewt[k]), t, t)
+                             for k in range(n)])
+        self._vrow = np.ascontiguousarray(self._vr[n - 1])
+        self._cmy = self._vrow * np.array([_phi1(float(lk) * t) for lk in lam])
+        self._smy = self._vrow * self._beta / t
+        self._y = np.zeros(n)
         # scratch for the kernels
         self._tmp = np.empty(n)
         self._xe = np.empty(n, dtype=complex)
@@ -597,6 +790,68 @@ class LoopFilter:
                       float(dq_impulse), out, self.vmean_fine, self._xe0, self._xe)
         self.vmean = float(np.mean(self.vmean_fine))
         return out
+
+    def fixed_segment(self, h: float
+                      ) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:
+        """What lf_drive_once needs to take a segment of length ``h`` without
+        evaluating anything: per mode, e^{lam T} F(h), e^{lam T} G(h) and
+        e^{-lam h}, with F as in late_integral and G(h) = h phi1(-lam h) its
+        derivative.  Returns (h, fa, fb, fe).
+
+        h is returned as -1 -- "no such segment", every one is evaluated --
+        when it is not inside the step, or when e^{-lam h} would be too
+        large to carry (a pole a hundred times faster than 1/h, which leaves
+        nothing of the segment by the end of the step anyway).
+        """
+        t = self.tstep
+        h = float(h)
+        n = self._lam.shape[0]
+        fa, fb, fe = np.zeros(n), np.zeros(n), np.ones(n)
+        if not 0.0 < h < t or float(np.max(-self._lam)) * h > 100.0:
+            return -1.0, fa, fb, fe
+        for k in range(n):
+            lk, ek = float(self._lam[k]), float(self._ewt[k])
+            fa[k] = late_integral(lk, ek, h, t)
+            # e^{lam T} h phi1(z) = h e^{lam T} + z e^{lam T} h phi2(z), z = -lam h
+            fb[k] = h * ek - lk * fa[k]
+            fe[k] = math.exp(-lk * h)
+        return h, fa, fb, fe
+
+    def modal(self, h_fix: float = -1.0
+              ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
+        """What an engine needs to keep this filter's state in mode
+        coordinates and step it with lf_drive_once: (y, vr, vri, mc, h).
+
+        ``y`` is scratch for the state; ``vri`` takes capacitor voltages to
+        modes and ``vr`` back (lf_to_modes, lf_from_modes); ``mc`` is the
+        per-mode table the kernel reads, MODE_N numbers per mode in
+        MODE_FIELDS order, built for a segment of fixed length ``h_fix``;
+        ``h`` is that length as the kernel should be told it, -1 when there
+        is none (see fixed_segment)."""
+        h, fa, fb, fe = self.fixed_segment(h_fix)
+        cols = {"beta": self._beta, "ewt": self._ewt, "bl": self._bl, "lam": self._lam,
+                "jt": self._jt, "cmy": self._cmy, "smy": self._smy, "vrow": self._vrow,
+                "fa": fa, "fb": fb, "fe": fe}
+        mc = np.ascontiguousarray(np.column_stack([cols[f] for f in MODE_FIELDS]).ravel())
+        return self._y, self._vr, self._vri, mc, h
+
+    def drive_once(self, segments, i_bias: float = 0.0, dq_impulse: float = 0.0,
+                   fixed: float | None = None) -> float:
+        """One tstep driven by at most two back-to-back segments of constant
+        current, read once; see lf_drive_once.  ``fixed`` names a segment
+        length to take from fixed_segment.  Returns the voltage the step
+        ends on; its mean over the step is left in ``vmean``."""
+        segs = [(float(a), float(d)) for a, d in segments]
+        if len(segs) > 2:
+            raise ValueError("drive_once takes at most two segments; drive_fine takes any")
+        segs += [(0.0, 0.0)] * (2 - len(segs))
+        y, vr, vri, mc, h = self.modal(-1.0 if fixed is None else fixed)
+        lf_to_modes(self.x, vri, y)
+        mean, _ = lf_drive_once(y, mc, self.tstep, segs[0][0], segs[0][1], segs[1][0],
+                                segs[1][1], float(i_bias), float(dq_impulse), h)
+        lf_from_modes(y, vr, self.x)
+        self.vmean = float(mean)
+        return self.vctrl
 
     def _seg_integral(self, t: np.ndarray, a: float, b: float) -> np.ndarray:
         """seg_integral over a vector of sample times, one column per

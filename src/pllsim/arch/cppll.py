@@ -26,7 +26,6 @@ from ..blocks.chargepump import (
     CP_WRAP,
     ChargePump,
     CPConfig,
-    cp_charge_det,
     cp_noise_sigma,
     cp_segments,
     pfd_error,
@@ -38,8 +37,9 @@ from ..blocks.loopfilter import (
     FilterDesign,
     LoopFilter,
     lf_drive_fine,
-    lf_impulse,
-    lf_pulse,
+    lf_drive_once,
+    lf_from_modes,
+    lf_to_modes,
 )
 from ..blocks.oscillator import OscConfig, Oscillator, osc_freq
 from ..calibration.lms import lms_step, lut_bin, lut_step
@@ -191,10 +191,11 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
                  lut_st: np.ndarray, lut_lo: float, lut_hi: float, lut_k: int,
                  lut_mu: float, lut_ema: float, lut_ortho: int, lut_snaps: np.ndarray,
                  cp_p: np.ndarray, has_flicker: bool, cp_flicker: np.ndarray,
-                 lf_x: np.ndarray, lf_ad: np.ndarray, lf_b: np.ndarray, lf_w: np.ndarray,
+                 lf_x: np.ndarray, lf_w: np.ndarray,
                  lf_v: np.ndarray, lf_vinv: np.ndarray, lf_vinv_b: np.ndarray,
-                 lf_cm: np.ndarray,
-                 lf_tmp: np.ndarray, lf_xe: np.ndarray, lf_xe0: np.ndarray,
+                 lf_y: np.ndarray, lf_vr: np.ndarray, lf_vri: np.ndarray,
+                 lf_mc: np.ndarray, lf_hfix: float,
+                 lf_xe: np.ndarray, lf_xe0: np.ndarray,
                  has_det: bool, det_st: np.ndarray, det_window: float, det_count: int,
                  det_down: int, det_trace: np.ndarray,
                  m_os: int, fine: np.ndarray, f_sub: np.ndarray, seg_amp: np.ndarray,
@@ -226,6 +227,13 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
     nlf = lf_x.shape[0]
     sub = tref / m_os
 
+    # At the reference rate the filter state is kept in its real mode
+    # coordinates for the whole run (lf_drive_once): lf_x is read here and
+    # written back after the loop.  v_now is the control voltage the period
+    # starts from, whichever branch keeps the state.
+    if m_os == 1:
+        lf_to_modes(lf_x, lf_vri, lf_y)
+    v_now = lf_x[nlf - 1]
     t_div = 0.0
     phi_out = 0.0        # true output phase deviation vs ideal fout timebase
     prev_osc_phi = 0.0
@@ -272,7 +280,7 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
         if has_det:
             det_trace[n] = 1.0 if lockdet_step(det_st, dt, det_window, det_count,
                                                det_down) else 0.0
-        v = lf_x[nlf - 1]
+        v = v_now
         # the stochastic charge of this cycle: one thermal draw and one
         # sample of the primed 1/f sequence, whichever level of detail follows
         dq_noise = 0.0
@@ -281,40 +289,32 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
             zi += 1
             dq_noise += cp_flicker[n] if has_flicker else 0.0
         if m_os == 1:
-            dq = cp_charge_det(dt_eff, v, icp, mm_pct, mm_slope, v_ref, t_reset,
-                               dead_zone, leak_a, leak_slope, tref) + dq_noise
-            t_on = min(abs(dt_eff) + t_reset, 0.9 * tref)
-            if t_on < 0.02 * tref:
-                # Near lock the net charge goes in at the start of the
-                # period, as an impulse.  lf_pulse made that choice for
-                # every caller until 2026-12.  The sampling loops now take
-                # their pulse at its width, because there one pulse IS the
-                # waveform; here it is not.  The pump conducts one source
-                # for |dt| and then both for t_reset (cp_segments), and
-                # neither an impulse nor one pulse of width |dt| + t_reset
-                # is that.  Measured on cppll_19p2m_4p8g against the
-                # oversampled branch below, read at the edges:
-                #
-                #                            impulse    one wide pulse
-                #   pull-in transient        1.4e-3     1.2e-3
-                #   fref/2 under a doubler   0.016 dB   0.031 dB
-                #   jitter with noise        5e-7       1.6e-4
-                #
-                # (the last because that branch puts the noise charge at
-                # the start too).  Taking the wide pulse would move every
-                # charge-pump number from one approximation to another of
-                # the same size.  The pump's own waveform taken once closes
-                # all three, to 2e-8, at ten times the step in interpreted
-                # mode -- not done.  So this is the step it was, bit for
-                # bit: the charge is spelled the way lf_pulse spelled it.
-                # tests/test_ref_rate_step.py holds the three numbers.
-                lf_impulse(lf_x, lf_ad, lf_b, (dq / t_on) * t_on, lf_tmp)
-                v_mean = 0.0
-                for j in range(nlf):
-                    v_mean += lf_cm[j] * lf_tmp[j]
-            else:
-                v_mean = lf_pulse(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b, dq / t_on, t_on,
-                                  tref, lf_xe)
+            # The pump's own waveform -- one source for |dt|, then both for
+            # t_reset (cp_segments), the leakage throughout, the noise
+            # charge at the start -- taken once.  It is the oversampled
+            # branch below read at the reference edges: lf_drive_once is
+            # that kernel's step at m = 1, at the cost of the impulse.
+            #
+            # Until 2026-12 this branch put the period's net charge at its
+            # start as an impulse (one pulse of |dt| + t_reset beyond 2 % of
+            # the period).  Measured against the oversampled branch on
+            # cppll_19p2m_4p8g, that was 1.4e-3 of a pull-in transient and
+            # 0.016 dB at fref/2 under a doubler; see cairn/cross-domain.md.
+            nseg = cp_segments(dt_eff, v, icp, mm_pct, mm_slope, v_ref, t_reset,
+                               dead_zone, seg_amp, seg_dur)
+            a1 = 0.0
+            d1 = 0.0
+            a2 = 0.0
+            d2 = 0.0
+            if nseg > 0:
+                a1 = float(seg_amp[0])
+                d1 = float(seg_dur[0])
+            if nseg > 1:
+                a2 = float(seg_amp[1])
+                d2 = float(seg_dur[1])
+            v_mean, v_now = lf_drive_once(
+                lf_y, lf_mc, tref, a1, d1, a2, d2,
+                leak_a + leak_slope * (v - v_ref), dq_noise, lf_hfix)
             fm = max(osc_freq(v_mean, band, v_sup[n], f_pull[n], pushing, f0,
                               gain, nl1, nl2, band_step, n_bands, v_lo, v_hi), f_floor)
         else:
@@ -326,6 +326,7 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
             i_bias = leak_a + leak_slope * (v - v_ref)
             lf_drive_fine(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b, tref, seg_amp, seg_dur,
                           nseg, m_os, i_bias, dq_noise, vs, vm, lf_xe0, lf_xe)
+            v_now = lf_x[nlf - 1]
             # each sub-interval at the mean of its own control voltage; the
             # divider edge is timed by their mean, which is what the record
             # below sums to
@@ -371,7 +372,9 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
             phi_out = fine[(n + 1) * m_os - 1]
         phase_err[n] = phi_out
         freq_out[n] = fm
-        vctrl_rec[n] = lf_x[nlf - 1]
+        vctrl_rec[n] = v_now
+    if m_os == 1:
+        lf_from_modes(lf_y, lf_vr, lf_x)
     return n_slips, n_oor, n_snap, zi
 
 
@@ -712,7 +715,8 @@ class CPPLL(PLLBase):
             *lut_args,
             c.cp.params(), cp._flicker is not None,
             cp._flicker if cp._flicker is not None else np.zeros(0),
-            lf.x, lf.ad, lf.b, lf._w, lf._v, lf._vinv, lf._vinv_b, lf.cm, lf._tmp,
+            lf.x, lf._w, lf._v, lf._vinv, lf._vinv_b,
+            *lf.modal(c.cp.t_reset),
             lf._xe, lf._xe0,
             *lockdet_kernel_args(det), det_trace,
             m_os, fine_rec, np.empty(m_os), np.empty(2), np.empty(2), np.empty(m_os),

@@ -2,6 +2,27 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-26 · The CPPLL takes the pump's waveform at the reference rate
+
+- `m_os == 1` drives the filter with `cp_segments` (one source for |dt|,
+  then both for t_reset) through a new kernel, `lf_drive_once`: the
+  reference-rate run is the oversampled run read once, on every loop.
+- Against the oversampled engine: pull-in 4e-4..1e-3 -> 2e-12..7e-9;
+  fref/2 at the edges under a doubler, Da Dalt -126.41 -> -120.5845 dBc
+  (fine: -120.5845); same seed with noise, Da Dalt 0.255 -> 1e-4 fs.
+- Against the model's edge expression, mismatch off: the gap goes as the
+  duty error (Da Dalt 0.466 / 0.046 / 0.0045 dB); the old wide pulse was
+  5.6 dB off at any size.  The old impulse met it to 0.004 dB by sharing
+  its picture; now 0.021.
+- Stock jitter moves 6e-7, 1.6e-7, -4.5e-4 (Da Dalt); sampling loops and
+  every oversampled run are bit-identical.
+- Cost: interpreted x1.2-1.4 on two presets, x0.36 on Da Dalt; compiled
+  x0.5-0.7 on Da Dalt, the others inside timing noise.  State in real
+  modes, constants in one packed array (13 array arguments: 143 ns; one: 40).
+- Found, older: two CPPLL runs sit 4-8 ulp of absolute time apart.  26
+  mutations red.  Tests 2166 -> 2425.  -> `cairn/cross-domain.md` ("The
+  charge pump takes its waveform ..."), `tests/test_pump_once.py`.
+
 ## 2026-12-26 · Sampling loops: the period's filter step is built once
 
 - A gm pulse has the same start and width every period, so the step is
@@ -20,8 +41,8 @@ This file records substantive progress in reverse-chronological order — newest
 - Correction to the entry below: `lf_pulse`'s narrow-pulse accuracy is up
   to 1.3e-9 per volt at widths 1e-8..1e-7 of the period, not 5e-14.
 - Cython host build (3.10): 19 cases bit-identical.  13 mutations red.
-  Tests 2052 -> 2166.  -> `cairn/cross-domain.md` ("A fixed pulse makes a
-  step that is built once"), `tests/test_fixed_pulse.py`.
+  Tests 2052 -> 2166.  Merged as #113.  -> `cairn/cross-domain.md` ("A
+  fixed pulse makes a step that is built once"), `tests/test_fixed_pulse.py`.
 
 ## 2026-12-26 · `lf_pulse` loses its impulse branch; the CPPLL keeps the impulse, on purpose
 
