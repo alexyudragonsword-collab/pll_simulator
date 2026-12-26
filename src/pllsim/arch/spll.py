@@ -21,7 +21,7 @@ from ..blocks.loopfilter import (
     FilterDesign,
     LoopFilter,
     lf_drive_fine,
-    lf_pulse,
+    lf_fixed_pulse,
     pulse_response,
 )
 from ..blocks.oscillator import OscConfig, Oscillator, osc_freq
@@ -29,7 +29,6 @@ from ..blocks.sampler import (
     SamplerConfig,
     SamplingPD,
     pd_charge_det,
-    pd_pulse_start,
     pd_sample_det,
     pd_segments,
 )
@@ -163,6 +162,8 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
                 lf_x: np.ndarray, lf_w: np.ndarray,
                 lf_v: np.ndarray, lf_vinv: np.ndarray, lf_vinv_b: np.ndarray,
                 lf_xe: np.ndarray, lf_xe0: np.ndarray,
+                lf_pa: np.ndarray, lf_pb: np.ndarray, lf_pc: np.ndarray, lf_pm: float,
+                lf_tmp: np.ndarray,
                 m_os: int, fine: np.ndarray, f_sub: np.ndarray, seg_amp: np.ndarray,
                 seg_dur: np.ndarray, vs_sub: np.ndarray, vm_sub: np.ndarray,
                 phase_err: np.ndarray, freq_out: np.ndarray, vctrl_rec: np.ndarray,
@@ -178,7 +179,6 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
     freq_out reports."""
     nlf = lf_x.shape[0]
     sub = tref / m_os
-    pd_t0 = pd_pulse_start(pd_kick_q, pd_kick_delay, pd_pulse_delay, pd_pw)
     prev_on = 0.0
     t_div = 0.0
     phi_out = 0.0
@@ -237,20 +237,12 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
         if has_cal:
             cal_trace[nn] = cal_st[CAL_VALUE]
         if m_os == 1:
-            if pd_t0 > 0.0:
-                # the pulse starts late: the same step the oversampled branch
-                # takes, read once.  (Its kickback stays out of this record,
-                # as it always has: one sample per period cannot show it.)
-                seg_amp[0] = 0.0
-                seg_dur[0] = pd_t0
-                seg_amp[1] = dq / max(pd_pw, 1e-12)
-                seg_dur[1] = pd_pw
-                lf_drive_fine(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b, tref, seg_amp,
-                              seg_dur, 2, 1, 0.0, 0.0, vs_sub, vm_sub, lf_xe0, lf_xe)
-                v_mean = vm_sub[0]
-            else:
-                v_mean = lf_pulse(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b,
-                                  dq / max(pd_pw, 1e-12), pd_pw, tref, lf_xe)
+            # the gm pulse starts and ends at the same instants every period,
+            # so the step it makes is built once (LoopFilter.pulse_step): the
+            # one the oversampled branch takes, read once.  (Its kickback
+            # stays out of this record, as it always has: one sample per
+            # period cannot show it.)
+            v_mean = lf_fixed_pulse(lf_x, lf_pa, lf_pb, lf_pc, lf_pm, dq, lf_tmp)
             fm = max(osc_freq(v_mean, band, v_sup[nn], f_pull[nn], pushing, f0,
                               gain, nl1, nl2, band_step, n_bands, v_lo, v_hi), f_floor)
         else:
@@ -519,6 +511,7 @@ class SPLL(PLLBase):
             float(c.sampler.kick_q_c), float(c.sampler.kick_delay_s),
             float(c.sampler.pulse_delay_s),
             lf.x, lf._w, lf._v, lf._vinv, lf._vinv_b, lf._xe, lf._xe0,
+            *lf.pulse_step(c.sampler.pulse_width, c.sampler.pulse_start_s()), lf._tmp,
             m_os, fine_rec, np.empty(m_os), np.empty(4), np.empty(4), np.empty(m_os),
             np.empty(m_os),
             phase_err, freq_out, vctrl_rec, fll_state)

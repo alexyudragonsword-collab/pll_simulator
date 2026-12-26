@@ -2,6 +2,27 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-26 · Sampling loops: the period's filter step is built once
+
+- A gm pulse has the same start and width every period, so the step is
+  linear with fixed coefficients: `LoopFilter.pulse_step` builds them,
+  `lf_fixed_pulse` applies them.  SSPLL and SPLL reference-rate branches
+  evaluate no exponential per period, with or without a pulse delay.
+- Interpreted: x1.6-2.6 faster without a delay, x3.3-6.5 with one
+  (sspll_19p2m 0.90 -> 0.40 s per 65k; 0.37 before #112).  Compiled:
+  x1.0-1.6 / x1.3-2.0.  Timing noise in the session was +-20 %.
+- Same step: old and new both within 1e-15 V of 50-digit arithmetic.  Runs
+  move by rounding -- SSPLL records 3e-12..2.5e-11 rad, SPLL 5e-9..1.5e-7
+  (the SPLL's own floor: one ulp of one coefficient moves it 1e-9).  The
+  CPPLL is untouched and bit-identical.
+- Not rounding: the old `max(pulse_width, 1e-12)` guard lost charge below
+  1 ps of width; gone.  No stock pulse is under 150 ps.
+- Correction to the entry below: `lf_pulse`'s narrow-pulse accuracy is up
+  to 1.3e-9 per volt at widths 1e-8..1e-7 of the period, not 5e-14.
+- Cython host build (3.10): 19 cases bit-identical.  13 mutations red.
+  Tests 2052 -> 2166.  -> `cairn/cross-domain.md` ("A fixed pulse makes a
+  step that is built once"), `tests/test_fixed_pulse.py`.
+
 ## 2026-12-26 · `lf_pulse` loses its impulse branch; the CPPLL keeps the impulse, on purpose
 
 - The kernel no longer turns a pulse under 2 % of the period into an
@@ -20,8 +41,8 @@ This file records substantive progress in reverse-chronological order — newest
 - Two tests had compared the shortcut with itself.  8 mutations red.
 - CI's 3.11 leg failed one new bound: it sat on a rounding floor that
   moves 100x with the numpy/scipy build.  Larger excitation, three stacks.
-- Tests 2025 -> 2052.  -> `cairn/cross-domain.md` ("One filter step per period, loop by loop"),
-  `tests/test_ref_rate_step.py`.
+- Tests 2025 -> 2052.  Merged as #112.  -> `cairn/cross-domain.md` ("One
+  filter step per period, loop by loop"), `tests/test_ref_rate_step.py`.
 
 ## 2026-12-24 · #107 (second half): `OscConfig.pn_table`, a curve as the oscillator
 

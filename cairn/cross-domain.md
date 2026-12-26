@@ -1072,10 +1072,17 @@ hash the same as main, compiled and interpreted.
   unchanged within timing noise.  A sampling loop's width and delay are
   fixed for a run, so the whole step could be two precomputed real matrices
   -- as cheap as the impulse was, and cheaper than the SPLL's step is today.
+  **Done the same day -- see "A fixed pulse makes a step that is built
+  once" below.**
 - *Digits of a very narrow pulse.*  `(e^{wt} - 1) / w` above |wt| = 1e-8
   cancels.  Against 50-digit arithmetic, widths from 1e-9 of the step up: a
   millivolt step is within 5e-14 everywhere; a ~1 V step is up to 2.3e-11
   off at widths of 1e-6 to 1e-4 of the period.
+  **Correction, 2026-12-26: "5e-14 everywhere" is wrong.**  That grid went
+  from 1e-9 straight to 1e-6.  In between, just above the |wt| = 1e-8
+  switch to the series, `lf_pulse` is off by up to 1.3e-9 V per volt the
+  pulse moves the output (1.3e-12 for a millivolt step).  The sampling
+  loops no longer use it; see below.
 - The exported RNM models still take the impulse (manifest text corrected).
 
 Pitfalls (contains: pitfall):
@@ -1126,3 +1133,88 @@ Held by `tests/test_ref_rate_step.py` (17), `test_zero_delay_is_not_a_seam`,
 `test_a_fine_run_is_the_same_run` (0.2 fs -> 1e-4 on the SSPLL, 1e-2 on
 the SPLLs, whose 6e-6..1.2e-4 is arithmetic).
 Eight mutations red.
+
+## A fixed pulse makes a step that is built once (2026-12-26)
+
+A sampling loop's gm pulse starts and ends at the same two instants every
+period; only its charge changes.  The filter is linear, so the period is
+
+    x(t+T) = pa x(t) + pb dq        mean = pc . x(t) + pm dq
+
+with four real coefficients fixed for the run.  `LoopFilter.pulse_step(width,
+start)` builds them; the kernel `lf_fixed_pulse` applies them.  The SSPLL
+and SPLL reference-rate branches call that and nothing else -- no
+exponential and no complex arithmetic per period, with or without a
+`pulse_delay_s`.  The CPPLL is untouched (its pulse changes width every
+period) and all three CPPLL presets are bit-identical.
+
+**The step is the same step.**  On each sampling preset's own filter and
+pulse, old kernel and built step against 50-digit arithmetic: both within
+1e-15 V of a 0.5 V state (one or two units in the last place).  On the four
+test filters the two agree to 2.2e-16 V at every shape except a pulse
+1e-6 of the period wide, where the old `(e^{wt} - 1) / w` is 2.8e-14 V off
+and the built step, which uses phi1 everywhere, is the one within 1e-15.
+
+**The runs move by rounding, and by how much depends on the loop.**
+65k cycles, seed 3, compiled == interpreted throughout:
+
+| | record max \|d\| vs main | jitter, relative |
+|---|---|---|
+| five SSPLL presets (also at 5 ps delay) | 3e-12 to 2.5e-11 rad | 2e-14 to 3e-12 |
+| three SPLL presets (also at 5 ps delay) | 5e-9 to 1.5e-7 rad | 3e-10 to 1.8e-8 |
+
+The SPLLs' larger figure is theirs, not the step's: one unit in the last
+place of ONE coefficient (`pa[-1,-1]`) moves an SSPLL record by 2e-12 to
+5e-12 rad and an SPLL record by 8e-11 to 1.4e-9.  The SPLL kernel carries
+absolute time (`t_div`, up to 6.6e-4 s) into `2 pi fref (t_div - n Tref)`,
+so its rounding floor is the ulp of the run's length times the output
+frequency.  This is the same sensitivity the with-noise bound met in #112.
+
+**Run time** (65k cycles with noise, whole `simulate()`, best of 6,
+old and new trees alternated; the CPPLL's unchanged code read 0.8 to 0.9
+of itself in the same session, so +-20 % is timing noise):
+
+| | interpreted | compiled |
+|---|---|---|
+| eight sampling presets, no delay | 0.90-1.62 s -> 0.39-0.88 s (x1.6 to x2.6) | x1.0 to x1.6 |
+| the same, 5 ps delay | 2.2-3.3 s -> 0.39-0.89 s (x3.3 to x6.5) | x1.3 to x2.0 |
+
+sspll_19p2m: 0.90 -> 0.40 s; it was 0.37 before #112 took the impulse
+away.  A delay now costs nothing: it used to send the reference-rate
+branch through `lf_drive_fine` read once.
+
+**One thing that is not rounding.**  The reference-rate branches spelled
+the pulse's current `dq / max(pulse_width, 1e-12)` and so delivered only
+part of the charge for a pulse under a picosecond; the oversampled branch
+guards at 1e-15.  `pulse_step` has no guard to disagree about (zero width
+is its own limit, the impulse at `start`).  No stock pulse is under 150 ps
+and `SamplerConfig` has no lower limit, so this only shows for a width
+nobody ships.
+
+**The Cython half.**  `packaging/android_wheel.py --host` on Python 3.10
+(the phone's version): 34 modules compiled, and all 19 cases above are
+bit-identical between the `.so` wheel and the source on that interpreter.
+Not built for the NDK and not run on a phone.
+
+Pitfalls (contains: pitfall):
+
+- **"Measured" in a docstring written before the measurement.**  The first
+  draft of `tests/test_fixed_pulse.py` said 2e-10, 4e-16, 1e-13 and 2e-16
+  in its docstrings; the tests passed.  Measured on three library stacks
+  they were 4e-12..2e-10 (moves fifty-fold with the scipy build), 2.2e-16,
+  2.8e-14 and 3e-14, and two bounds had 3x and 5x of margin.  Both were
+  reset from the spread -- the #112 lesson, applied before CI this time.
+- **A grid that skips the bad place.**  `lf_pulse`'s narrow-pulse accuracy
+  was recorded as "5e-14 at every width" from widths 1e-9, 1e-6, 1e-4.
+  The loss peaks at 1e-8 to 1e-7.  A claim over a range needs a grid that
+  covers the range, or it should name the points.
+- **A scratch script named like a standard module.**  `timeit.py` in the
+  script's own directory shadowed the stdlib's for everything that process
+  imported; matplotlib's import of fontTools died on it mid-measurement.
+
+Held by `tests/test_fixed_pulse.py` (114): the step against a matrix
+exponential, against the two kernels it replaced, charge conservation, the
+zero-width limit against `update_impulse`, a clipped pulse, the engine's
+start time, and a call count that fails if a reference-rate period goes
+back to evaluating the pulse.  Thirteen mutations red, plus a speed-only
+revert that only the call count sees.

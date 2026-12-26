@@ -4,14 +4,18 @@ Topologies (charge-pump drives node 1, vctrl taken at node 1):
   2nd order:  C2 from node1 to gnd, series (R2 + C1) from node1 to gnd
   3rd order:  2nd order + series R3 to node2 with C3 to gnd (vctrl at node2)
 
-States are capacitor voltages.  Three exact steps over one period T:
+States are capacitor voltages.  Four exact steps over one period T:
 
 * update_impulse -- the charge dq arrives at the start of the step:
   x(t+T) = e^{AT} (x(t) + b dq), an instantaneous jump distributed by the
   input vector and then free evolution;
 * update_pulse   -- a constant current for t_on from the start of the step,
   then free evolution, at whatever width the pulse has;
-* drive_fine     -- a piecewise-constant current, sampled inside the step.
+* drive_fine     -- a piecewise-constant current, sampled inside the step;
+* pulse_step     -- a pulse whose start and width are the same every period,
+  only its charge changing: the step is then linear in (state, charge) with
+  constant coefficients, built once and applied by lf_fixed_pulse at the
+  cost of the impulse.  This is what a sampling loop's gm pulse is.
 
 None of them decides for the caller that a pulse is narrow enough to be an
 impulse.  update_pulse did, below 2 % of the step, until 2026-12; which of
@@ -19,7 +23,7 @@ the two a loop takes near lock is now written where the loop is
 (arch/cppll.py takes the impulse and says why; the sampling loops take the
 pulse).
 
-The three per-cycle updates are kernels (core.jit) over the state vector and
+The per-cycle updates are kernels (core.jit) over the state vector and
 the precomputed matrices, shared with the analog engines' compiled loops.
 They are written element by element on purpose: ``ad @ x`` goes to BLAS,
 whose fused multiply-add differs from the explicit sum in the last bit for
@@ -181,6 +185,37 @@ def lf_impulse(x: np.ndarray, ad: np.ndarray, b: np.ndarray, dq: float,
 
 
 @kernel
+def lf_fixed_pulse(x: np.ndarray, pa: np.ndarray, pb: np.ndarray, pc: np.ndarray,
+                   pm: float, dq: float, tmp: np.ndarray) -> float:
+    """One tstep with the charge dq arriving as a pulse whose start and width
+    were fixed when ``pa, pb, pc, pm`` were built (LoopFilter.pulse_step).
+    Returns the control voltage's MEAN over the step.
+
+    The filter is linear and the pulse's shape does not change from one
+    period to the next, so the whole step is
+
+        x(t+T) = pa x(t) + pb dq        mean = pc . x(t) + pm dq
+
+    with nothing left to evaluate per period: no exponential, no complex
+    arithmetic.  It is the step lf_pulse takes (start 0) and the one
+    lf_drive_fine takes for a wait and a pulse, read once, to one unit in
+    the last place of the state; tests/test_fixed_pulse.py holds it to both
+    and to an integration that shares no code with either.
+    """
+    n = x.shape[0]
+    mean = pm * dq
+    for i in range(n):
+        mean += pc[i] * x[i]
+        s = pb[i] * dq
+        for j in range(n):
+            s += pa[i, j] * x[j]
+        tmp[i] = s
+    for i in range(n):
+        x[i] = tmp[i]
+    return mean
+
+
+@kernel
 def lf_pulse(x: np.ndarray, w: np.ndarray, v: np.ndarray, vinv: np.ndarray,
              vinv_b: np.ndarray, i_cp: float, t_on: float, tstep: float,
              xe: np.ndarray) -> float:
@@ -206,11 +241,19 @@ def lf_pulse(x: np.ndarray, w: np.ndarray, v: np.ndarray, vinv: np.ndarray,
     handed to lf_impulse -- its charge at t = 0, which is the pulse to
     O(t_on / tau) and no better: 2e-4 to 1e-3 of a pull-in transient on the
     stock sampling loops, and a jump in the run at the width where the
-    branch switched.  Measured against 50-digit arithmetic for widths from
-    1e-9 of the step up: a millivolt step leaves the state and the mean
-    within 5e-14 at every width; a step of about a volt is within 2e-11 at
-    widths of 1e-6 to 1e-4 of the period, where (e^{wt} - 1) / w gives up
-    to cancellation the digits that |wt| is short of 1.
+    branch switched.
+
+    What is left is (e^{wt} - 1) / w, which gives up to cancellation the
+    digits that |wt| is short of 1.  Against 50-digit arithmetic on the four
+    test filters, per volt the pulse moves the output: 3e-15 V at a width
+    of 1e-2 of the step, 5e-14 at 1e-4, 7e-11 at 1e-6, and a worst of
+    1.3e-9 just above the |wt| = 1e-8 switch to the series (widths of 1e-8
+    to 1e-7 of the step); exact again below it.  (This said "5e-14 at
+    every width" until the widths between 1e-9 and 1e-6 were measured: the
+    worst sits in the gap the first grid skipped.)  No stock pulse is
+    narrower than 2.9e-3 of its period, and the sampling loops no longer
+    come through here at all: LoopFilter.pulse_step uses phi1, which has
+    no such loss -- 1e-15 V at every one of those widths.
     """
     t_on = min(abs(t_on), tstep)
     n = x.shape[0]
@@ -488,6 +531,55 @@ class LoopFilter:
         self.vmean = lf_pulse(self.x, self._w, self._v, self._vinv, self._vinv_b,
                               float(i_cp), float(t_on), self.tstep, self._xe)
         return self.vctrl
+
+    def pulse_step(self, width: float, start: float = 0.0
+                   ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+        """The step for a pulse of fixed ``width`` starting ``start`` after
+        the step does, per unit of charge: ``(pa, pb, pc, pm)`` for
+        lf_fixed_pulse.
+
+        Per eigenvalue w, with d the pulse's duration, r the time left after
+        it and q = d / width the share of the charge that d delivers:
+
+            state     e^{wT} x(0)  +  e^{wr} q phi1(wd) b
+            integral  T phi1(wT) x(0)  +  q (d phi2(wd) + phi1(wd) r phi1(wr)) b
+
+        phi1 and phi2 carry the integrator (w = 0) and every narrow width
+        without the cancellation (e^{wd} - 1) / w has: this is built once, so
+        it can afford the careful form everywhere.  Nothing divides by the
+        width but q, so width = 0 is its own limit -- the charge as an
+        impulse at ``start``, which at start = 0 is update_impulse's step.
+
+        A pulse that would run past the end of the step delivers the part
+        that fits, as lf_drive_fine has it.  (SamplerConfig.check_fits
+        refuses such a pulse before an engine can meet one.)
+
+        The reference-rate engines used to spell the pulse's current as
+        ``dq / max(width, 1e-12)`` and so lost charge below a picosecond of
+        width, where the oversampled engine (which guards at 1e-15) did not.
+        No stock pulse is under 150 ps; this has no such guard to disagree
+        about.
+        """
+        t = self.tstep
+        t0 = min(max(float(start), 0.0), t)
+        width = max(float(width), 0.0)
+        d = min(width, t - t0)
+        r = t - t0 - d
+        q = d / width if width > 0.0 else float(t0 < t)
+        n = self._w.shape[0]
+        e_free = np.empty(n, dtype=complex)
+        e_drv = np.empty(n, dtype=complex)
+        i_drv = np.empty(n, dtype=complex)
+        for k in range(n):
+            wk = complex(self._w[k])
+            kick = q * cphi1(wk * d)            # the mode as the pulse ends
+            e_free[k] = cmath.exp(wk * t)
+            e_drv[k] = cmath.exp(wk * r) * kick
+            i_drv[k] = q * d * cphi2(wk * d) + kick * r * cphi1(wk * r)
+        pa = np.ascontiguousarray(((self._v * e_free) @ self._vinv).real)
+        pb = np.ascontiguousarray((self._v @ (e_drv * self._vinv_b)).real)
+        pm = float((self._v[n - 1] @ (i_drv * self._vinv_b)).real / t)
+        return pa, pb, self.cm, pm
 
     def drive_fine(self, segments, m: int, i_bias: float = 0.0,
                    dq_impulse: float = 0.0) -> np.ndarray:

@@ -148,9 +148,9 @@ def pd_kick_lead(kick_q_c: float, kick_delay_s: float, pulse_width: float) -> fl
 def pd_pulse_start(kick_q_c: float, kick_delay_s: float, pulse_delay_s: float,
                    pulse_width: float) -> float:
     """When the gm pulse starts, from the sampling instant.  The one place
-    that says so: SamplerConfig.pulse_start_s for the linear model, the
-    reference-rate engine directly, and pd_segments lays its segments out to
-    end the wait at the same instant."""
+    that says so: SamplerConfig.pulse_start_s for the linear model and for
+    the step the reference-rate engines build once per run, and pd_segments
+    lays its segments out to end the wait at the same instant."""
     return max(pulse_delay_s, pd_kick_lead(kick_q_c, kick_delay_s, pulse_width))
 
 
