@@ -1029,7 +1029,7 @@ at its width makes the reference-rate run the oversampled run read once.
 
 | | before | after |
 |---|---|---|
-| pull-in, reference rate against fine 8 (five SSPLLs) | 2.1e-4 to 9.7e-4 | 7e-12 to 5.5e-9 |
+| pull-in, reference rate against fine 8 (five SSPLLs) | 2.1e-4 to 9.7e-4 | 7e-12 to 5.5e-9 here; 5e-12 to 1.5e-9 from 200 kHz off on three library stacks (see the pitfall on bounds) |
 | same seed with noise, plain against fine 8 | 0.10 fs / 0.25 fs (Gao) | 3e-7 fs / 2e-7 fs |
 | a 1 fs delay moves the run by | 2.3e-4 / 7.8e-4 | 3.5e-9 / 7.8e-9 |
 
@@ -1098,6 +1098,23 @@ Pitfalls (contains: pitfall):
   one moved seven.  `find src -name "*.nbi" -o -name "*.nbc" | xargs rm -f`
   (`cairn/compiled-kernels.md`).  A before/after measurement needs the
   cache cleared between the two, or it measures nothing.
+- **A bound set on one machine's rounding.**  The first version of
+  `test_a_sampling_loop_takes_the_oversampled_step_read_once` pulled in
+  from 2 kHz off and asked for 1e-7 on 1e-11..6e-9 measured here.  CI's
+  interpreted leg (Python 3.11, numpy 2.4.6, scipy 1.17.1) read 1.29e-7 on
+  the Gao preset and failed; a venv with those versions reproduced it to
+  the digit.  2 kHz moves that loop by 9e-4 rad and the two engines round
+  their sums apart by ~1e-10 rad, a floor that changes a hundredfold with
+  the library build (9e-10 / 1.1e-9 / 1.3e-7 on three stacks) -- not with
+  the eigenbasis, whose condition number is 3.3 on all of them.  The test
+  was measuring arithmetic.  From 200 kHz off the same eight presets read
+  5e-12..2.8e-9 on all three stacks.  Two neighbours had the same disease
+  and had not failed yet: the zero-delay ratio (0.989 against a 0.98 bound)
+  and the SPLL's with-noise bound (1e-4 set on 5.8e-6; 1.15e-4 on the two
+  other stacks).  **A distance that is "zero" has a floor, the floor
+  belongs to the excitation and the library build, and one machine's
+  reading of it is not a tolerance.**  Measure it on the floor stack and
+  the CI stack before pinning.
 - **"Closer to the other engine" was first claimed from the wrong
   number.**  Jitter with noise agreed to 5e-7 for the impulse because the
   oversampled branch also puts the noise charge at the start.  The
@@ -1106,5 +1123,6 @@ Pitfalls (contains: pitfall):
 Held by `tests/test_ref_rate_step.py` (17), `test_zero_delay_is_not_a_seam`,
 `test_a_narrow_pulse_is_an_impulse_half_its_width_late`,
 `test_mean_over_a_step_is_exact` (now every width against the pulse) and
-`test_a_fine_run_is_the_same_run` (0.2 fs -> 1e-4 on the sampling loops).
+`test_a_fine_run_is_the_same_run` (0.2 fs -> 1e-4 on the SSPLL, 1e-2 on
+the SPLLs, whose 6e-6..1.2e-4 is arithmetic).
 Eight mutations red.

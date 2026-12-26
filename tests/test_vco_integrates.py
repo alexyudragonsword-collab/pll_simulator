@@ -321,8 +321,8 @@ def test_each_step_of_the_record_is_the_frequency_reported(name, record_leads):
 # two paths bit-identical for every preset, so nothing is lost by that.
 @pytest.mark.sweep
 @pytest.mark.parametrize("name,fs", [("cppll_19p2m_4p8g", 0.02), ("sspll_19p2m_4p8g", 1e-4),
-                                     ("spll_100m_8g", 1e-4),
-                                     ("spll_frac_52m_6p253g", 1e-3)])
+                                     ("spll_100m_8g", 1e-2),
+                                     ("spll_frac_52m_6p253g", 1e-2)])
 def test_a_fine_run_is_the_same_run(name, fs):
     """The cycle-rate record of a fine run against a plain run of the same
     seed.  They were different loops: the fine record integrated every
@@ -332,10 +332,15 @@ def test_a_fine_run_is_the_same_run(name, fs):
 
     Measured now: 6.4e-3 fs on the CPPLL, which is its pulse's own shape --
     the plain run takes the pump's net charge as an impulse near lock
-    (tests/test_ref_rate_step.py) -- and 3e-7 / 6e-6 / 2e-4 fs on the three
+    (tests/test_ref_rate_step.py) -- and 3e-7 / 1e-4 / 2e-4 fs on the three
     sampling loops, whose plain run takes the same pulse the fine one does.
     The SSPLL sat at 0.10 fs while a pulse under 2 % of the period was an
-    impulse, and all four were held to 0.2."""
+    impulse, and all four were held to 0.2.
+
+    The SPLL's figure is arithmetic, not the step: 5.8e-6 fs on one numpy /
+    scipy build and 1.15e-4 on two others.  Its bound is set from the
+    larger with room, after a first bound of 1e-4 turned out to sit between
+    the two."""
     r1 = make_pll(name).simulate(60_000, seed=2)
     r8 = make_pll(name).simulate(60_000, seed=2, fine_oversample=8)
     to_fs = 1e15 / (2 * np.pi * r1.f0)

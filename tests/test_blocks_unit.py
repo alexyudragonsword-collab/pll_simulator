@@ -187,8 +187,9 @@ def test_a_narrow_pulse_is_an_impulse_half_its_width_late(t_on):
     with r = C1 / C2 and tau = R2 C1 C2 / (C1 + C2) = 182 ns, so charge that
     arrives d later leaves the step's end higher by d r e / (tau (1 + r e)),
     e = e^{-T/tau}.  Measured: the pulse sits that far (d = t_on / 2, to 1e-5
-    of it at 4 ps) from the impulse at the start, and 4e-11 from the impulse
-    moved half a width later."""
+    of it at 4 ps) from the impulse at the start, and from the impulse moved
+    half a width later by the second-order term alone: 7e-11 at 8 ps, 2e-11
+    at 4 ps, the same on three library stacks."""
     d = FilterDesign(c1=1e-9, r2=2e3, c2=100e-12)
     dq = 1e-12
     tau = d.r2 * d.c1 * d.c2 / (d.c1 + d.c2)

@@ -24,29 +24,38 @@ SAMPLING = [n for n, mk in presets.ALL_PRESETS.items()
             if type(mk()).__name__ in ("SSPLL", "SPLL")]
 
 
-def _pull_in(name, m, n=3000):
-    """Noiseless pull-in from 2 kHz off: the output phase at the reference
-    instants, less where it settles."""
+def _pull_in(name, m, off, n=3000):
+    """Noiseless pull-in from ``off`` Hz away: the output phase at the
+    reference instants, less where it settles."""
     p = make_pll(name)
     kw = {} if type(p).__name__ == "CPPLL" else {"fll_enable": False}
-    x = np.asarray(p.simulate(n, noise=False, f_start_offset=2e3, fine_oversample=m,
+    x = np.asarray(p.simulate(n, noise=False, f_start_offset=off, fine_oversample=m,
                               **kw).phase_err_out, dtype=float)
     assert len(x) == n
     return x - x[-1]
 
 
-def _apart(name):
-    a, b = _pull_in(name, 1), _pull_in(name, 8)
+def _apart(name, off=2e3):
+    a, b = _pull_in(name, 1, off), _pull_in(name, 8, off)
     return np.max(np.abs(a - b)) / np.max(np.abs(b))
 
 
 @pytest.mark.parametrize("name", SAMPLING)
 def test_a_sampling_loop_takes_the_oversampled_step_read_once(name):
-    """Measured: 1e-11 to 6e-9 on the eight sampling presets.  With the
-    impulse branch the five SSPLLs (pulse 0.3 % to 1.1 % of the period) sat
-    2.1e-4 to 9.7e-4 away; the three SPLLs' pulses are wider than 2 % and
-    never took it."""
-    assert _apart(name) < 1e-7
+    """Measured from 200 kHz off, on three library stacks: 5e-12 to 2.8e-9
+    on the eight sampling presets.  With the impulse branch the five SSPLLs
+    (pulse 0.3 % to 1.1 % of the period) sat 2e-4 to 1e-3 away; the three
+    SPLLs' pulses are wider than 2 % and never took it.
+
+    Why 200 kHz.  This was first written from 2 kHz off with a bound of
+    1e-7, on 1e-11..6e-9 measured on one machine, and CI's interpreted leg
+    read 1.29e-7 on the Gao preset.  2 kHz moves that loop's phase by 9e-4
+    rad and the two engines round their sums differently by about 1e-10 rad
+    -- a floor that changes a hundredfold with the numpy / scipy build
+    (9e-10, 1.1e-9 and 1.3e-7 on three of them).  The bound was sitting on
+    arithmetic noise, not on the step.  A hundred times the excitation puts
+    the floor a hundred times lower."""
+    assert _apart(name, 2e5) < 1e-6
 
 
 @pytest.mark.parametrize("name", ["sspll_19p2m_4p8g", "bench_gao09_sspll_55p25m_2p21g"])

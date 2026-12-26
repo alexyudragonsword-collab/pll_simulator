@@ -264,7 +264,7 @@ def test_the_sampled_loop_loses_less_margin_than_the_delay_suggests():
 
 
 # ---------------------------------------------------------------- engines
-def _transient(name, n, m, gm_scale=1.0, **samp):
+def _transient(name, n, m, gm_scale=1.0, offset=2e3, **samp):
     """Noiseless pull-in from a small frequency offset: the output phase at
     the reference instants.  No pedestal, so the offset is the only
     excitation and it enters as the oscillator's free phase does."""
@@ -274,7 +274,7 @@ def _transient(name, n, m, gm_scale=1.0, **samp):
     s.gm *= gm_scale
     for k, v in samp.items():
         setattr(s, k, v)
-    x = np.asarray(p.simulate(n, noise=False, fll_enable=False, f_start_offset=2e3,
+    x = np.asarray(p.simulate(n, noise=False, fll_enable=False, f_start_offset=offset,
                               fine_oversample=m).phase_err_out, dtype=float)
     assert len(x) == n
     return x - x[-1]
@@ -341,21 +341,27 @@ def test_zero_delay_is_not_a_seam(name):
     held here as a decision (`test_zero_delay_keeps_the_step_it_had`) so
     that no stock number moved the day pulse_delay_s arrived.
 
-    Measured now: a delay of 1 ps moves the run by 3.1e-6 / 7.8e-6 and one
-    of 0.1 ps by a tenth of that (the delay's own effect, about 0.15 of
-    delay x fref), and the reference-rate run is the oversampled one read
-    once a period, to 5e-9."""
-    zero = _transient(name, 3000, 1)
-    fine = _transient(name, 3000, 8)
+    Measured now, from 200 kHz off and on three library stacks: a delay of
+    1 ps moves the run by 0.161 / 0.141 of delay x fref, one of 0.1 ps by a
+    tenth of that to 1e-4, and the reference-rate run is the oversampled
+    one read once a period to 1.3e-9.  (From 2 kHz off the same ratios
+    carry a percent of rounding: the transient is then only 1e6 above the
+    two engines' arithmetic.  See tests/test_ref_rate_step.py.)"""
+    off = 2e5
+    zero = _transient(name, 3000, 1, offset=off)
+    fine = _transient(name, 3000, 8, offset=off)
     pk = np.max(np.abs(zero))
     assert np.max(np.abs(fine - zero)) / pk < 1e-7
     fref = make_pll(name).cfg.fref
-    d12 = np.max(np.abs(_transient(name, 3000, 1, pulse_delay_s=1e-12) - zero)) / pk
-    d13 = np.max(np.abs(_transient(name, 3000, 1, pulse_delay_s=1e-13) - zero)) / pk
+    d12 = np.max(np.abs(_transient(name, 3000, 1, offset=off, pulse_delay_s=1e-12)
+                        - zero)) / pk
+    d13 = np.max(np.abs(_transient(name, 3000, 1, offset=off, pulse_delay_s=1e-13)
+                        - zero)) / pk
     assert 0.1 * 1e-12 * fref < d12 < 0.2 * 1e-12 * fref
-    assert d13 == pytest.approx(d12 / 10, rel=0.02)
-    # the oversampled engine never had one
-    assert np.max(np.abs(_transient(name, 3000, 8, pulse_delay_s=1e-15) - fine)) / pk < 1e-7
+    assert d13 == pytest.approx(d12 / 10, rel=0.01)
+    # the oversampled engine never had one: 1 fs there is 1 fs' worth
+    assert np.max(np.abs(_transient(name, 3000, 8, offset=off, pulse_delay_s=1e-15)
+                         - fine)) / pk < 1e-7
 
 
 @pytest.mark.parametrize("name,n", [("sspll_19p2m_4p8g", 3000), ("spll_100m_8g", 6000)])
