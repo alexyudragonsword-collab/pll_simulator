@@ -1067,6 +1067,9 @@ hash the same as main, compiled and interpreted.
   times the step in interpreted mode (0.40 -> 4.0 s per 65k cycles;
   compiled 0.03 -> 0.06).  Not done; `test_the_charge_pump_keeps_its_impulse_near_lock`
   holds the three distances.
+  **Done the same day, without that cost -- see "The charge pump takes its
+  waveform at the reference rate" below.**  The test named here is gone;
+  the figures in this bullet and the table above are the "before".
 - *Interpreted cost of the exact pulse.*  SSPLL reference-rate runs take
   2.3x as long without numba (0.37 -> 0.89 s per 65k); compiled is
   unchanged within timing noise.  A sampling loop's width and delay are
@@ -1218,3 +1221,148 @@ zero-width limit against `update_impulse`, a clipped pulse, the engine's
 start time, and a call count that fails if a reference-rate period goes
 back to evaluating the pulse.  Thirteen mutations red, plus a speed-only
 revert that only the call count sees.
+
+## The charge pump takes its waveform at the reference rate (2026-12-26)
+
+The CPPLL's `m_os == 1` branch drives the filter with `cp_segments` -- one
+source for |dt|, then both for t_reset, leakage as a bias, the noise charge
+as an impulse at the start -- which is what the oversampled branch does.
+The reference-rate run is now the oversampled run read once a period, on
+all three kinds of loop.  The oversampled branch itself is untouched: twelve
+runs (three presets, fine 2 and 8, with and without noise) hash as main,
+compiled and interpreted.
+
+| reference rate against the oversampled engine | impulse (before) | now |
+|---|---|---|
+| pull-in from 200 kHz off, three presets | 3.9e-4 to 6.8e-4 | 4e-11 to 7e-9 |
+| pull-in from 20 MHz off | 4.6e-4 to 1.0e-3 | 2e-12 to 2e-10 |
+| control-voltage record, 200 kHz | -- | 2e-11 to 2e-9 |
+| fref/2 at the edges, doubler 2e-3: 19p2m | -23.809 dBc | -23.8252 (fine: -23.8252) |
+| the same on Da Dalt's loop | -126.41 dBc | -120.5845 (fine: -120.5845) |
+| same seed with noise, Da Dalt, plain against fine 8 | 0.255 fs | 7e-5 to 1.4e-4 fs |
+
+Distances are fractions of the transient; all read on three library stacks.
+Stock jitter (65k, seed 3): 257.82835 -> 257.82851 fs (6e-7),
+177.13379 -> 177.13382 (1.6e-7), Da Dalt 249.7490 -> 249.6371 (-4.5e-4,
+the 311 MHz loop whose pulse is a tenth of the period).  The sixteen
+sampling-loop cases are bit-identical.
+
+**Against the model, not only against the other engine.**  `analyze()`
+pictures the edges under a doubler as a L/(1+L) at z = -1 with the charge
+as an impulse.  Reference-rate run less that expression, mismatch and
+leakage off, at 1, 1/10 and 1/100 of the duty error:
+
+| | impulse / wide pulse (before) | now |
+|---|---|---|
+| cppll_19p2m (2e-3) | 0.0000 / 0.0000 / 0.0000 dB | -0.0165 / -0.0017 / -0.0002 |
+| cppll_frac (5e-3) | 0.0001 / 0.0006 / -0.0008 | -0.0455 / -0.0039 / -0.0013 |
+| Da Dalt (5e-3) | -6.50 / -5.72 / -5.64 | -0.4659 / -0.0456 / -0.0045 |
+
+The run meets the model as the error shrinks, in proportion to it: what
+separates them is the error pulse's own width (its charge lands half that
+late), second order, which a linear model cannot have.  The old impulse
+*was* the model's picture, so on the two narrow-pulse presets the stock
+reading moved 0.02 / 0.05 dB away from the expression -- toward the
+oversampled engine, which reads the same to four decimals.  The wide pulse
+Da Dalt's loop used to take never met the model at any size.  With the
+stock 2 % mismatch a further 0.09 dB appears whenever the error keeps its
+sign (the pump runs on one source, 1 % off nominal); that is in every
+engine, before and after.  The fractional-N preset stops at 0.001 dB: its
+modulator is in the record and not in the expression.
+
+**How the step is taken (`lf_drive_once`).**  Put the period's whole charge
+q at the start; what the waveform changes is one number per mode,
+`J = sum a (F(start) - F(end))`, `F(u) = int_0^u (u - s) e^{-lam s} ds`:
+`y(T) = e^{lam T}(y + beta q) + beta lam J e^{lam T}`, and the same J in the
+mean.  Four things make it cost what the impulse cost:
+
+- *Real modes.*  `sqrt(C) A / sqrt(C)` is symmetric, so `eigh` gives real
+  lam and an orthogonal basis; the integrator's eigenvalue (1e-10 out of
+  `eigh`) is set to exactly 0.
+- *The state stays in mode coordinates for the whole run* (`lf_to_modes`
+  before the loop, `lf_from_modes` after), so a step is n multiply-adds,
+  not two n x n products.
+- *The reset pulse is built once.*  `e^{lam T} F(u + h) = fa + u fb +
+  fe e^{lam T} F(u)` with three constants per mode for h = t_reset
+  (`LoopFilter.fixed_segment`); the per-period evaluation is one
+  polynomial per mode, for the error pulse.
+- *One packed table.*  See the pitfall on array arguments.
+
+Against 60-digit arithmetic, on cppll_19p2m's filter, the step is within
+2.4e-15 of the largest voltage (`lf_drive_fine`: 1.0e-15, scipy `expm`:
+1.7e-15).
+
+**Cost, 65k cycles (noise on / off), old -> new, two sessions:**
+
+| | interpreted | compiled |
+|---|---|---|
+| cppll_19p2m | 0.415 / 0.351 -> 0.491 / 0.457 s; 0.449 / 0.376 -> 0.548 / 0.506 (x1.2 / x1.3) | x0.91 to x1.36 |
+| cppll_frac | 0.695 / 0.632 -> 0.830 / 0.754; 0.784 / 0.735 -> 1.084 / 0.855 (x1.2 to x1.4) | x0.89 to x1.16 |
+| Da Dalt | 1.376 / 1.325 -> 0.493 / 0.456; 1.516 / 1.522 -> 0.571 / 0.540 (x0.36) | 39.8 / 23.0 -> 27.7 / 12.4 ms (x0.5 to x0.7) |
+| untouched SSPLL, same sessions | x0.99 to x1.02 | x0.88 to x1.30 |
+
+**The compiled change on the two narrow-pulse presets is not resolved**: in
+three sessions they read anywhere from x0.89 to x1.36 while an SSPLL whose
+code did not change read x0.88 to x1.30.  What is resolved is the step
+alone, called in a loop: 40 ns against the impulse's 51.  Da Dalt is faster
+in both modes because its old step was the wide `lf_pulse` every period.
+Going through `lf_drive_fine` at m = 1 instead was measured at x10
+interpreted (previous section).
+
+**Not the approximation:** the old branch clipped the pulse at 0.9 T; the
+segments are clipped to the period, as in the oversampled branch.  Only a
+loop more than 0.9 T - t_reset off sees it.
+
+**The floor two CPPLL runs sit on.**  The kernel carries absolute time, so
+any two runs that differ by a rounding drift apart by 4 to 8 units in the
+last place of that time, times 2 pi f0 (measured noiseless and with noise
+over 140k cycles; it doubles when the time's exponent does).  At 3 ms that
+is 1e-3 fs.  It is older than this change -- fine 2 against fine 8 on main
+are 9e-4 fs apart at 60k -- and it is why the with-noise test uses Da
+Dalt's loop alone: after 60k periods of 52 ns the floor is the size of what
+the other two presets had to lose (6e-3 fs).
+
+**What is left:** the exported RNM goldens still take the impulse (the
+manifest and module text now say what the Python engine does);
+`lf_drive_fine` is not optimised; a filter with modes 117:1 apart in scale
+(a 160 GHz third pole beside 680 pF) converts to modes and back 8e-14 off
+per volt -- once a run in the engine, every call in `LoopFilter.drive_once`.
+
+Pitfalls (contains: pitfall):
+
+- **A compiled kernel pays per array argument.**  The first version passed
+  thirteen one-dimensional arrays: 143 ns a call, against 51 ns for the
+  impulse step it replaced.  `inline='always'` gave 126.  One flat array of
+  11 numbers per mode, read at literal offsets: 40 ns.  The order is
+  `MODE_FIELDS`, and a test checks the kernel reads it in that order.
+- **numpy scalars cost three times a Python float in the interpreted
+  path.**  `float()` on every array read took the step from 10.3 to 3.2
+  microseconds together with the mode coordinates.
+- **A distance that will not go to zero may not be the new code's.**  The
+  first with-noise comparison read 1e-3 fs and looked like a defect of the
+  step.  Logged period by period the two kernels agree to 4e-15 V; the
+  distance tracks the last place of absolute time.  Find what a floor
+  scales with before chasing it.
+- **The reference can be the one that is off.**  On the stiff filter the
+  step missed scipy's `expm` by 1.2e-12 to 3.0e-12 (three stacks).  Sixty
+  digits: this step 7.8e-14, `lf_drive_fine` 7e-15, `expm` 8e-13.
+- **Two separately rounded exponentials lose |lam T| digits.**
+  `e^{lam (T - u)} - e^{lam T}(1 + z)` read 2e-14 at z = 0.51 for
+  |lam T| = 20 and 8e-14 for 260; `e^{lam T} (expm1(z) - z)` reads 2e-15.
+  What remains (1e-16 |lam T|) is `e^{lam T}` arriving as a double.
+- **A break-check run on a subset says nothing about the tests left out.**
+  Dropping the noise charge from the engine's step came back green: the
+  run excluded the slow with-noise test, the only one that sees it.  Re-run
+  with it: red.
+
+- **Agreeing with the model can mean sharing its approximation.**
+  `test_reference_rate_reading_on_the_stock_loop` held the run to the
+  model's edge expression within 0.05 dB, and the impulse engine met it to
+  0.004 -- because both took the charge as an impulse.  The better step
+  reads 0.021 dB from it.  Scaling the excitation says which kind of gap it
+  is: one that shrinks with the signal is the model's linearity; one that
+  does not (5.6 dB on Da Dalt's loop) is an error.
+
+Held by `tests/test_pump_once.py` (251) and the charge-pump tests in
+`tests/test_ref_rate_step.py` (17).  Twenty-six mutations red, and two of
+them again on the model test.

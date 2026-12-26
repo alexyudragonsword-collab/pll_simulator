@@ -265,3 +265,17 @@ slowest dozen, on a different machine, under a tracer the local run did not
 have.  When a change makes one path dearer, time the tests that live on
 that path, and read the CI step's own duration before and after -- it is in
 the check-run timestamps.
+
+## Addition (2026-12-26): a kernel pays for each array it is handed
+
+Measured on `lf_drive_once` (called once a reference period by the CPPLL
+kernel): thirteen one-dimensional array arguments, 143 ns a call;
+`inline='always'`, 126 ns; the same numbers in one flat array read at
+literal offsets, 40 ns.  The impulse step it replaced (`lf_impulse` plus
+the mean) is 51 ns.  Per-mode constants of the loop filter therefore
+travel as one packed table (`loopfilter.MODE_FIELDS`, `MODE_N` numbers per
+mode), built by `LoopFilter.modal()`.  In the interpreted path the same
+kernel wants `float()` on every array read: numpy scalar arithmetic is
+about three times a Python float's.  -> `cairn/cross-domain.md`, "The
+charge pump takes its waveform at the reference rate".
+

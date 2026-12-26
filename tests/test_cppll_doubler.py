@@ -137,9 +137,13 @@ def test_reference_rate_reading_on_the_stock_loop():
     """A record taken once per edge holds the phase AT the edges, and at
     fref/2 that is the sampled loop's response at z = -1: the edges
     alternate by a L/(1+L) -- the duty error less what the PFD is left with
-    -- which is not the line, 2 |G(fref/2)| a/(1+L).  -23.81 dBc from the
-    run and from that expression, against a line of -24.95 that the
-    oversampled record reads to 0.01 dB.
+    -- which is not the line, 2 |G(fref/2)| a/(1+L).  -23.81 dBc from that
+    expression and -23.83 from the run, against a line of -24.95 that the
+    oversampled record reads to 0.01 dB.  (The 0.02 dB is the error pulse's
+    width, which a linear expression does not have: it goes as the duty
+    error -- tests/test_ref_rate_step.py.  While the reference-rate engine
+    took the charge as an impulse the two agreed to 0.004 dB, being the
+    same picture.)
 
     (While the engine held the control voltage through each period the
     reference-rate bin read -25.02 here, 0.07 dB from the line, and this
