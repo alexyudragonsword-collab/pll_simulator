@@ -4,12 +4,20 @@ Topologies (charge-pump drives node 1, vctrl taken at node 1):
   2nd order:  C2 from node1 to gnd, series (R2 + C1) from node1 to gnd
   3rd order:  2nd order + series R3 to node2 with C3 to gnd (vctrl at node2)
 
-States are capacitor voltages.  The CP current is treated as an impulse of
-charge dq per reference cycle near lock (|t_on| << Tref); during acquisition a
-pulse-width-aware two-segment update is available (update_pulse).
+States are capacitor voltages.  Three exact steps over one period T:
 
-Exact discretization: x(t+T) = e^{AT} x(t) + (charge impulse enters as an
-instantaneous state jump dq/C_eff distributed by the input vector).
+* update_impulse -- the charge dq arrives at the start of the step:
+  x(t+T) = e^{AT} (x(t) + b dq), an instantaneous jump distributed by the
+  input vector and then free evolution;
+* update_pulse   -- a constant current for t_on from the start of the step,
+  then free evolution, at whatever width the pulse has;
+* drive_fine     -- a piecewise-constant current, sampled inside the step.
+
+None of them decides for the caller that a pulse is narrow enough to be an
+impulse.  update_pulse did, below 2 % of the step, until 2026-12; which of
+the two a loop takes near lock is now written where the loop is
+(arch/cppll.py takes the impulse and says why; the sampling loops take the
+pulse).
 
 The three per-cycle updates are kernels (core.jit) over the state vector and
 the precomputed matrices, shared with the analog engines' compiled loops.
@@ -173,18 +181,16 @@ def lf_impulse(x: np.ndarray, ad: np.ndarray, b: np.ndarray, dq: float,
 
 
 @kernel
-def lf_pulse(x: np.ndarray, ad: np.ndarray, b: np.ndarray, w: np.ndarray,
-             v: np.ndarray, vinv: np.ndarray, vinv_b: np.ndarray, cm: np.ndarray,
-             i_cp: float, t_on: float, tstep: float, tmp: np.ndarray,
+def lf_pulse(x: np.ndarray, w: np.ndarray, v: np.ndarray, vinv: np.ndarray,
+             vinv_b: np.ndarray, i_cp: float, t_on: float, tstep: float,
              xe: np.ndarray) -> float:
     """One tstep with constant current i_cp for t_on, then free evolution.
     Returns the control voltage's MEAN over the step.
 
     The mean is what an oscillator integrates: its phase advances by
     2 pi Kvco times the time integral of the control voltage, not by the
-    value the step happens to end on.  It is one more output row of the same
-    exact discretisation (LoopFilter.cm for the free response; the driven
-    part in closed form below), so it costs a dot product.
+    value the step happens to end on.  It comes out of the same exact
+    discretisation, per eigenvalue, in closed form below.
 
     For a mode with eigenvalue w, x' = w x + b i integrates to
     int x dt = (x(T) - x(0) - b Q) / w with Q the charge delivered: the
@@ -194,18 +200,20 @@ def lf_pulse(x: np.ndarray, ad: np.ndarray, b: np.ndarray, w: np.ndarray,
 
     A is singular (the type-II integrator pole: total charge is conserved
     with zero input); the input integral is evaluated per eigenvalue with
-    the d->0 limit handled explicitly.  For t_on << tstep the charge
-    impulse approximation (precomputed e^{A T}) is exact to O(t_on/tau)
-    and avoids the per-cycle eigen-reconstruction entirely.
+    the d->0 limit handled explicitly.
+
+    Every width takes this path.  A pulse under 2 % of the step used to be
+    handed to lf_impulse -- its charge at t = 0, which is the pulse to
+    O(t_on / tau) and no better: 2e-4 to 1e-3 of a pull-in transient on the
+    stock sampling loops, and a jump in the run at the width where the
+    branch switched.  Measured against 50-digit arithmetic for widths from
+    1e-9 of the step up: a millivolt step leaves the state and the mean
+    within 5e-14 at every width; a step of about a volt is within 2e-11 at
+    widths of 1e-6 to 1e-4 of the period, where (e^{wt} - 1) / w gives up
+    to cancellation the digits that |wt| is short of 1.
     """
     t_on = min(abs(t_on), tstep)
     n = x.shape[0]
-    if t_on < 0.02 * tstep:
-        lf_impulse(x, ad, b, i_cp * t_on, tmp)
-        m = 0.0
-        for j in range(n):
-            m += cm[j] * tmp[j]
-        return m
     # e^{A t_on} and gamma = int_0^t e^{As} ds b via the eigenbasis;
     # (e^{wt}-1)/w cancels catastrophically for the near-zero (type-II)
     # eigenvalue, so use the Taylor branch there
@@ -477,9 +485,8 @@ class LoopFilter:
         """One tstep with constant current i_cp for t_on, then free evolution.
         Returns the voltage the step ends on; its mean over the step is left
         in ``vmean``."""
-        self.vmean = lf_pulse(self.x, self.ad, self.b, self._w, self._v, self._vinv,
-                              self._vinv_b, self.cm, float(i_cp), float(t_on),
-                              self.tstep, self._tmp, self._xe)
+        self.vmean = lf_pulse(self.x, self._w, self._v, self._vinv, self._vinv_b,
+                              float(i_cp), float(t_on), self.tstep, self._xe)
         return self.vctrl
 
     def drive_fine(self, segments, m: int, i_bias: float = 0.0,

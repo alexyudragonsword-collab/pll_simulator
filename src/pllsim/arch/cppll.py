@@ -38,6 +38,7 @@ from ..blocks.loopfilter import (
     FilterDesign,
     LoopFilter,
     lf_drive_fine,
+    lf_impulse,
     lf_pulse,
 )
 from ..blocks.oscillator import OscConfig, Oscillator, osc_freq
@@ -283,8 +284,37 @@ def cppll_kernel(n_cycles: int, tref: float, fout: float, f_floor: float,
             dq = cp_charge_det(dt_eff, v, icp, mm_pct, mm_slope, v_ref, t_reset,
                                dead_zone, leak_a, leak_slope, tref) + dq_noise
             t_on = min(abs(dt_eff) + t_reset, 0.9 * tref)
-            v_mean = lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b, lf_cm,
-                              dq / t_on, t_on, tref, lf_tmp, lf_xe)
+            if t_on < 0.02 * tref:
+                # Near lock the net charge goes in at the start of the
+                # period, as an impulse.  lf_pulse made that choice for
+                # every caller until 2026-12.  The sampling loops now take
+                # their pulse at its width, because there one pulse IS the
+                # waveform; here it is not.  The pump conducts one source
+                # for |dt| and then both for t_reset (cp_segments), and
+                # neither an impulse nor one pulse of width |dt| + t_reset
+                # is that.  Measured on cppll_19p2m_4p8g against the
+                # oversampled branch below, read at the edges:
+                #
+                #                            impulse    one wide pulse
+                #   pull-in transient        1.4e-3     1.2e-3
+                #   fref/2 under a doubler   0.016 dB   0.031 dB
+                #   jitter with noise        5e-7       1.6e-4
+                #
+                # (the last because that branch puts the noise charge at
+                # the start too).  Taking the wide pulse would move every
+                # charge-pump number from one approximation to another of
+                # the same size.  The pump's own waveform taken once closes
+                # all three, to 2e-8, at ten times the step in interpreted
+                # mode -- not done.  So this is the step it was, bit for
+                # bit: the charge is spelled the way lf_pulse spelled it.
+                # tests/test_ref_rate_step.py holds the three numbers.
+                lf_impulse(lf_x, lf_ad, lf_b, (dq / t_on) * t_on, lf_tmp)
+                v_mean = 0.0
+                for j in range(nlf):
+                    v_mean += lf_cm[j] * lf_tmp[j]
+            else:
+                v_mean = lf_pulse(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b, dq / t_on, t_on,
+                                  tref, lf_xe)
             fm = max(osc_freq(v_mean, band, v_sup[n], f_pull[n], pushing, f0,
                               gain, nl1, nl2, band_step, n_bands, v_lo, v_hi), f_floor)
         else:

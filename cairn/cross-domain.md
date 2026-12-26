@@ -834,6 +834,9 @@ and so is a pulse that ends after the period, by the config and again by
   step does not.  The smallest delay moves the run by 2.3e-4 (sspll_19p2m)
   / 7.8e-4 (Gao) of the transient -- the distance fine 8 already sat from
   it.  Kept so no stock number moved; `test_zero_delay_keeps_the_step_it_had`.
+  **Correction, 2026-12-26: gone.**  `lf_pulse` lost the branch; the same
+  two numbers are now 3.5e-9 / 7.8e-9, and a delay moves the run in
+  proportion to itself.  See "One filter step per period, loop by loop".
 - *The SPLL's top band depends on the delay.*  12-25 MHz run over model:
   +0.38 dB at zero delay, 0.00 at 0.3 T, +0.50 at 0.9 T.  The sampled
   reading against a continuous model (already listed above); the aliased
@@ -1013,3 +1016,95 @@ applies to a table exactly as to the triple.
 Held by `tests/test_pn_table.py` (60), the dial audit (`osc.pn_table`: five
 rows read in both domains, two refused with a new claim kind, "nowhere"),
 and one table test on each front end.
+
+## One filter step per period, loop by loop (2026-12-26)
+
+`lf_pulse` used to decide for every caller that a pulse under 2 % of the
+period was an impulse at its start.  The branch is deleted.  What that did
+depends on whose pulse it was, and the answer was not the one the note
+above ("a seam at zero delay") had prepared for.
+
+**Sampling loops (SSPLL, SPLL): one gm pulse IS the waveform.**  Taking it
+at its width makes the reference-rate run the oversampled run read once.
+
+| | before | after |
+|---|---|---|
+| pull-in, reference rate against fine 8 (five SSPLLs) | 2.1e-4 to 9.7e-4 | 7e-12 to 5.5e-9 |
+| same seed with noise, plain against fine 8 | 0.10 fs / 0.25 fs (Gao) | 3e-7 fs / 2e-7 fs |
+| a 1 fs delay moves the run by | 2.3e-4 / 7.8e-4 | 3.5e-9 / 7.8e-9 |
+
+Stock jitter (65k, seed 3): sspll_19p2m 167.989 -> 168.002 fs, sspll_frac
+171.221 -> 171.204, Gao 137.891 -> 137.942, Markulic 167.425 -> 167.480 /
+168.505 -> 168.561: 0.008 % to 0.037 %.  The three SPLLs' pulses are over
+2 % of the period, never took the branch, and are bit-identical.
+`analyze()` moved nowhere, and the run did not move toward it
+(sspll_19p2m, 200k: 157.121 -> 157.141 fs against 154.920): the gap closed
+is between the two engines, not between the two domains.
+
+**Charge pump: neither one-pulse picture is the waveform, so it keeps what
+it had.**  The pump conducts one source for |dt|, then both for t_reset
+(`cp_segments`).  Measured on cppll_19p2m_4p8g against the oversampled
+branch read at the edges:
+
+| | impulse at the start (kept) | one pulse of \|dt\| + t_reset | the waveform, once |
+|---|---|---|---|
+| pull-in transient | 1.44e-3 | 1.15e-3 | 2.1e-8 |
+| fref/2 at the edges, doubler 2e-3 | -23.809 dBc | -23.856 | -23.825 (fine: -23.825) |
+| jitter with noise | 257.82835 fs | 257.86989 | 257.82847 |
+
+Deleting the branch for the CPPLL as well would have moved its numbers by
+1.6e-4 to 2.7e-4 from one approximation to another.  The choice is now
+written in `arch/cppll.py` (`lf_impulse` below 2 % of the period, the wide
+pulse above), spelled so the step is bit-identical: all three CPPLL presets
+hash the same as main, compiled and interpreted.
+
+**What is left, each measured:**
+
+- *The CPPLL's reference-rate step is not its oversampled step.*  The fix
+  is known -- `cp_segments` through `lf_drive_fine` with m = 1 gives 2e-8 /
+  4e-13 / 6e-10 on the three presets and moves Da Dalt's edge reading under
+  a doubler from -118.96 to -112.91 dBc (model -112.44) -- and costs ten
+  times the step in interpreted mode (0.40 -> 4.0 s per 65k cycles;
+  compiled 0.03 -> 0.06).  Not done; `test_the_charge_pump_keeps_its_impulse_near_lock`
+  holds the three distances.
+- *Interpreted cost of the exact pulse.*  SSPLL reference-rate runs take
+  2.3x as long without numba (0.37 -> 0.89 s per 65k); compiled is
+  unchanged within timing noise.  A sampling loop's width and delay are
+  fixed for a run, so the whole step could be two precomputed real matrices
+  -- as cheap as the impulse was, and cheaper than the SPLL's step is today.
+- *Digits of a very narrow pulse.*  `(e^{wt} - 1) / w` above |wt| = 1e-8
+  cancels.  Against 50-digit arithmetic, widths from 1e-9 of the step up: a
+  millivolt step is within 5e-14 everywhere; a ~1 V step is up to 2.3e-11
+  off at widths of 1e-6 to 1e-4 of the period.
+- The exported RNM models still take the impulse (manifest text corrected).
+
+Pitfalls (contains: pitfall):
+
+- **A shared kernel's shortcut is a different approximation for each
+  caller.**  The seam was measured on the sampling loops and the deletion
+  recommended from that.  The CPPLL called the same kernel with a width
+  (|dt| + t_reset) that had never mattered while the shortcut swallowed it;
+  one failing test (`test_reference_rate_reading_on_the_stock_loop`, 0.051
+  dB against a 0.05 tolerance) was the only thing that said so.  It was
+  not re-pinned; the oversampled engine read at the edges settled which
+  side was wrong.
+- **Two tests compared the shortcut with itself.**
+  `test_pulse_and_impulse_agree_for_a_narrow_pulse` held "rel 1e-6" on a
+  difference that was exactly 0, and `test_mean_over_a_step_is_exact`
+  checked widths under 2 % against the approximation instead of the pulse.
+  Both now check the pulse: it is an impulse half its width late, to 4e-11.
+- **The compiled cache hid the edit, again.**  The first compiled re-run
+  after deleting the branch returned every hash unchanged; the interpreted
+  one moved seven.  `find src -name "*.nbi" -o -name "*.nbc" | xargs rm -f`
+  (`cairn/compiled-kernels.md`).  A before/after measurement needs the
+  cache cleared between the two, or it measures nothing.
+- **"Closer to the other engine" was first claimed from the wrong
+  number.**  Jitter with noise agreed to 5e-7 for the impulse because the
+  oversampled branch also puts the noise charge at the start.  The
+  noiseless readings are the evidence; they are mixed (table above).
+
+Held by `tests/test_ref_rate_step.py` (17), `test_zero_delay_is_not_a_seam`,
+`test_a_narrow_pulse_is_an_impulse_half_its_width_late`,
+`test_mean_over_a_step_is_exact` (now every width against the pulse) and
+`test_a_fine_run_is_the_same_run` (0.2 fs -> 1e-4 on the sampling loops).
+Eight mutations red.

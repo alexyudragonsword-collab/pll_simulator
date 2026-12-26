@@ -160,10 +160,9 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
                 pd_amp: float, pd_pedestal: float, pd_ktc_sigma: float, pd_gm: float,
                 pd_pw: float, pd_sig_q: float, pd_kick_q: float, pd_kick_delay: float,
                 pd_pulse_delay: float,
-                lf_x: np.ndarray, lf_ad: np.ndarray, lf_b: np.ndarray, lf_w: np.ndarray,
+                lf_x: np.ndarray, lf_w: np.ndarray,
                 lf_v: np.ndarray, lf_vinv: np.ndarray, lf_vinv_b: np.ndarray,
-                lf_cm: np.ndarray,
-                lf_tmp: np.ndarray, lf_xe: np.ndarray, lf_xe0: np.ndarray,
+                lf_xe: np.ndarray, lf_xe0: np.ndarray,
                 m_os: int, fine: np.ndarray, f_sub: np.ndarray, seg_amp: np.ndarray,
                 seg_dur: np.ndarray, vs_sub: np.ndarray, vm_sub: np.ndarray,
                 phase_err: np.ndarray, freq_out: np.ndarray, vctrl_rec: np.ndarray,
@@ -250,9 +249,8 @@ def spll_kernel(n_cycles: int, tref: float, fref: float, fout: float, f_floor: f
                               seg_dur, 2, 1, 0.0, 0.0, vs_sub, vm_sub, lf_xe0, lf_xe)
                 v_mean = vm_sub[0]
             else:
-                v_mean = lf_pulse(lf_x, lf_ad, lf_b, lf_w, lf_v, lf_vinv, lf_vinv_b,
-                                  lf_cm, dq / max(pd_pw, 1e-12), pd_pw, tref, lf_tmp,
-                                  lf_xe)
+                v_mean = lf_pulse(lf_x, lf_w, lf_v, lf_vinv, lf_vinv_b,
+                                  dq / max(pd_pw, 1e-12), pd_pw, tref, lf_xe)
             fm = max(osc_freq(v_mean, band, v_sup[nn], f_pull[nn], pushing, f0,
                               gain, nl1, nl2, band_step, n_bands, v_lo, v_hi), f_floor)
         else:
@@ -520,8 +518,7 @@ class SPLL(PLLBase):
             float(c.sampler.pulse_width), float(c.sampler.charge_sigma()),
             float(c.sampler.kick_q_c), float(c.sampler.kick_delay_s),
             float(c.sampler.pulse_delay_s),
-            lf.x, lf.ad, lf.b, lf._w, lf._v, lf._vinv, lf._vinv_b, lf.cm, lf._tmp,
-            lf._xe, lf._xe0,
+            lf.x, lf._w, lf._v, lf._vinv, lf._vinv_b, lf._xe, lf._xe0,
             m_os, fine_rec, np.empty(m_os), np.empty(4), np.empty(4), np.empty(m_os),
             np.empty(m_os),
             phase_err, freq_out, vctrl_rec, fll_state)

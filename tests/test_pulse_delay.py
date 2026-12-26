@@ -330,28 +330,31 @@ def test_the_two_engines_run_the_same_delayed_loop(name, n):
 
 
 @pytest.mark.parametrize("name", ["sspll_19p2m_4p8g", "bench_gao09_sspll_55p25m_2p21g"])
-def test_zero_delay_keeps_the_step_it_had(name):
-    """A known seam, held so that it is a decision and not an accident.
+def test_zero_delay_is_not_a_seam(name):
+    """The reference-rate step at zero delay is the delayed step's limit.
 
-    At zero delay the reference-rate engine still takes lf_pulse's step,
-    which treats a pulse under 2 % of the period as an impulse at its start
-    (0.3 % and 1.1 % on these two presets).  That is why no stock number
-    moved when pulse_delay_s arrived.  A delayed pulse takes the exact step,
-    so the smallest delay moves the reference-rate run by what the
-    approximation was worth -- which is the distance the oversampled engine,
-    exact throughout, already sat from it.
+    Until lf_pulse lost its impulse branch it was not: a pulse under 2 % of
+    the period (0.3 % and 1.1 % on these two presets) was treated as an
+    impulse at its start, the delayed step was exact, and the smallest delay
+    moved the run by 2.3e-4 / 7.8e-4 of the transient -- the distance the
+    oversampled engine, exact throughout, already sat from it.  That was
+    held here as a decision (`test_zero_delay_keeps_the_step_it_had`) so
+    that no stock number moved the day pulse_delay_s arrived.
 
-    If lf_pulse loses its impulse branch this goes red and should go with
-    it; the stock sampling presets move by a few parts in 1e4 that day."""
+    Measured now: a delay of 1 ps moves the run by 3.1e-6 / 7.8e-6 and one
+    of 0.1 ps by a tenth of that (the delay's own effect, about 0.15 of
+    delay x fref), and the reference-rate run is the oversampled one read
+    once a period, to 5e-9."""
     zero = _transient(name, 3000, 1)
-    eps = _transient(name, 3000, 1, pulse_delay_s=1e-15)
     fine = _transient(name, 3000, 8)
     pk = np.max(np.abs(zero))
-    seam = np.max(np.abs(eps - zero)) / pk
-    assert 1e-4 < seam < 1e-3
-    assert np.max(np.abs(fine - zero)) / pk == pytest.approx(seam, rel=1e-3)
-    assert np.max(np.abs(fine - eps)) / pk < 1e-7
-    # the oversampled engine has no seam
+    assert np.max(np.abs(fine - zero)) / pk < 1e-7
+    fref = make_pll(name).cfg.fref
+    d12 = np.max(np.abs(_transient(name, 3000, 1, pulse_delay_s=1e-12) - zero)) / pk
+    d13 = np.max(np.abs(_transient(name, 3000, 1, pulse_delay_s=1e-13) - zero)) / pk
+    assert 0.1 * 1e-12 * fref < d12 < 0.2 * 1e-12 * fref
+    assert d13 == pytest.approx(d12 / 10, rel=0.02)
+    # the oversampled engine never had one
     assert np.max(np.abs(_transient(name, 3000, 8, pulse_delay_s=1e-15) - fine)) / pk < 1e-7
 
 
