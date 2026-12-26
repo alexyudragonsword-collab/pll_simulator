@@ -20,8 +20,8 @@ This file records substantive progress in reverse-chronological order — newest
 - Correction to the entry below: `lf_pulse`'s narrow-pulse accuracy is up
   to 1.3e-9 per volt at widths 1e-8..1e-7 of the period, not 5e-14.
 - Cython host build (3.10): 19 cases bit-identical.  13 mutations red.
-  Tests 2052 -> 2166.  -> `cairn/cross-domain.md` ("A fixed pulse makes a
-  step that is built once"), `tests/test_fixed_pulse.py`.
+  Tests 2052 -> 2166.  Merged as #113.  -> `cairn/cross-domain.md` ("A
+  fixed pulse makes a step that is built once"), `tests/test_fixed_pulse.py`.
 
 ## 2026-12-26 · `lf_pulse` loses its impulse branch; the CPPLL keeps the impulse, on purpose
 
