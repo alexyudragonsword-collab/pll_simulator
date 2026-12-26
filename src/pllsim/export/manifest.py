@@ -57,7 +57,8 @@ def emit_readme(name: str, kind: str, files: dict[str, list[str]],
                   "```", "",
                   "Scalar checks only (lock frequency by edge counting, "
                   "vctrl bound): the continuous-time dynamics legitimately "
-                  "differ from the impulse-discretized Python engine.",
+                  "differ from the Python engine, which takes one step per "
+                  "reference period.",
                   "GHz cross events dominate wall time — the tb settle time "
                   "is sized from the Python lock estimate.", ""]
     lines += ["## Noise policy", "",
@@ -74,8 +75,11 @@ def emit_readme(name: str, kind: str, files: dict[str, list[str]],
                   "integrated jitter (Python analyze(): full Leeson profile "
                   "vs f_1f3 = 0).", ""]
     lines += ["## RNM vs Python engine — known deltas", "",
-              "* the RNM loop filter always uses the impulse update; the "
-              "Python engine switches to a pulse-width-aware update during "
+              "* the RNM loop filter always uses the impulse update "
+              "(the cycle's charge at the start of the period).  The Python "
+              "engine takes a sampling loop's gm pulse at its width in "
+              "every period, and a charge pump's net pulse at its width "
+              "once that exceeds 2 % of the period, i.e. during "
               "acquisition (goldens are generated with impulse semantics "
               "and pytest-locked to agree with simulate() in lock)",
               "* band-select / supply-ripple / doubler side features are "

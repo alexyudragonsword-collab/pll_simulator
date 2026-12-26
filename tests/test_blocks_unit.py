@@ -175,12 +175,31 @@ def test_impulse_response_conserves_charge_on_the_integrator():
     assert settled == pytest.approx(1e-12 / (1e-9 + 100e-12), rel=1e-3)
 
 
-def test_pulse_and_impulse_agree_for_a_narrow_pulse():
+@pytest.mark.parametrize("t_on", [8e-12, 4e-12, 1e-12])
+def test_a_narrow_pulse_is_an_impulse_half_its_width_late(t_on):
+    """A pulse of width t_on is, to first order, its charge arriving at
+    t_on / 2.  update_pulse used to hand any pulse under 2 % of the step to
+    update_impulse -- charge at t = 0 -- and the test that stood here compared
+    that branch with itself: 1 ps against an impulse at "rel 1e-6" was
+    exactly 0.
+
+    After an impulse this filter's output is (dq / (C1 + C2)) (1 + r e^{-t/tau})
+    with r = C1 / C2 and tau = R2 C1 C2 / (C1 + C2) = 182 ns, so charge that
+    arrives d later leaves the step's end higher by d r e / (tau (1 + r e)),
+    e = e^{-T/tau}.  Measured: the pulse sits that far (d = t_on / 2, to 1e-5
+    of it at 4 ps) from the impulse at the start, and from the impulse moved
+    half a width later by the second-order term alone: 7e-11 at 8 ps, 2e-11
+    at 4 ps, the same on three library stacks."""
     d = FilterDesign(c1=1e-9, r2=2e3, c2=100e-12)
-    a, b = LoopFilter(d, TREF), LoopFilter(d, TREF)
-    dq, t_on = 1e-12, 1e-12
-    assert a.update_pulse(dq / t_on, t_on) == pytest.approx(
-        b.update_impulse(dq), rel=1e-6)
+    dq = 1e-12
+    tau = d.r2 * d.c1 * d.c2 / (d.c1 + d.c2)
+    re = d.c1 / d.c2 * np.exp(-TREF / tau)
+    pulse, at_start, late = (LoopFilter(d, TREF), LoopFilter(d, TREF),
+                             LoopFilter(d, TREF - t_on / 2))
+    v = pulse.update_pulse(dq / t_on, t_on)
+    assert v == pytest.approx(late.update_impulse(dq), rel=2e-10)
+    off = v / at_start.update_impulse(dq) - 1.0
+    assert off == pytest.approx(t_on / 2 * re / (tau * (1 + re)), rel=1e-4)
 
 
 def test_drive_fine_endpoint_equals_the_coarse_step():

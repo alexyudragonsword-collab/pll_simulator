@@ -2,6 +2,27 @@
 
 This file records substantive progress in reverse-chronological order — newest entry at the top, right below this line. Keep each entry short — summary and pointer only; conclusions settle into `cairn/<topic>.md`.
 
+## 2026-12-26 · `lf_pulse` loses its impulse branch; the CPPLL keeps the impulse, on purpose
+
+- The kernel no longer turns a pulse under 2 % of the period into an
+  impulse at its start.  The sampling loops take their gm pulse at its
+  width: reference rate against fine 8 went from 2e-4..1e-3 to under 6e-9
+  on five SSPLLs (0.10 -> 3e-7 fs with noise); the zero-delay seam is
+  gone.  Stock SSPLL jitter moves 0.008-0.037 %.
+- The CPPLL does not follow.  Its pump's waveform is two parts and neither
+  an impulse nor one wide pulse is that (pull-in 1.44e-3 / 1.15e-3; fref/2
+  under a doubler 0.016 / 0.031 dB off).  It keeps the impulse, written in
+  `arch/cppll.py`; three CPPLL and three SPLL presets are bit-identical.
+  Found by one test 0.001 dB outside its tolerance, not re-pinned.
+- Known fix, not done: the pump's waveform taken once (2e-8) costs ten
+  times the step interpreted.  The exact pulse costs SSPLL runs 2.3x
+  interpreted; a precomputed step would give that back.
+- Two tests had compared the shortcut with itself.  8 mutations red.
+- CI's 3.11 leg failed one new bound: it sat on a rounding floor that
+  moves 100x with the numpy/scipy build.  Larger excitation, three stacks.
+- Tests 2025 -> 2052.  -> `cairn/cross-domain.md` ("One filter step per period, loop by loop"),
+  `tests/test_ref_rate_step.py`.
+
 ## 2026-12-24 · #107 (second half): `OscConfig.pn_table`, a curve as the oscillator
 
 - A table of (offset, L dBc/Hz) replaces the Leeson triple in `analyze()`
@@ -21,6 +42,7 @@ This file records substantive progress in reverse-chronological order — newest
 - 33 mutations red (one was green first: `np.allclose` atol on 1e-17).
 - Tests 1962 -> 2025.  #107 has both halves now.
 - -> `cairn/cross-domain.md` ("A tabulated oscillator"), `tests/test_pn_table.py`.
+- Merged as #111 (main `2699caa`); the owner accepted all three decisions.
 
 ## 2026-12-24 · #107 (first half): `fit_leeson` takes a window and says what it left out
 

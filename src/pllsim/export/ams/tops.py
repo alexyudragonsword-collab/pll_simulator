@@ -4,7 +4,8 @@ Two top styles:
   * full electrical loop (cppll/sspll/spll): PFD/divider/MASH in the digital
     kernel, cp_e -> lf_e (real RC) -> vco_e electrical — verifies the
     continuous-time loop assembly.  Scalar checks only: the continuous
-    dynamics legitimately differ from the impulse-discretized Python engine.
+    dynamics legitimately differ from the Python engine, which takes one
+    step per reference period.
   * digital-core + electrical output (adpll/ilcm/mdll): the cycle-true RNM
     core drives an electrical oscillator so downstream RF blocks see a real
     sine at fout.

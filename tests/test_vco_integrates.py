@@ -92,10 +92,15 @@ def test_phi_functions(z):
 
 
 @pytest.mark.parametrize("name", list(FILTERS))
-@pytest.mark.parametrize("frac_on", [0.0, 0.003, 0.019, 0.021, 0.3, 0.9, 1.0])
+@pytest.mark.parametrize("frac_on", [0.0, 1e-6, 1e-4, 0.003, 0.019, 0.021, 0.3, 0.9,
+                                     1.0])
 def test_mean_over_a_step_is_exact(name, frac_on):
-    """Impulse branch (below 2 % of the step), pulse branch, a pulse that
-    fills the step -- from a state that is not at rest."""
+    """No pulse, a pulse of any width, a pulse that fills the step -- from a
+    state that is not at rest, and by one formula: the widths under 2 % of
+    the step used to be handed to the impulse step (charge at t = 0) and
+    were checked here against that approximation instead of against the
+    pulse.  0.003 and 0.019 are the stock sampling presets' own widths;
+    measured, every row is within 5e-14."""
     d = FILTERS[name]
     x0 = [0.61, 0.58, 0.57][:d.order]
     t_on = frac_on * T
@@ -103,13 +108,8 @@ def test_mean_over_a_step_is_exact(name, frac_on):
     lf = LoopFilter(d, T)
     lf.x[:] = x0
     lf.update_pulse(dq / t_on if t_on else 0.0, t_on)
-    if frac_on < 0.02:
-        # the engine's impulse approximation: charge at the start
-        want, _ = _brute_mean(d, np.asarray(x0) + lf.b * (dq if t_on else 0.0),
-                              0.0, 0.0, T)
-    else:
-        want, x_end = _brute_mean(d, x0, dq / t_on, t_on, T)
-        assert lf.x == pytest.approx(x_end, rel=1e-9)
+    want, x_end = _brute_mean(d, x0, dq / t_on if t_on else 0.0, t_on, T)
+    assert lf.x == pytest.approx(x_end, rel=1e-9)
     assert lf.vmean == pytest.approx(want, rel=2e-10)
     # and it is not the value the step ends on -- the old engine's choice
     if name == "ripple pole about one period" and 0 < frac_on < 0.5:
@@ -320,20 +320,32 @@ def test_each_step_of_the_record_is_the_frequency_reported(name, record_leads):
 # have.  They ride in the sweep job, compiled; tests/test_kernels.py holds the
 # two paths bit-identical for every preset, so nothing is lost by that.
 @pytest.mark.sweep
-@pytest.mark.parametrize("name", ["cppll_19p2m_4p8g", "sspll_19p2m_4p8g",
-                                  "spll_100m_8g", "spll_frac_52m_6p253g"])
-def test_a_fine_run_is_the_same_run(name):
+@pytest.mark.parametrize("name,fs", [("cppll_19p2m_4p8g", 0.02), ("sspll_19p2m_4p8g", 1e-4),
+                                     ("spll_100m_8g", 1e-2),
+                                     ("spll_frac_52m_6p253g", 1e-2)])
+def test_a_fine_run_is_the_same_run(name, fs):
     """The cycle-rate record of a fine run against a plain run of the same
     seed.  They were different loops: the fine record integrated every
     sub-sample while the divider edge / sampled phase advanced on the last,
     and with noise on the two drifted apart (81.6 -> 487.3 fs on the CPPLL,
-    oscillator only, at 4x).  What is left is the pulse's own shape, which
-    the plain run takes as one net pulse."""
+    oscillator only, at 4x).
+
+    Measured now: 6.4e-3 fs on the CPPLL, which is its pulse's own shape --
+    the plain run takes the pump's net charge as an impulse near lock
+    (tests/test_ref_rate_step.py) -- and 3e-7 / 1e-4 / 2e-4 fs on the three
+    sampling loops, whose plain run takes the same pulse the fine one does.
+    The SSPLL sat at 0.10 fs while a pulse under 2 % of the period was an
+    impulse, and all four were held to 0.2.
+
+    The SPLL's figure is arithmetic, not the step: 5.8e-6 fs on one numpy /
+    scipy build and 1.15e-4 on two others.  Its bound is set from the
+    larger with room, after a first bound of 1e-4 turned out to sit between
+    the two."""
     r1 = make_pll(name).simulate(60_000, seed=2)
     r8 = make_pll(name).simulate(60_000, seed=2, fine_oversample=8)
     to_fs = 1e15 / (2 * np.pi * r1.f0)
     a, b = r1.phase_err_out[20_000:], r8.phase_err_out[20_000:]
-    assert np.std(a - b) * to_fs < 0.2
+    assert np.std(a - b) * to_fs < fs
     assert np.std(a) * to_fs > 50.0
 
 
